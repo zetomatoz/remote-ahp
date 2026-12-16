@@ -1,13 +1,17 @@
 # aca-tunnel
 
-Run a command in an existing Azure Container Apps sandbox and connect its
-binary stdin, stdout and stderr to a local process. A caller can use this
-stream for SSH without exposing a sandbox SSH port. The library runs the
-command you supply and returns its exit status.
+Tunnel SSH into **Azure Container Apps (ACA) Sandboxes** without exposing
+port 22 or enabling sandbox ingress. `aca-tunnel` is a Python library that
+carries SSH traffic over the ACA streaming exec API using a single
+authenticated WebSocket connection over TLS (WSS).
 
-The current adapter keeps one authenticated ACA streaming exec WebSocket
-open. The choice between this approach and a separate wstunnel service
-remains open. See [transport options and evaluation](docs/transports.md).
+For SSH, an OpenSSH `ProxyCommand` wrapper can use the library to start
+`sshd -i` inside an existing sandbox and pass bytes between the client and
+server. For other remote commands, the same transport preserves binary
+stdin and stdout, keeps stderr separate and returns the command's exit status.
+
+The choice between streaming exec and a separate wstunnel service remains
+open. See [transport options and evaluation](docs/transports.md).
 
 ## Install from the local checkout
 
