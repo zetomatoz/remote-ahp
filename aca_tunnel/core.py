@@ -116,7 +116,7 @@ def run_exec(provider: ExecProvider, command: str, stdin: BinaryIO | None = None
     a network send is blocked. Failed commands are never retried automatically.
     """
     if os.name != "posix":
-        raise RuntimeError("aca-connect transport currently supports macOS and Linux")
+        raise RuntimeError("aca-tunnel transport currently supports macOS and Linux")
     if (isinstance(startup_timeout, bool) or not isinstance(startup_timeout, (int, float))
             or not math.isfinite(startup_timeout) or startup_timeout <= 0):
         raise ValueError("startup_timeout must be a positive finite number")
@@ -160,7 +160,7 @@ def run_exec(provider: ExecProvider, command: str, stdin: BinaryIO | None = None
                     sender_errors.append(exc)
                     session.abort()
 
-        sender = threading.Thread(target=send_input, name="aca-connect-stdin")
+        sender = threading.Thread(target=send_input, name="aca-tunnel-stdin")
         sender.start()
         try:
             while exit_code is None:

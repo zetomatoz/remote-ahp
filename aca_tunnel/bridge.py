@@ -15,7 +15,8 @@ import subprocess
 import sys
 import threading
 
-READY_MARKER = "ACA_CONNECT_BRIDGE_READY_V1"
+# Preserve the no-devsy transport's handshake, including its historical name.
+READY_MARKER = "DEVSY_ACA_BRIDGE_READY_V1"
 MAX_FRAME_BYTES = 64 * 1024
 POLL_INTERVAL = 0.05
 
@@ -40,7 +41,7 @@ def _input_frame(line):
 
 def main():
     if len(sys.argv) != 2:
-        raise SystemExit("aca-connect bridge requires one command")
+        raise SystemExit("aca-tunnel bridge requires one command")
     child = subprocess.Popen(
         ["/bin/sh", "-c", sys.argv[1]], stdin=subprocess.PIPE,
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0,
@@ -106,6 +107,8 @@ def main():
         pending = bytearray()
         closed = False
         input_fd = sys.stdin.fileno()
+        # A hung-up terminal can stop reporting itself as a tty.
+        input_is_tty = os.isatty(input_fd)
         child_fd = child.stdin.fileno()
         os.set_blocking(child_fd, False)
         try:
@@ -115,7 +118,9 @@ def main():
                     continue
                 data = os.read(input_fd, 4096)
                 if not data:
-                    if child.poll() is None:
+                    # A pipe writer may close after a complete closeStdin.
+                    # Losing a raw PTY means the entire session has gone away.
+                    if (input_is_tty or not closed or pending) and child.poll() is None:
                         fail("Bridge input channel disconnected")
                     return
                 pending.extend(data)

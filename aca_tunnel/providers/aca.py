@@ -22,6 +22,7 @@ from typing import Iterator
 from urllib.parse import quote
 
 from ..bridge import MAX_FRAME_BYTES, READY_MARKER
+from ..config import API_VERSION
 from ..core import ExecEvent, ExecSession, ProtocolError
 
 READY = (READY_MARKER + "\n").encode("ascii")
@@ -35,7 +36,7 @@ def _dependencies():
         from websockets.exceptions import ConnectionClosed
         from websockets.sync.client import connect
     except ImportError as exc:
-        raise RuntimeError("ACA exec requires optional dependencies; install 'aca-connect[aca]'") from exc
+        raise RuntimeError("ACA exec requires optional dependencies; install 'aca-tunnel[aca]'") from exc
     return connect, truststore, ConnectionClosed
 
 
@@ -48,13 +49,13 @@ def websocket_url(config, sandbox_id: str) -> str:
              "sandboxes", sandbox_id, "exec", "stream"]
     return (f"wss://management.{config.location}.azuredevcompute.io/"
             + "/".join(quote(part, safe="") for part in parts)
-            + "?api-version=" + quote(config.api_version, safe=""))
+            + "?api-version=" + quote(getattr(config, "api_version", API_VERSION), safe=""))
 
 
 def bridge_command(command: str) -> str:
-    source = files("aca_connect").joinpath("bridge.py").read_text(encoding="utf-8")
+    source = files("aca_tunnel").joinpath("bridge.py").read_text(encoding="utf-8")
     encoded = base64.b64encode(source.encode()).decode("ascii")
-    loader = "import base64;exec(compile(base64.b64decode(" + repr(encoded) + "),'<aca-connect-bridge>','exec'))"
+    loader = "import base64;exec(compile(base64.b64decode(" + repr(encoded) + "),'<aca-bridge>','exec'))"
     return ("stty raw -echo && exec python3 -u -c " + shlex.quote(loader)
             + " " + shlex.quote(command))
 
@@ -179,7 +180,7 @@ class AcaExec:
     """Authenticated streaming exec for an existing ACA sandbox.
 
     Target supplies subscription_id, resource_group, sandbox_group, location
-    and api_version. credential.get_token(scope).token supplies the bearer
+    and optionally api_version. credential.get_token(scope).token supplies the bearer
     token; credential creation/disposal belong to the caller. This adapter
     performs no login, provisioning or resume and requires no Azure SDK.
     """

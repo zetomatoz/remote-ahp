@@ -1,0 +1,21 @@
+aca-tunnel
+
+This distribution incorporates code from two MIT-licensed sources.
+
+1. zetomatoz/devsy-provider-aca-sandboxes, branch no-devsy
+   672d85e596c71fb01b2a370347dddbda49e65d01
+   https://github.com/zetomatoz/devsy-provider-aca-sandboxes/tree/672d85e596c71fb01b2a370347dddbda49e65d01
+   Copyright (c) 2026 Thomas
+   The shared aca_exec transport, bridge, exports and bridge tests form the
+   baseline. The devsy_aca forwarding modules informed the compatibility imports.
+
+2. aca-connect v0.2.0, local prototype identified in the prior session as 2cce04b
+   Copyright (c) 2026 Thomas
+   Copyright (c) 2026 ACA Connect contributors
+   The generic pump, ACA adapter, framed bridge, target fields, compatibility
+   function and tests were recovered from recorded source and patches. The
+   original Git object was unavailable for comparison. Its transport was
+   derived from the provider at 171b007014b8106cb7da35cbfb62421074cb335c.
+
+See LICENSE for the MIT terms and docs/provenance.md in the source distribution
+for the recovery record and changes.
