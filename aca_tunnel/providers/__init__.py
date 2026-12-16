@@ -1,1 +1,1 @@
-"""Optional exec adapters; importing this namespace loads no provider SDKs."""
+"""Private ingress and ACA Exec transports. Optional dependencies load on use."""

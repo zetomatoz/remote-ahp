@@ -1,0 +1,15 @@
+ListenAddress 127.0.0.1
+Port 2222
+HostKey /opt/acawss/server-key
+PidFile /run/acawss-sshd.pid
+AuthorizedKeysFile /opt/acawss/client.pub
+AllowUsers acaprobe
+PermitRootLogin no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+AuthenticationMethods publickey
+UsePAM no
+DisableForwarding yes
+PermitUserRC no
+PermitTTY no
+ForceCommand /bin/bash /opt/acawss/validate-command.sh

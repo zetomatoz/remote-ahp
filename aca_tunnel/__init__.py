@@ -1,4 +1,4 @@
-"""Binary command streams and the optional ACA Sandboxes exec adapter."""
+"""Private wstunnel SSH proxy and optional ACA Sandboxes exec adapter."""
 
 __version__ = "0.1.0.dev0"
 

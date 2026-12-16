@@ -5,12 +5,15 @@ build-backend = "hatchling.build"
 [project]
 name = "aca-tunnel"
 version = "0.1.0.dev0"
-description = "Binary command streams over the Azure Container Apps Sandboxes exec API"
+description = "SSH into ACA Sandboxes over private wstunnel ingress or ACA Exec"
 requires-python = ">=3.10"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE", "NOTICE"]
 dependencies = []
+
+[project.scripts]
+aca-tunnel = "aca_tunnel.cli:main"
 
 [project.optional-dependencies]
 aca = ["websockets>=15,<17", "truststore>=0.10,<1"]

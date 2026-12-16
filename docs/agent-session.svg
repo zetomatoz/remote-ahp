@@ -1,37 +1,56 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="324" viewBox="0 0 960 324" role="img" aria-labelledby="title desc">
-  <title id="title">How the VS Code Agent Host connection fits inside SSH and ACA exec</title>
-  <desc id="desc">From the inside out, the desktop Agents window exchanges messages with the remote Agent Host over an SSH channel. VS Code's built-in ssh2 client speaks SSH to the OpenSSH server. The local ProxyCommand wrapper carries the SSH stream inside the secure WebSocket between the ACA adapter and the ACA exec API.</desc>
-  <defs>
-    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
-      <path d="M0 0 10 5 0 10Z" fill="#c0d6eb"/>
-    </marker>
-    <style>
-      text {font-family:Arial,'Liberation Sans',sans-serif;fill:#f5f9ff;font-size:22px;font-weight:700}
-      .right {text-anchor:end}
-      .wire {text-anchor:middle;font-size:19px}
-      .link {stroke:#c0d6eb;stroke-width:2;marker-start:url(#arrow);marker-end:url(#arrow)}
-      .zone {font-size:15px;letter-spacing:1.6px;fill:#cad9ee}
-    </style>
-  </defs>
-  <rect width="960" height="324" rx="18" fill="#0c182b"/>
-  <text class="zone" x="42" y="36">WORKSTATION</text>
-  <text class="zone right" x="918" y="36">AZURE</text>
-
-  <rect x="20" y="54" width="920" height="250" rx="14" fill="#102b38" stroke="#48bbaa" stroke-width="1.5"/>
-  <text x="44" y="98">ACA adapter</text>
-  <path class="link" d="M263 91H362M598 91H697"/>
-  <text class="wire" x="480" y="98" style="fill:#8defdc">WSS · port 443</text>
-  <text class="right" x="916" y="98">ACA exec API</text>
-
-  <rect x="44" y="124" width="872" height="158" rx="12" fill="#1b2d46" stroke="#7790ad" stroke-width="1.5"/>
-  <text x="68" y="166">VS Code ssh2 client</text>
-  <path class="link" d="M296 159H370M590 159H664"/>
-  <text class="wire" x="480" y="166" style="fill:#cad9ee">SSH byte stream</text>
-  <text class="right" x="892" y="166">OpenSSH server</text>
-
-  <rect x="68" y="192" width="824" height="68" rx="10" fill="#183d68" stroke="#78b9ff" stroke-width="1.5"/>
-  <text x="90" y="234">Agents window</text>
-  <path class="link" d="M303 227H370M590 227H657"/>
-  <text class="wire" x="480" y="234" style="fill:#c2e2ff">Agent messages</text>
-  <text class="right" x="870" y="234">Remote Agent Host</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="505" viewBox="0 0 1120 505" role="img" aria-labelledby="title desc" font-family="Arial, Liberation Sans, sans-serif">
+  <title id="title">One sandbox per Copilot session</title>
+  <desc id="desc">Proposed Agents workflow. The operator assigns separate sandboxes to fix and tests. Each SSH alias selects a named entry in the local map. The wstunnel connections can share a private endpoint IP but each sandbox has a distinct ingress hostname, SSH host key and checkout. Agents validation is pending.</desc>
+  <rect x="0" y="0" width="1120" height="505" rx="18" fill="#0b1728" stroke="none" stroke-width="1.4"/>
+  <text x="34" y="53" text-anchor="start" font-size="31" fill="#f4f8ff" font-weight="700">One sandbox per Copilot session</text>
+  <text x="1086" y="50" text-anchor="end" font-size="15" fill="#8bbbff" font-weight="700" letter-spacing="1.5">TARGET WORKFLOW  /  AGENTS TEST PENDING</text>
+  <path d="M34 79H1086" fill="none" stroke="#354c66" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <text x="34" y="116" text-anchor="start" font-size="15" fill="#96aac5" font-weight="700" letter-spacing="1.5">VS CODE AGENTS</text>
+  <text x="316" y="116" text-anchor="start" font-size="15" fill="#96aac5" font-weight="700" letter-spacing="1.5">LOCAL SESSION MAP</text>
+  <text x="644" y="116" text-anchor="middle" font-size="15" fill="#96aac5" font-weight="700" letter-spacing="1.5">PRIVATE LINK</text>
+  <text x="797" y="116" text-anchor="start" font-size="15" fill="#96aac5" font-weight="700" letter-spacing="1.5">ACA SANDBOXES</text>
+  <rect x="541" y="135" width="206" height="285" rx="14" fill="#102739" stroke="#35566a" stroke-width="1.4"/>
+  <path d="M5 14V9a7 7 0 1 1 14 0v5 M2 14h20v15H2zM12 20v4" fill="none" stroke="#65e6cd" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round" transform="translate(634 229) scale(0.83)"/>
+  <text x="644" y="279" text-anchor="middle" font-size="20" fill="#f4f8ff" font-weight="700">Private endpoint</text>
+  <text x="644" y="303" text-anchor="middle" font-size="16" fill="#c1d0e5" font-weight="400">One IP can serve both</text>
+  <rect x="34" y="135" width="216" height="123" rx="12" fill="#14253b" stroke="#354c66" stroke-width="1.4"/>
+  <path d="M2 2h30v24H2zM8 10l5 4-5 4m10 0h7" fill="none" stroke="#65e6cd" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round" transform="translate(54 155) scale(0.82)"/>
+  <text x="54" y="208" text-anchor="start" font-size="23" fill="#f4f8ff" font-weight="700">Fix endpoint</text>
+  <text x="54" y="236" text-anchor="start" font-size="19" fill="#65e6cd" font-weight="400" font-family="Menlo, Consolas, Liberation Mono, monospace">aca-fix</text>
+  <path d="M259 196H296" fill="none" stroke="#65e6cd" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path fill="#65e6cd" transform="translate(296 196) rotate(0)" d="M0 0L-10 -5V5Z"/>
+  <rect x="306" y="135" width="184" height="123" rx="12" fill="#0e302f" stroke="#65e6cd" stroke-width="1.4"/>
+  <text x="398" y="171" text-anchor="middle" font-size="18" fill="#c1d0e5" font-weight="400" font-family="Menlo, Consolas, Liberation Mono, monospace">--session</text>
+  <text x="398" y="205" text-anchor="middle" font-size="24" fill="#65e6cd" font-weight="700" font-family="Menlo, Consolas, Liberation Mono, monospace">fix</text>
+  <text x="398" y="235" text-anchor="middle" font-size="18" fill="#f4f8ff" font-weight="400">wstunnel</text>
+  <path d="M499 196H787" fill="none" stroke="#65e6cd" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path fill="#65e6cd" transform="translate(787 196) rotate(0)" d="M0 0L-10 -5V5Z"/>
+  <path fill="#65e6cd" transform="translate(499 196) rotate(180)" d="M0 0L-10 -5V5Z"/>
+  <text x="644" y="183" text-anchor="middle" font-size="17" fill="#65e6cd" font-weight="700">WSS  /  443</text>
+  <rect x="797" y="135" width="289" height="123" rx="12" fill="#0e302f" stroke="#65e6cd" stroke-width="1.4"/>
+  <path d="M2 7L15 0l13 7v15l-13 7-13-7z M2 7l13 7 13-7 M15 14v15 M8 3.7l13 7" fill="none" stroke="#65e6cd" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round" transform="translate(817 154) scale(0.9)"/>
+  <text x="858" y="177" text-anchor="start" font-size="24" fill="#f4f8ff" font-weight="700">Sandbox A</text>
+  <text x="817" y="210" text-anchor="start" font-size="18" fill="#65e6cd" font-weight="400">Hostname A  ·  Host key A</text>
+  <text x="817" y="237" text-anchor="start" font-size="18" fill="#c1d0e5" font-weight="400">Independent checkout</text>
+  <rect x="34" y="297" width="216" height="123" rx="12" fill="#14253b" stroke="#354c66" stroke-width="1.4"/>
+  <path d="M2 2h30v24H2zM8 10l5 4-5 4m10 0h7" fill="none" stroke="#8bbbff" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round" transform="translate(54 317) scale(0.82)"/>
+  <text x="54" y="370" text-anchor="start" font-size="23" fill="#f4f8ff" font-weight="700">Add tests</text>
+  <text x="54" y="398" text-anchor="start" font-size="19" fill="#8bbbff" font-weight="400" font-family="Menlo, Consolas, Liberation Mono, monospace">aca-tests</text>
+  <path d="M259 358H296" fill="none" stroke="#8bbbff" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path fill="#8bbbff" transform="translate(296 358) rotate(0)" d="M0 0L-10 -5V5Z"/>
+  <rect x="306" y="297" width="184" height="123" rx="12" fill="#122c49" stroke="#8bbbff" stroke-width="1.4"/>
+  <text x="398" y="333" text-anchor="middle" font-size="18" fill="#c1d0e5" font-weight="400" font-family="Menlo, Consolas, Liberation Mono, monospace">--session</text>
+  <text x="398" y="367" text-anchor="middle" font-size="24" fill="#8bbbff" font-weight="700" font-family="Menlo, Consolas, Liberation Mono, monospace">tests</text>
+  <text x="398" y="397" text-anchor="middle" font-size="18" fill="#f4f8ff" font-weight="400">wstunnel</text>
+  <path d="M499 358H787" fill="none" stroke="#8bbbff" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path fill="#8bbbff" transform="translate(787 358) rotate(0)" d="M0 0L-10 -5V5Z"/>
+  <path fill="#8bbbff" transform="translate(499 358) rotate(180)" d="M0 0L-10 -5V5Z"/>
+  <text x="644" y="383" text-anchor="middle" font-size="17" fill="#8bbbff" font-weight="700">WSS  /  443</text>
+  <rect x="797" y="297" width="289" height="123" rx="12" fill="#122c49" stroke="#8bbbff" stroke-width="1.4"/>
+  <path d="M2 7L15 0l13 7v15l-13 7-13-7z M2 7l13 7 13-7 M15 14v15 M8 3.7l13 7" fill="none" stroke="#8bbbff" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round" transform="translate(817 316) scale(0.9)"/>
+  <text x="858" y="339" text-anchor="start" font-size="24" fill="#f4f8ff" font-weight="700">Sandbox B</text>
+  <text x="817" y="372" text-anchor="start" font-size="18" fill="#8bbbff" font-weight="400">Hostname B  ·  Host key B</text>
+  <text x="817" y="399" text-anchor="start" font-size="18" fill="#c1d0e5" font-weight="400">Independent checkout</text>
+  <path d="M34 450H1086" fill="none" stroke="#354c66" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <text x="560" y="481" text-anchor="middle" font-size="19" fill="#c1d0e5" font-weight="400">Reconnect with the same alias. Sharing a sandbox requires explicit permission in both map entries.</text>
 </svg>

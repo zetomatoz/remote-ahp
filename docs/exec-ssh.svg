@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="438" viewBox="0 0 1120 438" role="img" aria-labelledby="title desc" font-family="Arial, Liberation Sans, sans-serif">
+  <title id="title">SSH over ACA Exec</title>
+  <desc id="desc">Explicit ACA Exec route. OpenSSH or the VS Code SSH client runs the aca-tunnel command. AcaExec connects to the regional exec API on WSS 443. Its raw terminal runs a Python bridge with pipes to sshd -i. No sandbox ingress is needed. This route has no verified private endpoint.</desc>
+  <rect x="0" y="0" width="1120" height="438" rx="18" fill="#0b1728" stroke="none" stroke-width="1.4"/>
+  <text x="34" y="53" text-anchor="start" font-size="31" fill="#f4f8ff" font-weight="700">SSH over ACA Exec</text>
+  <text x="1086" y="50" text-anchor="end" font-size="15" fill="#ffc688" font-weight="700" letter-spacing="1.5">OPTIONAL  /  --transport aca-exec</text>
+  <path d="M34 79H1086" fill="none" stroke="#354c66" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <text x="34" y="117" text-anchor="start" font-size="15" fill="#96aac5" font-weight="700" letter-spacing="1.5">WORKSTATION</text>
+  <text x="786" y="117" text-anchor="start" font-size="15" fill="#ffc688" font-weight="700" letter-spacing="1.5">MANAGEMENT SERVICE</text>
+  <rect x="34" y="136" width="306" height="124" rx="12" fill="#122c49" stroke="#8bbbff" stroke-width="1.4"/>
+  <text x="187" y="169" text-anchor="middle" font-size="16" fill="#8bbbff" font-weight="700">01   /   SSH CLIENT</text>
+  <text x="187" y="205" text-anchor="middle" font-size="24" fill="#f4f8ff" font-weight="700">ProxyCommand</text>
+  <text x="187" y="237" text-anchor="middle" font-size="18" fill="#c1d0e5" font-weight="400">aca-tunnel</text>
+  <rect x="406" y="136" width="306" height="124" rx="12" fill="#342b25" stroke="#ffc688" stroke-width="1.4"/>
+  <text x="559" y="169" text-anchor="middle" font-size="16" fill="#ffc688" font-weight="700">02   /   STREAM CORE</text>
+  <text x="559" y="205" text-anchor="middle" font-size="24" fill="#f4f8ff" font-weight="700">AcaExec</text>
+  <text x="559" y="237" text-anchor="middle" font-size="18" fill="#c1d0e5" font-weight="400">Exec authorization</text>
+  <rect x="778" y="136" width="308" height="124" rx="12" fill="#342b25" stroke="#ffc688" stroke-width="1.4"/>
+  <text x="932" y="169" text-anchor="middle" font-size="16" fill="#ffc688" font-weight="700">03   /   WSS ON 443</text>
+  <text x="932" y="205" text-anchor="middle" font-size="24" fill="#f4f8ff" font-weight="700">Regional exec API</text>
+  <text x="932" y="237" text-anchor="middle" font-size="18" fill="#c1d0e5" font-weight="400">/exec/stream</text>
+  <path d="M350 198H396" fill="none" stroke="#ffc688" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path fill="#ffc688" transform="translate(396 198) rotate(0)" d="M0 0L-10 -5V5Z"/>
+  <path d="M722 198H768" fill="none" stroke="#ffc688" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path fill="#ffc688" transform="translate(768 198) rotate(0)" d="M0 0L-10 -5V5Z"/>
+  <path d="M932 270V290" fill="none" stroke="#ffc688" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path fill="#ffc688" transform="translate(932 290) rotate(90)" d="M0 0L-10 -5V5Z"/>
+  <rect x="34" y="299" width="1052" height="76" rx="12" fill="#14253b" stroke="#354c66" stroke-width="1.4"/>
+  <text x="55" y="343" text-anchor="start" font-size="15" fill="#ffc688" font-weight="700" letter-spacing="1.5">SANDBOX HOST</text>
+  <text x="932" y="344" text-anchor="middle" font-size="21" fill="#f4f8ff" font-weight="700">Raw terminal</text>
+  <text x="563" y="344" text-anchor="middle" font-size="21" fill="#f4f8ff" font-weight="700">Python bridge</text>
+  <text x="304" y="344" text-anchor="middle" font-size="21" fill="#ffc688" font-weight="700" font-family="Menlo, Consolas, Liberation Mono, monospace">sshd -i</text>
+  <path d="M834 337H672" fill="none" stroke="#ffc688" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path fill="#ffc688" transform="translate(672 337) rotate(180)" d="M0 0L-10 -5V5Z"/>
+  <path d="M451 337H370" fill="none" stroke="#ffc688" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path fill="#ffc688" transform="translate(370 337) rotate(180)" d="M0 0L-10 -5V5Z"/>
+  <text x="560" y="411" text-anchor="middle" font-size="18" fill="#c1d0e5" font-weight="400">No sandbox ingress required. Private connectivity to the exec service remains unverified.</text>
+</svg>

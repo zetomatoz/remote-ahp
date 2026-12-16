@@ -1,9 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="960" height="488" viewBox="0 0 960 488" role="img" aria-labelledby="title desc">
-  <title id="title">Count two binary bytes with wc -c over one ACA exec session</title>
-  <desc id="desc">From top to bottom, the core opens wc -c. The adapter starts the Python bridge through ACA. After the ready signal, the core sends bytes 00 and ff. Their Base64 payload is AP8=. The adapter closes only the command's stdin. The bridge sends back Mgo=, which decodes to the number 2 and a newline, then reports exit status zero. The ACA envelope is omitted.</desc>
+  <title id="title">Optional ACA Exec command protocol for wc -c</title>
+  <desc id="desc">For the explicit ACA Exec transport only, the core opens wc -c. The adapter starts the Python bridge through ACA. After the ready signal, the core sends bytes 00 and ff. Their Base64 payload is AP8=. The adapter closes only the command's stdin. The bridge sends back Mgo=, which decodes to the number 2 and a newline, then reports exit status zero. The ACA envelope is omitted.</desc>
   <defs>
     <marker id="request" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" orient="auto">
-      <path d="M0 0 10 5 0 10Z" fill="#5eead4"/>
+      <path d="M0 0 10 5 0 10Z" fill="#65e6cd"/>
     </marker>
     <marker id="response" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" orient="auto">
       <path d="M0 0 10 5 0 10Z" fill="#ffbf80"/>
@@ -13,17 +13,17 @@
       .actor {font-size:23px;font-weight:700}
       .phase {font-size:15px;letter-spacing:1.4px;font-weight:700;fill:#bacce1;text-anchor:start}
       .msg {font-family:'SFMono-Regular',Consolas,'Liberation Mono',monospace;font-size:20px}
-      .to {stroke:#5eead4;stroke-width:2;marker-end:url(#request)}
+      .to {stroke:#65e6cd;stroke-width:2;marker-end:url(#request)}
       .back {stroke:#ffbf80;stroke-width:2;marker-end:url(#response)}
     </style>
   </defs>
-  <rect width="960" height="488" rx="18" fill="#0c182b"/>
+  <rect width="960" height="488" rx="18" fill="#0b1728"/>
   <rect x="16" y="214" width="928" height="124" rx="10" fill="#102b38"/>
   <path d="M146 76V464M492 76V464M838 76V464" stroke="#6a839e" stroke-width="2" stroke-dasharray="4 5"/>
   <rect x="40" y="22" width="212" height="56" rx="10" fill="#1b2d46" stroke="#7790ad" stroke-width="1.5"/>
   <text class="actor" x="146" y="58">Stream core</text>
-  <rect x="386" y="22" width="212" height="56" rx="10" fill="#5eead4"/>
-  <text class="actor" x="492" y="58" style="fill:#062b30">ACA adapter</text>
+  <rect x="386" y="22" width="212" height="56" rx="10" fill="#65e6cd"/>
+  <text class="actor" x="492" y="58" style="fill:#062b30">ACA Exec</text>
   <rect x="732" y="22" width="212" height="56" rx="10" fill="#ffbf80"/>
   <text class="actor" x="838" y="58" style="fill:#3c210f">Python bridge</text>
 

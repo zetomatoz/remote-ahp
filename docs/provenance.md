@@ -1,4 +1,17 @@
-# Where this transport came from
+# Where the transports came from
+
+## Private wstunnel proxy
+
+The default SSH [ProxyCommand](../aca_tunnel/cli.py) uses the
+[private ingress proxy](../aca_tunnel/providers/wstunnel.py) developed for
+the [.NET trial](../experiments/private-ingress/SSH.md). It launches an
+external [wstunnel 11.1.0](https://github.com/erebe/wstunnel/tree/v11.1.0)
+client. The [ACI template](../experiments/private-ingress/ssh-client.bicep)
+embeds that same Python module as a standalone script for the trial.
+
+The two historical sources below apply to **ACA streaming exec**. That
+transport remains available through `--transport aca-exec` and the existing
+Python command APIs.
 
 ## Verified branch source
 
@@ -60,6 +73,23 @@ Check the final bridge tests separately before claiming exact parity.
 
 ## What the evidence covers
 
+### Private ingress
+
+The [East US 2 trial](../experiments/private-ingress/SSH.md#results)
+used OpenSSH from a private Azure Container Instance with a managed
+identity. ACA returned HTTP 401 for missing and invalid bearers. With a
+valid bearer, SSH rejected the wrong key. The correct key reached a
+restricted account inside a manually started .NET child, where the
+client verified container identity, a build and binary transfers.
+
+An earlier unpaced transfer stalled. The [final run](../experiments/private-ingress/SSH.md#repeatability)
+passed both paced and unpaced 1 MiB exchanges. The cause of the stall
+remains unresolved. This evidence covers the original standalone proxy.
+The packaged CLI, workstation route, human sign-in, full editor and
+Agents workflow still need end-to-end verification against Azure.
+
+### ACA streaming exec
+
 The [original branch's Azure validation](https://github.com/zetomatoz/devsy-provider-aca-sandboxes/blob/672d85e596c71fb01b2a370347dddbda49e65d01/no-devsy/validation.md#L11-L34)
 records a 1 MiB binary round trip, stdin EOF, distinct stderr, exit 7,
 OpenSSH over stdio, no ingress, resume, reconnect and 100-second quiet
@@ -81,6 +111,7 @@ local fixture and a fake token, it reproduced the upstream payload hash,
 separate stderr and exit 7. The checkout of the original `aca_exec` package
 was outside the import path for this check.
 
-Live Entra authentication, Azure's API and PTY behavior, corporate proxy
-compatibility, long idle sessions and editor reconnection remain to be tested
-with this package. See [the comparison plan](transports.md).
+Live Entra authentication for exec, Azure's API and PTY behavior, corporate
+proxy compatibility, long idle sessions and editor reconnection remain to
+be tested with this package's exec adapter. See the
+[controlled comparison](transports.md#controlled-comparison).

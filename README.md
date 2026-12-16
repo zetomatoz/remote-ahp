@@ -1,216 +1,123 @@
 # aca-tunnel
 
-Tunnel SSH into **Azure Container Apps (ACA) Sandboxes** without opening
-port 22 or enabling sandbox ingress. Use **OpenSSH** from a terminal or
-**VS Code Remote – SSH**. Your local `ProxyCommand` wrapper pipes SSH bytes
-through this Python library. The [Agents window](#what-about-the-agents-window)
-can use the same wrapper.
+Connect OpenSSH to Azure Container Apps (ACA) Sandboxes. The default
+`aca-tunnel` **ProxyCommand** uses wstunnel over Entra-authenticated HTTPS
+ingress through Azure Private Link. Choose ACA Exec explicitly for a
+sandbox without ingress. Neither path exposes a public SSH port.
 
-![VS Code Remote – SSH runs OpenSSH, which exchanges bytes with the ProxyCommand wrapper over stdin and stdout. The wrapper calls aca-tunnel to reach ACA exec over WSS. The remote bridge connects to the OpenSSH server inside the sandbox.](docs/ssh-path.svg)
+**One sandbox per Copilot session** is the default workflow. Give each
+task its own SSH alias, checkout and host key. Two sandboxes can share
+a private endpoint IP while using different ingress hostnames.
 
-## From VS Code to the sandbox with OpenSSH
+![Two proposed Agents sessions use separate aliases and named wstunnel routes to independent ACA sandboxes through one private endpoint.](docs/agent-session.svg)
 
-1. **Select an SSH host.** In the VS Code editor, run **Remote-SSH: Connect
-   to Host…** and choose a configured alias such as `aca-dev`. The extension
-   runs your local OpenSSH client, the same `ssh` you can use in a terminal.
-2. **OpenSSH starts your wrapper.** It reads the `ProxyCommand` for that
-   alias in `~/.ssh/config`, writes SSH bytes to the wrapper’s **stdin**
-   and reads replies from **stdout**. Those pipes carry the SSH connection.
-3. **The wrapper calls `aca-tunnel`.** The ACA adapter opens one outbound
-   secure WebSocket (WSS) on port 443 and sends the Python bridge and command
-   in the exec start message. The bridge starts the sandbox's SSH server
-   (`sshd`) for this connection.
-4. **Open the remote project.** VS Code connects to the VS Code Server
-   through SSH. Use the editor’s Chat view to work with an agent in that
-   workspace while keeping OpenSSH as the client.
+**Validated in Azure** — a private Azure client used SSH to build and run
+the .NET sample in a manually started nested container. Workstation routing,
+VS Code attachment, concurrent Agents sessions and VS Code-managed container
+creation still need live validation. See the [test results](experiments/private-ingress/SSH.md#results).
 
-| Component | Where it runs | What it does |
-| --- | --- | --- |
-| [Stream core](aca_tunnel/core.py) · `run_exec` | Workstation | Moves bytes in both directions, keeps stderr separate and returns the command’s exit status. |
-| [ACA adapter](aca_tunnel/providers/aca.py) · `AcaExec` | Same Python process | Uses your credential to open the ACA exec stream and translates between ordinary bytes and ACA messages. |
-| [Python bridge](aca_tunnel/bridge.py) | Sandbox | Connects ACA’s raw terminal (PTY) to the command’s stdin, stdout and stderr pipes. |
+## Choose a transport
 
-### Why does the sandbox need `sshd`?
+![The default wstunnel route uses Private Link and Entra. Explicit ACA Exec uses the regional management API and a Python bridge.](docs/providers.svg)
 
-**`ssh` is the OpenSSH client. `sshd` is the OpenSSH server.** It presents the
-sandbox's host key, checks the user's SSH credentials and lets VS Code
-run commands as that user. The bridge just moves bytes between the two.
+There is **no automatic fallback**. Private connection failures never
+select ACA Exec. The existing `run_exec`, `run_command` and `aca_exec`
+interfaces retain their original command-stream behavior.
 
-The `d` stands for *daemon*, but you don't need a server running all the
-time. With `sshd -i`, the bridge starts one server process per connection
-and hands it two pipes. It reads SSH bytes from stdin and writes replies
-to stdout. **Port 22 can stay closed.** The optional `-e` flag sends logs
-to stderr so they stay out of the SSH stream.
+## Connect the host alias to your wrapper
 
-Your image needs a configured OpenSSH server (often packaged as
-`openssh-server`) for this use case. You can [run ordinary commands](#try-the-adapter-with-a-small-command)
-through ACA exec without installing an SSH server.
+Use Python 3.10+ on macOS or Linux. Install [wstunnel 11.1.0](https://github.com/erebe/wstunnel/releases/tag/v11.1.0)
+from a verified release on each end. The private client needs an existing
+Azure CLI sign-in, a trusted executable search path and a private route
+with DNS for the approved endpoint. The CLI never provisions resources.
 
-### Connect the host alias to your wrapper
+```sh
+python3 -m pip install .
+aca-tunnel --help
+python3 -m aca_tunnel --help
+```
 
-Here is an example entry for `~/.ssh/config`. Replace the user, key and
-absolute paths with your own. The wrapper in this example targets one
-running sandbox. Verify its SSH host key through a trusted channel and
-record it under `aca-dev` in `~/.ssh/known_hosts` first.
+Prepare a [private session map](docs/sessions.md) with
+the verified sandbox IDs, private port hostnames and endpoint IPs.
+Pin each SSH host key under a distinct alias through a trusted channel
+before connecting. Use absolute paths for the client and map.
 
 ```sshconfig
-Host aca-dev
+Host aca-fix
     User vscode
-    IdentityFile ~/.ssh/aca-dev
+    IdentityFile ~/.ssh/aca-fix
+    IdentitiesOnly yes
     StrictHostKeyChecking yes
-    ProxyCommand /absolute/path/to/venv/bin/python /absolute/path/to/aca_proxy.py
+    ProxyCommand /absolute/path/to/aca-tunnel --session fix --sessions-file /absolute/path/to/sessions.json
+
+Host aca-tests
+    User vscode
+    IdentityFile ~/.ssh/aca-tests
+    IdentitiesOnly yes
+    StrictHostKeyChecking yes
+    ProxyCommand /absolute/path/to/aca-tunnel --session tests --sessions-file /absolute/path/to/sessions.json
 ```
 
-You supply the local `aca_proxy.py` wrapper. After it loads the target,
-sandbox ID and credential, it connects the pipes to `aca-tunnel`.
+### Follow a private connection
 
-```python
-from aca_tunnel import run_exec
-from aca_tunnel.providers.aca import AcaExec
+![The client uses WSS on 443. Entra protects 8080 ingress. The server reaches only SSH on loopback 2222 inside the nested .NET test container.](docs/ssh-path.svg)
 
-remote = AcaExec(target, sandbox_id, credential)
-raise SystemExit(run_exec(remote, "exec /usr/sbin/sshd -i -e"))
-```
+The [private adapter](aca_tunnel/providers/wstunnel.py) checks that DNS
+returns only the supplied private IPv4 address before acquiring a token.
+It verifies the TLS hostname and sends the bearer via a protected file
+descriptor. Standard input and output carry SSH bytes. For a managed
+identity on an Azure client use `--identity <client-UUID>`.
+The Azure identity authorizes ingress. SSH separately verifies the host
+and user keys. Verify the alias with `ssh -G aca-fix` before trying
+`ssh aca-fix pwd` against a developer account.
 
-Omitting the stream arguments connects `run_exec` to the wrapper’s standard
-streams. **Keep stdout exclusively for SSH bytes.** Send diagnostics to
-stderr and complete interactive Azure sign-in before connecting. Adjust
-the server path or configuration for your image.
-
-Check the alias with `ssh -G aca-dev` and test the transport with
-`ssh aca-dev pwd`. Then choose `aca-dev` in
-[VS Code Remote – SSH](https://code.visualstudio.com/docs/remote/ssh).
-If you have several SSH clients installed, set `remote.SSH.path` in VS Code
-to the absolute path of your OpenSSH `ssh` executable.
+See the [private deployment and validation guide](experiments/private-ingress/SSH.md)
+for Bicep, costs, test setup and teardown. A private Azure client reached
+a manually started nested .NET container and built the sample. The test
+account accepts fixed checks only. It cannot run `pwd` or start an editor.
 
 ## What about the Agents window?
 
-In the [desktop Agents window](https://code.visualstudio.com/docs/agents/run/remote-agent-sessions#_connect-via-ssh),
-choose **New Session → Environment → SSH**, select `aca-dev` and pick the
-remote project folder. VS Code starts or reuses an Agent Host there.
+Choose a different named SSH alias for each new conversation. Use the same
+alias when reconnecting to that conversation. [Named sessions](docs/sessions.md)
+reject duplicate primary sandbox IDs or hostnames. To [opt in to sharing](docs/sessions.md#opt-in-to-sharing),
+the owner sets `allow_sharing` and the second entry uses `share_with`.
+Worktrees separate edits within that shared sandbox.
 
-The Agents window uses OpenSSH’s `ssh -G` to read the host configuration,
-then its own **`ssh2`** library speaks SSH through the same `ProxyCommand`.
-Both clients work with the same OpenSSH server. The `remote.SSH.path`
-setting applies to the editor extension. If you need OpenSSH for the
-connection itself, use Remote – SSH with the editor’s Chat view.
+OpenSSH does not supply a Copilot conversation ID. The operator or launcher
+must assign the right alias. The CLI does not create or stop sandboxes.
+See [how the Agent Host connects](docs/transports.md#the-vs-code-agents-window).
+The low-level `--host <verified-FQDN> --ip <private-IP>` form still works
+for direct connections outside the session map. The workstation route,
+editor, Agents and concurrent sessions still need live validation.
 
-![The desktop Agents window exchanges messages with a remote Agent Host over SSH. The local ssh2 client uses the same wrapper and ACA connection as OpenSSH.](docs/agent-session.svg)
+## Choose ACA Exec explicitly
 
-See [how the Agents window uses the pipes](docs/transports.md#the-vs-code-agents-window).
-The standalone transport has been tested locally. A live VS Code Agents
-session on ACA remains unverified.
+Install `python3 -m pip install '.[aca]'` and use a separate alias with
+its own verified host key. Use a signed-in Azure CLI user authorized for
+the selected subscription. This command starts `/usr/sbin/sshd -i -e`
+in the sandbox through the existing streaming exec provider.
 
-## Try the adapter with a small command
-
-Use Python 3.10 or newer on macOS or Linux. From the checkout, install the
-ACA adapter’s two network dependencies, `websockets` and `truststore`.
-
-```sh
-python -m pip install '.[aca]'
+```sshconfig
+Host aca-exec
+    User vscode
+    IdentityFile ~/.ssh/aca-exec
+    IdentitiesOnly yes
+    StrictHostKeyChecking yes
+    ProxyCommand /absolute/path/to/aca-tunnel --transport aca-exec --subscription <UUID> --resource-group <RG> --sandbox-group <group> --region <region> --sandbox-id <UUID>
 ```
 
-The core alone installs with `python -m pip install .` and uses the standard
-library. Neither installation requires the ACA CLI or an Azure SDK.
-
-- **Your application** supplies a running sandbox, a credential that supports
-  `get_token(scope).token` and a trusted shell command. The network must allow
-  long-lived WebSocket connections to ACA.
-- **The sandbox image** needs `/bin/sh`, `stty`, `python3` with its standard
-  library and the command you want to run. The image can omit `aca-tunnel`.
-
-Start with `wc -c` to count two bytes, including a zero byte. This exercises
-the entire transport without requiring an SSH server.
-
-```python
-from io import BytesIO
-
-from aca_tunnel import Target, run_exec
-from aca_tunnel.providers.aca import AcaExec
-
-
-def count_bytes(subscription_id, resource_group, group, region, sandbox_id, credential):
-    target = Target(subscription_id, resource_group, group, region)
-    remote = AcaExec(target, sandbox_id, credential)
-    output, errors = BytesIO(), BytesIO()
-    status = run_exec(
-        remote, "wc -c", stdin=BytesIO(b"\x00\xff"), stdout=output, stderr=errors
-    )
-    if status:
-        raise RuntimeError(status, errors.getvalue())
-    return int(output.getvalue())  # 2
-```
-
-### Follow the two bytes
-
-![The adapter sends the two bytes as AP8=, then signals end of input. The bridge sends the count back as Mgo= and reports exit status zero.](docs/exec-session.svg)
-
-Read from top to bottom. The right side shows the bridge messages inside
-the ACA stream, with the outer ACA envelope omitted. `AP8=` is Base64 for
-the two input bytes. **Closing stdin leaves the return path open.** Now
-`wc -c` can finish counting and send back `2` followed by a newline (`Mgo=`).
-
-## Why separate the adapter from the core?
-
-In the example above, `remote` is the adapter. It’s a Python object in
-your program. To reach another platform, you could pass a different object
-to `run_exec` and keep the same code for reading and writing bytes.
-
-![The same run_exec interface accepts the included ACA adapter or an in-memory test provider. A Kubernetes exec adapter is shown as a hypothetical extension.](docs/providers.svg)
-
-**ACA is the only remote provider included.** The [in-memory provider](tests/test_core.py)
-exercises the same core in tests without Azure, a PTY or the bridge.
-A new provider with native binary streams could do the same.
-
-## Integrate existing callers
-
-The pinned no-Devsy launcher imports `aca_exec.transport.run_command`. That
-entry point and its original four positional arguments remain available.
-Configs without `api_version` use `2026-02-01-preview`. A target can override
-it explicitly. The compatibility entry point uses the same implementation
-as `aca_tunnel.run_command`.
-
-```python
-from aca_exec.transport import run_command
-
-
-def proxy(state, sandbox_id, credential, remote_command):
-    return run_command(state, sandbox_id, credential, remote_command)
-```
-
-The original checkout contains its own `aca_exec` package. When integrating,
-use an explicit `from aca_tunnel import run_command` import or verify which
-package Python resolved before testing. Keep the existing caller's routing,
-including any `docker exec -i` prefix. The library never selects a container.
-
-For the standalone prototype, change imports from `aca_connect` to
-`aca_tunnel`. The transport signatures remain available. This distribution
-does not install the prototype's CLI, login, profiles, provisioning, Docker
-setup, editor integration or lifecycle helpers.
-
-## Implement a provider
-
-Implement [`ExecProvider.open(command)`](aca_tunnel/core.py) as a context
-manager that yields an `ExecSession`.
-
-- Emit `ready` once before stdout or exit. Startup diagnostics can use stderr.
-- Send stdin concurrently with receiving output. `close_stdin()` signals EOF
-  while output remains readable. Finish with one `exit` event carrying 0–255.
-- Use `io.BytesIO` or an exclusively owned POSIX file descriptor for input.
-  Outputs must report bytes written and support `flush()`. Caller streams stay open.
-- `abort()` must safely unblock both directions. The provider owns connection
-  teardown. A disconnect without a child exit status is an error. Commands
-  are never automatically replayed.
-
-The default readiness limit is 45 seconds after opening a session. ACA's open
-and close limits default to 30 and 3 seconds. These do not bound credential
-acquisition or the total running time of a command.
+Use `aca-tunnel --transport aca-exec --help` for details. If your deployment
+requires a custom command or a container selector, keep using your Python
+wrapper. See [ACA Exec and the Python command API](docs/exec.md) for the
+bridge, protocol diagrams, compatibility imports and examples.
 
 ## Local checks
 
 ```sh
 uv run --extra aca python -m pytest -q
 uv run ruff check .
+(cd experiments/private-ingress && python3 -B -m unittest discover -q)
 uv build
 ```
 
@@ -218,8 +125,7 @@ The suite uses fake ACA messages, real child processes and a loopback
 WebSocket with a raw PTY. The [SSH integration](tests/test_transport_integration.py)
 uses temporary keys and `sshd -i`. Some checks skip if loopback, OpenSSH
 or login PTYs are unavailable.
-These tests need no Azure sign-in. Live Azure validation of the standalone
-package is still pending. See [source recovery and validation limits](docs/provenance.md).
+These tests need no Azure sign-in. The private Azure run predates the
+packaged CLI. See [source recovery and validation limits](docs/provenance.md).
 
-The current adapter uses streaming exec. The [comparison with wstunnel](docs/transports.md)
-explains the trade-offs and the tests still needed before choosing between them.
+Read the [transport comparison](docs/transports.md) for authentication, network requirements and evidence.

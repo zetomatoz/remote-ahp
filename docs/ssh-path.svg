@@ -1,95 +1,45 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="432" viewBox="0 0 1080 432" role="img" aria-labelledby="title desc">
-  <title id="title">VS Code Remote – SSH uses OpenSSH to reach an ACA sandbox</title>
-  <desc id="desc">Follow the top row from left to right, then return along the bottom. VS Code runs the local OpenSSH client. OpenSSH writes SSH bytes to the ProxyCommand wrapper’s stdin and reads replies from stdout. The wrapper runs the aca-tunnel core and ACA adapter. A secure WebSocket to the ACA exec API reaches the Python bridge and OpenSSH server in the sandbox. VS Code reaches its remote server over the SSH connection.</desc>
-  <defs>
-    <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
-      <circle cx="10" cy="10" r="1" fill="#2a4058"/>
-    </pattern>
-    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
-      <path d="M0 0 10 5 0 10Z" fill="#b8cde4"/>
-    </marker>
-    <marker id="teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="12" markerHeight="12" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
-      <path d="M0 0 10 5 0 10Z" fill="#5eead4"/>
-    </marker>
-    <style>
-      text {font-family:Arial,'Liberation Sans',sans-serif;fill:#f5f9ff;text-anchor:middle}
-      .zone {font-weight:700;font-size:16px;letter-spacing:1.7px;text-anchor:start}
-      .name {font-weight:700;font-size:24px}
-      .id {font-family:'SFMono-Regular',Consolas,'Liberation Mono',monospace;font-size:19px;fill:#cad9ee}
-      .label {font-size:17px;fill:#c6d7eb}
-      .edge {stroke:#b8cde4;stroke-width:2;marker-start:url(#arrow);marker-end:url(#arrow)}
-      .icon {fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-    </style>
-  </defs>
-
-  <rect width="1080" height="432" rx="18" fill="#0c182b"/>
-  <rect width="1080" height="432" rx="18" fill="url(#grid)"/>
-
-  <!-- The desktop client starts the proxy on the workstation. -->
-  <g class="icon" stroke="#c7d9ef" transform="translate(26 34)">
-    <rect x="3" y="0" width="20" height="14" rx="2"/>
-    <path d="M3 14 0 18H26L23 14"/>
-  </g>
-  <text class="zone" x="64" y="49">WORKSTATION</text>
-  <text class="id" x="391" y="49">Host aca-dev</text>
-  <rect x="561" y="20" width="507" height="164" rx="16" fill="#102b38" stroke="#317978" stroke-width="1.5"/>
-  <path d="M561 83V156M938 184H970" stroke="#102b38" stroke-width="3"/>
-  <text class="zone" x="583" y="50" style="fill:#8defdc">PROXYCOMMAND WRAPPER</text>
-  <text class="id" x="981" y="50" style="fill:#8defdc">aca-tunnel</text>
-
-  <rect x="26" y="70" width="196" height="92" rx="12" fill="#183d68" stroke="#78b9ff" stroke-width="1.5"/>
-  <text class="name" x="124" y="109">VS Code</text>
-  <text class="label" x="124" y="139" style="font-size:20px;fill:#d0e8ff">Remote – SSH</text>
-  <rect x="293" y="70" width="196" height="92" rx="12" fill="#1b2d46" stroke="#7790ad" stroke-width="1.5"/>
-  <text class="name" x="391" y="109" style="font-size:22px">OpenSSH client</text>
-  <text class="id" x="391" y="139">ssh aca-dev</text>
-  <rect x="583" y="70" width="196" height="92" rx="12" fill="#1b2d46" stroke="#7790ad" stroke-width="1.5"/>
-  <text class="name" x="681" y="109">Stream core</text>
-  <text class="id" x="681" y="139">run_exec()</text>
-  <rect x="856" y="70" width="196" height="92" rx="12" fill="#5eead4"/>
-  <text class="name" x="954" y="109" style="fill:#062b30">ACA adapter</text>
-  <text class="id" x="954" y="139" style="fill:#0a494a">AcaExec</text>
-
-  <path class="edge" d="M229 116H286"/>
-  <path d="M496 107H576" stroke="#b8cde4" stroke-width="2" marker-end="url(#arrow)"/>
-  <path d="M576 127H496" stroke="#b8cde4" stroke-width="2" marker-end="url(#arrow)"/>
-  <text class="id" x="536" y="97">stdin</text>
-  <text class="id" x="536" y="151">stdout</text>
-  <path class="edge" d="M786 116H849"/>
-
-  <!-- An outbound WebSocket carries bytes in both directions. -->
-  <path d="M26 216H592M986 216H1052" stroke="#496681" stroke-dasharray="4 6" stroke-width="1.5"/>
-  <g class="icon" stroke="#5eead4" transform="translate(627 203)">
-    <rect x="2" y="10" width="20" height="15" rx="3"/>
-    <path d="M6 10V7a6 6 0 0 1 12 0v3m-6 6v3"/>
-  </g>
-  <text x="792" y="223" style="font-size:21px;font-weight:700;fill:#8defdc">Outbound WSS · port 443</text>
-  <path d="M954 169V289" stroke="#5eead4" stroke-width="3" marker-start="url(#teal)" marker-end="url(#teal)"/>
-
-  <!-- Remote – SSH reaches the VS Code Server through the established SSH session. -->
-  <rect x="12" y="248" width="787" height="164" rx="16" fill="#2c2527" stroke="#95613c" stroke-width="1.5"/>
-  <path d="M799 314V368" stroke="#2c2527" stroke-width="3"/>
-  <g class="icon" stroke="#ffcb92" transform="translate(28 258)">
-    <path d="m11 0 11 6v12l-11 6-11-6V6Zm0 12L0 6m11 6 11-6M11 12v12"/>
-  </g>
-  <text class="zone" x="64" y="277" style="fill:#ffcb92">ACA SANDBOX</text>
-  <text class="label" x="779" y="277" style="fill:#ffcb92;text-anchor:end">One sshd per connection · no port 22 listener</text>
-  <rect x="26" y="296" width="196" height="92" rx="12" fill="#183d68" stroke="#78b9ff" stroke-width="1.5"/>
-  <text class="name" x="124" y="335" style="font-size:22px">VS Code Server</text>
-  <text class="label" x="124" y="365" style="font-size:20px;fill:#d0e8ff">Remote project</text>
-  <rect x="293" y="296" width="196" height="92" rx="12" fill="#1b2d46" stroke="#7790ad" stroke-width="1.5"/>
-  <text class="name" x="391" y="335" style="font-size:21px">OpenSSH server</text>
-  <text class="id" x="391" y="365">sshd -i</text>
-  <rect x="583" y="296" width="196" height="92" rx="12" fill="#ffbf80"/>
-  <text class="name" x="681" y="335" style="fill:#3c210f">Python bridge</text>
-  <text class="id" x="681" y="365" style="fill:#603616">bridge.py</text>
-  <rect x="856" y="296" width="196" height="92" rx="12" fill="#182f56" stroke="#78aaf6" stroke-width="1.5"/>
-  <text class="name" x="954" y="335">ACA exec API</text>
-  <text class="id" x="954" y="365" style="fill:#b7d8ff">/exec/stream</text>
-  <path class="edge" d="M229 350H286"/>
-  <text class="label" x="257" y="336">channel</text>
-  <path class="edge" d="M496 350H576"/>
-  <text class="label" x="536" y="336">pipes</text>
-  <path class="edge" d="M786 350H849"/>
-  <text class="label" x="817" y="336">raw PTY</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="523" viewBox="0 0 1120 523" role="img" aria-labelledby="title desc" font-family="Arial, Liberation Sans, sans-serif">
+  <title id="title">Private SSH through wstunnel</title>
+  <desc id="desc">A client resolves the approved sandbox hostname to the expected private IP and sends a TLS-verified WebSocket upgrade through Private Link. ACA validates the Entra bearer before forwarding to the wstunnel server on port 8080. Only loopback TCP 2222 reaches the nested container SSH daemon. The Azure test used a private ACI client.</desc>
+  <rect x="0" y="0" width="1120" height="523" rx="18" fill="#0b1728" stroke="none" stroke-width="1.4"/>
+  <text x="34" y="53" text-anchor="start" font-size="31" fill="#f4f8ff" font-weight="700">Private SSH through wstunnel</text>
+  <text x="1086" y="50" text-anchor="end" font-size="15" fill="#65e6cd" font-weight="700" letter-spacing="1.5">DEFAULT TRANSPORT</text>
+  <path d="M34 79H1086" fill="none" stroke="#354c66" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <text x="34" y="116" text-anchor="start" font-size="15" fill="#96aac5" font-weight="700" letter-spacing="1.5">PRIVATE CLIENT</text>
+  <text x="560" y="116" text-anchor="middle" font-size="15" fill="#96aac5" font-weight="700" letter-spacing="1.5">AZURE PRIVATE LINK</text>
+  <text x="778" y="116" text-anchor="start" font-size="15" fill="#96aac5" font-weight="700" letter-spacing="1.5">ACA SANDBOX INGRESS</text>
+  <rect x="34" y="134" width="304" height="124" rx="12" fill="#122c49" stroke="#8bbbff" stroke-width="1.4"/>
+  <text x="186" y="167" text-anchor="middle" font-size="16" fill="#8bbbff" font-weight="700">01   /   SSH PROXY</text>
+  <text x="186" y="203" text-anchor="middle" font-size="24" fill="#f4f8ff" font-weight="700">aca-tunnel</text>
+  <text x="186" y="235" text-anchor="middle" font-size="18" fill="#c1d0e5" font-weight="400">DNS check + wstunnel client</text>
+  <rect x="408" y="134" width="304" height="124" rx="12" fill="#0e302f" stroke="#65e6cd" stroke-width="1.4"/>
+  <text x="560" y="167" text-anchor="middle" font-size="16" fill="#65e6cd" font-weight="700">02   /   WSS ON 443</text>
+  <text x="560" y="203" text-anchor="middle" font-size="24" fill="#f4f8ff" font-weight="700">Private endpoint</text>
+  <text x="560" y="235" text-anchor="middle" font-size="18" fill="#c1d0e5" font-weight="400">Pinned IP  ·  Verified TLS name</text>
+  <rect x="782" y="134" width="304" height="124" rx="12" fill="#0e302f" stroke="#65e6cd" stroke-width="1.4"/>
+  <text x="934" y="167" text-anchor="middle" font-size="16" fill="#65e6cd" font-weight="700">03   /   ENTRA ID</text>
+  <text x="934" y="203" text-anchor="middle" font-size="24" fill="#f4f8ff" font-weight="700">Sandbox ingress</text>
+  <text x="934" y="235" text-anchor="middle" font-size="18" fill="#c1d0e5" font-weight="400">Validate bearer on upgrade</text>
+  <path d="M348 196H398" fill="none" stroke="#65e6cd" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path fill="#65e6cd" transform="translate(398 196) rotate(0)" d="M0 0L-10 -5V5Z"/>
+  <path d="M722 196H772" fill="none" stroke="#65e6cd" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path fill="#65e6cd" transform="translate(772 196) rotate(0)" d="M0 0L-10 -5V5Z"/>
+  <rect x="18" y="286" width="1084" height="166" rx="14" fill="#101f34" stroke="#354c66" stroke-width="1.4"/>
+  <text x="35" y="315" text-anchor="start" font-size="15" fill="#8bbbff" font-weight="700" letter-spacing="1.5">NESTED .NET CONTAINER</text>
+  <path d="M934 267V335" fill="none" stroke="#65e6cd" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path fill="#65e6cd" transform="translate(934 335) rotate(90)" d="M0 0L-10 -5V5Z"/>
+  <rect x="782" y="344" width="304" height="90" rx="10" fill="#14253b" stroke="#354c66" stroke-width="1.4"/>
+  <text x="934" y="379" text-anchor="middle" font-size="23" fill="#65e6cd" font-weight="700">wstunnel server</text>
+  <text x="934" y="410" text-anchor="middle" font-size="18" fill="#c1d0e5" font-weight="400">Port 8080  ·  TCP allowlist</text>
+  <rect x="408" y="344" width="304" height="90" rx="10" fill="#14253b" stroke="#354c66" stroke-width="1.4"/>
+  <text x="560" y="379" text-anchor="middle" font-size="23" fill="#65e6cd" font-weight="700">OpenSSH server</text>
+  <text x="560" y="410" text-anchor="middle" font-size="18" fill="#c1d0e5" font-weight="400">127.0.0.1:2222  ·  Key auth</text>
+  <rect x="34" y="344" width="304" height="90" rx="10" fill="#14253b" stroke="#354c66" stroke-width="1.4"/>
+  <text x="186" y="379" text-anchor="middle" font-size="23" fill="#8bbbff" font-weight="700">.NET build and tests</text>
+  <text x="186" y="410" text-anchor="middle" font-size="18" fill="#c1d0e5" font-weight="400">Test account  ·  Fixed commands</text>
+  <path d="M772 389H722" fill="none" stroke="#65e6cd" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path fill="#65e6cd" transform="translate(722 389) rotate(180)" d="M0 0L-10 -5V5Z"/>
+  <path d="M398 389H348" fill="none" stroke="#65e6cd" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path fill="#65e6cd" transform="translate(348 389) rotate(180)" d="M0 0L-10 -5V5Z"/>
+  <text x="560" y="493" text-anchor="middle" font-size="19" fill="#c1d0e5" font-weight="400">Verified from a private Azure client. No public SSH port or Dev Tunnel relay.</text>
 </svg>

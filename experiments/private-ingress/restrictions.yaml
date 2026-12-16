@@ -1,0 +1,11 @@
+# Destination allowlist only. Require Entra authentication at ACA ingress.
+restrictions:
+  - name: loopback-ssh-only
+    match:
+      - !Any
+    allow:
+      - !Tunnel
+        protocol: [Tcp]
+        port: [2222]
+        host: '^$'
+        cidr: [127.0.0.1/32]
