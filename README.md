@@ -25,6 +25,83 @@ the temporary public first hop below. See the [observations and reproduction
 steps](experiments/private-ingress/MAC.md) and the [network options and
 roadmap](docs/roadmap.md).
 
+## How Container Apps relates to AKS
+
+Both services let a team delegate infrastructure work. The key difference
+is what the platform exposes. On Azure Kubernetes Service (AKS), the
+platform team can use the Kubernetes API directly. An internal platform
+can wrap that API in a simpler developer workflow. Azure Container Apps
+(ACA) gives developers an Azure API for workloads, while Microsoft handles
+the underlying orchestration.
+
+```mermaid
+flowchart TB
+    dev["Developer"]
+    dev --> team["Internal platform on AKS<br/>Example company setup"]
+    team --> kube["Kubernetes API<br/>Pods, deployments and services"]
+    kube --> aks["Azure Kubernetes Service<br/>Microsoft manages the control plane"]
+    dev --> aca["Azure Container Apps<br/>Microsoft manages orchestration"]
+    aca --> api["Container Apps API<br/>Apps, jobs and sandbox groups"]
+    api --> platform["Microsoft-operated infrastructure<br/>No direct Kubernetes API"]
+    classDef internal fill:#e5efff,stroke:#4778b5,color:#103565
+    classDef azure fill:#def3ed,stroke:#207969,color:#10493e
+    class team,kube,aks internal
+    class aca,api,platform azure
+```
+
+Microsoft describes [ACA as Kubernetes-powered](https://learn.microsoft.com/en-us/azure/container-apps/compare-options)
+and [AKS as managed Kubernetes](https://learn.microsoft.com/en-us/azure/aks/compare-container-options-with-aks).
+The analogy to an internal platform is useful for understanding who operates
+what. These sources do not establish that the sandbox service runs on an AKS
+cluster. The experiment requires no customer-managed cluster.
+
+## Where the .NET workspace runs
+
+[Sandboxes](https://learn.microsoft.com/en-us/azure/container-apps/sandboxes-overview)
+are a compute option alongside regular container apps and jobs. A sandbox
+group organizes the instances. Each sandbox is a small isolated virtual
+machine (microVM) with its own CPU, memory, disk and network boundary.
+In our trial, Docker inside each microVM started a separate developer container.
+
+```mermaid
+flowchart TB
+    subgraph aca["Azure Container Apps"]
+        direction TB
+        group["Sandbox group"]
+        subgraph a["Sandbox A · isolated microVM"]
+            engineA["Docker engine"]
+            subgraph devA[".NET developer container"]
+                codeA["VS Code Agent Host + .NET SDK<br/>Workspace on the fix branch"]
+            end
+            engineA -->|starts| codeA
+        end
+        subgraph b["Sandbox B · isolated microVM"]
+            engineB["Docker engine"]
+            subgraph devB[".NET developer container"]
+                codeB["VS Code Agent Host + .NET SDK<br/>Workspace on the tests branch"]
+            end
+            engineB -->|starts| codeB
+        end
+        group --> engineA
+        group --> engineB
+    end
+    style a fill:#e5efff,stroke:#4778b5,color:#103565
+    style b fill:#def3ed,stroke:#207969,color:#10493e
+    style devA fill:#fff,stroke:#4778b5,color:#103565
+    style devB fill:#fff,stroke:#207969,color:#10493e
+```
+
+The boxes show where code runs. VS Code Agents on the Mac attached over SSH
+to each **already running** developer container. Our launcher started those
+containers from a .NET Dev Containers image. Having VS Code create or rebuild
+them from `devcontainer.json` remains a [separate milestone](docs/roadmap.md).
+
+For [private ingress](https://sandboxes.azure.com/docs/sandboxes/private-endpoints)
+we linked the group to an ACA Express environment with a private endpoint.
+That environment supplied networking for the trial. [Sandbox groups can
+also exist independently](https://learn.microsoft.com/en-us/azure/reliability/reliability-container-apps-sandboxes).
+The next drawing shows how the Mac reached them.
+
 ## From a Mac outside the private network
 
 ![A Mac uses an encrypted public Azure management connection to a temporary client. The client reaches two authenticated sandboxes privately.](docs/mac-to-aca.svg)
