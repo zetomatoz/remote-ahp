@@ -27,27 +27,37 @@ roadmap](docs/roadmap.md).
 
 ## How Container Apps relates to AKS
 
-Both services let a team delegate infrastructure work. The key difference
-is what the platform exposes. On Azure Kubernetes Service (AKS), the
-platform team can use the Kubernetes API directly. An internal platform
-can wrap that API in a simpler developer workflow. Azure Container Apps
-(ACA) gives developers an Azure API for workloads, while Microsoft handles
-the underlying orchestration.
+**Why start at the sandbox layer?** A developer needs an isolated workspace
+for a task, a way to return to it and a way to release it. An internal
+platform team can build that experience on Azure Kubernetes Service (AKS).
+Azure Container Apps (ACA) already exposes much of the lifecycle through
+its sandbox API.
 
 ```mermaid
 flowchart TB
-    dev["Developer"]
-    dev --> team["Internal platform on AKS<br/>Example company setup"]
-    team --> kube["Kubernetes API<br/>Pods, deployments and services"]
-    kube --> aks["Azure Kubernetes Service<br/>Microsoft manages the control plane"]
-    dev --> aca["Azure Container Apps<br/>Microsoft manages orchestration"]
-    aca --> api["Container Apps API<br/>Apps, jobs and sandbox groups"]
-    api --> platform["Microsoft-operated infrastructure<br/>No direct Kubernetes API"]
-    classDef internal fill:#e5efff,stroke:#4778b5,color:#103565
+    need["One isolated workspace per agent task"]
+    need --> internal["Internal team manages an AKS platform<br/>No workspace sandbox service today"]
+    need --> managed["Microsoft manages Container Apps<br/>Sandbox API available"]
+    internal -. proposal only .-> kata["Kata Containers<br/>Hardware isolation for a pod"]
+    kata -. still needed .-> build["Platform team would supply<br/>workspace creation, state and cleanup"]
+    managed --> sandbox["Isolated microVM per sandbox<br/>Create, suspend, resume and delete"]
+    sandbox --> trial["Tested with two workspaces<br/>One sandbox per Copilot session"]
+    classDef proposed fill:#fff2dc,stroke:#ab6624,color:#653508,stroke-dasharray: 5 4
     classDef azure fill:#def3ed,stroke:#207969,color:#10493e
-    class team,kube,aks internal
-    class aca,api,platform azure
+    class kata,build proposed
+    class managed,sandbox,trial azure
 ```
+
+The proposal to use [Kata Containers](https://learn.microsoft.com/en-us/azure/architecture/guide/multitenant/service/aks)
+would give each pod a lightweight VM with its own kernel. The proposal
+stopped before a proof of concept, so we have no evidence that Kata failed
+technically. Pod isolation alone leaves the developer workspace lifecycle
+to the platform team.
+
+[ACA Sandboxes](https://learn.microsoft.com/en-us/azure/container-apps/sandboxes-overview)
+let us start with that lifecycle already available. We still own the
+developer image, access policy and mapping from a conversation to its
+sandbox. In the trial we assigned the two conversations manually.
 
 Microsoft describes [ACA as Kubernetes-powered](https://learn.microsoft.com/en-us/azure/container-apps/compare-options)
 and [AKS as managed Kubernetes](https://learn.microsoft.com/en-us/azure/aks/compare-container-options-with-aks).
@@ -67,7 +77,7 @@ In our trial, Docker inside each microVM started a separate developer container.
 flowchart TB
     subgraph aca["Azure Container Apps"]
         direction TB
-        group["Sandbox group"]
+        group["Sandbox group<br/>Operator assigns one sandbox per task"]
         subgraph a["Sandbox A · isolated microVM"]
             engineA["Docker engine"]
             subgraph devA[".NET developer container"]
