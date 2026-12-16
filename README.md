@@ -1,34 +1,50 @@
 # aca-tunnel
 
-Tunnel SSH into **Azure Container Apps (ACA) Sandboxes** without exposing
-port 22 or enabling sandbox ingress. `aca-tunnel` is a Python library that
-carries SSH traffic over the ACA streaming exec API using a single
-authenticated WebSocket connection over TLS (WSS).
+Tunnel SSH into **Azure Container Apps (ACA) Sandboxes** without opening
+port 22 or enabling sandbox ingress. This Python library carries SSH bytes
+and other command streams over one outbound secure WebSocket (WSS) to the
+ACA exec API.
 
-For SSH, an OpenSSH `ProxyCommand` wrapper can use the library to start
-`sshd -i` inside an existing sandbox and pass bytes between the client and
-server. For other remote commands, the same transport preserves binary
-stdin and stdout, keeps stderr separate and returns the command's exit status.
+![SSH bytes travel from OpenSSH through the local core and ACA adapter, over port 443 to the ACA exec API, then through the sandbox bridge to sshd.](docs/ssh-path.svg)
 
-The choice between streaming exec and a separate wstunnel service remains
-open. See [transport options and evaluation](docs/transports.md).
+## How SSH reaches the sandbox
 
-## Install from the local checkout
+OpenSSH starts your `ProxyCommand` wrapper. The wrapper calls `aca-tunnel`
+with a command that starts `sshd -i` in the sandbox. The `-i` flag tells
+the SSH server to use stdin and stdout for this connection. **That’s why
+the sandbox can keep port 22 closed.**
 
-Use Python 3.10 or newer on macOS or Linux. The standard-library core installs
-with `python -m pip install .`. For ACA, add the two network dependencies
-(`websockets` and `truststore`) with the following command.
+| Component | Where it runs | What it does |
+| --- | --- | --- |
+| [Stream core](aca_tunnel/core.py) · `run_exec` | Workstation | Moves bytes in both directions, keeps stderr separate and returns the command’s exit status. |
+| [ACA adapter](aca_tunnel/providers/aca.py) · `AcaExec` | Same Python process | Uses your credential to open the ACA exec stream and translates between ordinary bytes and ACA messages. |
+| [Python bridge](aca_tunnel/bridge.py) | Sandbox | Connects ACA’s raw terminal (PTY) to the command’s stdin, stdout and stderr pipes. |
+
+The adapter sends the bridge source and command **once per connection**.
+The same WebSocket carries all subsequent traffic. ACA checks the Microsoft
+Entra token for permission to run commands. OpenSSH still verifies the host
+key and authenticates the SSH user.
+
+## Try the adapter with a small command
+
+Use Python 3.10 or newer on macOS or Linux. From the checkout, install the
+ACA adapter’s two network dependencies, `websockets` and `truststore`.
 
 ```sh
 python -m pip install '.[aca]'
 ```
 
-The caller supplies a running sandbox, an authorized credential with
-`get_token(scope).token`, and the remote command. The library has no Azure
-SDK or CLI dependency. Your application owns credential acquisition, sandbox
-lifecycle and any SSH configuration.
+The core alone installs with `python -m pip install .` and uses the standard
+library. Neither installation requires the ACA CLI or an Azure SDK.
 
-## Use the ACA adapter
+- **Your application** supplies a running sandbox, a credential that supports
+  `get_token(scope).token` and a trusted shell command. The network must allow
+  long-lived WebSocket connections to ACA.
+- **The sandbox image** needs `/bin/sh`, `stty`, `python3` with its standard
+  library and the command you want to run. The image can omit `aca-tunnel`.
+
+Start with `wc -c` to count two bytes, including a zero byte. This exercises
+the entire transport without requiring an SSH server.
 
 ```python
 from io import BytesIO
@@ -37,25 +53,47 @@ from aca_tunnel import Target, run_exec
 from aca_tunnel.providers.aca import AcaExec
 
 
-def round_trip(subscription_id, resource_group, group, region, sandbox_id, credential):
+def count_bytes(subscription_id, resource_group, group, region, sandbox_id, credential):
     target = Target(subscription_id, resource_group, group, region)
     remote = AcaExec(target, sandbox_id, credential)
     output, errors = BytesIO(), BytesIO()
-    status = run_exec(remote, "cat", stdin=BytesIO(b"hello\x00\xff"),
-                      stdout=output, stderr=errors)
-    return status, output.getvalue(), errors.getvalue()
+    status = run_exec(
+        remote, "wc -c", stdin=BytesIO(b"\x00\xff"), stdout=output, stderr=errors
+    )
+    if status:
+        raise RuntimeError(status, errors.getvalue())
+    return int(output.getvalue())  # 2
 ```
 
-For a caller that already starts an SSH server on stdio, pass its existing
-command and omit the streams. The default streams are the local process's
-binary standard streams. Keep diagnostics off stdout. SSH authentication and
-host-key verification remain with the SSH client and server.
+### Follow the two bytes
 
-The sandbox image needs `/bin/sh`, `stty`, and `python3` with its standard
-library, plus the command being executed. The adapter sends the bundled
-[bridge source](aca_tunnel/bridge.py) in the exec start message on each
-connection. No bridge installation is required in the image. SSH additionally
-needs a configured server such as `sshd -i` at the intended destination.
+![The adapter sends the two bytes as AP8=, then signals end of input. The bridge sends the count back as Mgo= and reports exit status zero.](docs/exec-session.svg)
+
+Read from top to bottom. The right side shows the bridge messages inside
+the ACA stream, with the outer ACA envelope omitted. `AP8=` is Base64 for
+the two input bytes. **Closing stdin leaves the return path open.** Now
+`wc -c` can finish counting and send back `2` followed by a newline (`Mgo=`).
+
+### Use the same adapter for SSH
+
+In your wrapper, pass the command for your configured SSH server to
+`run_exec(remote, sshd_command)`. Omitting the stream arguments connects
+the command to the wrapper’s binary standard streams. Keep diagnostics on
+stderr so that stdout contains only SSH bytes. You supply the wrapper, SSH
+keys and server configuration. The [OpenSSH integration test](tests/test_transport_integration.py)
+shows a complete loopback example with temporary keys.
+
+## Why separate the adapter from the core?
+
+In the example above, `remote` is the adapter. It’s a Python object in
+your program. To reach another platform, you could pass a different object
+to `run_exec` and keep the same code for reading and writing bytes.
+
+![The same run_exec interface accepts the included ACA adapter or an in-memory test provider. A Kubernetes exec adapter is shown as a hypothetical extension.](docs/providers.svg)
+
+**ACA is the only remote provider included.** The [in-memory provider](tests/test_core.py)
+exercises the same core in tests without Azure, a PTY or the bridge.
+A new provider with native binary streams could do the same.
 
 ## Integrate existing callers
 
@@ -83,12 +121,10 @@ For the standalone prototype, change imports from `aca_connect` to
 does not install the prototype's CLI, login, profiles, provisioning, Docker
 setup, editor integration or lifecycle helpers.
 
-## Stream contract
+## Implement a provider
 
-The [core](aca_tunnel/core.py) accepts an `ExecProvider` whose `open(command)`
-context yields an `ExecSession`. The provider translates its own wire protocol.
-A native binary provider can pass bytes directly. Only the ACA adapter needs
-the terminal framing in this implementation.
+Implement [`ExecProvider.open(command)`](aca_tunnel/core.py) as a context
+manager that yields an `ExecSession`.
 
 - Emit `ready` once before stdout or exit. Startup diagnostics can use stderr.
 - Send stdin concurrently with receiving output. `close_stdin()` signals EOF
@@ -114,5 +150,8 @@ uv build
 The suite uses fake ACA messages, real child processes and a loopback
 WebSocket with a raw PTY. The SSH integration uses temporary keys and
 `sshd -i`. Some checks skip if loopback, OpenSSH or login PTYs are unavailable.
-These tests need no Azure sign-in. See [source recovery and validation
-limits](docs/provenance.md) before using the package with a live sandbox.
+These tests need no Azure sign-in. Live Azure validation of the standalone
+package is still pending. See [source recovery and validation limits](docs/provenance.md).
+
+The current adapter uses streaming exec. The [comparison with wstunnel](docs/transports.md)
+explains the trade-offs and the tests still needed before choosing between them.

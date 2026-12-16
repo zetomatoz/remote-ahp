@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="320" viewBox="0 0 960 320" role="img" aria-labelledby="title desc">
+  <title id="title">One stream core can work with different providers</title>
+  <desc id="desc">The caller passes one provider to run_exec. Its open method yields an ExecSession. AcaExec is the included ACA adapter. NativeProvider runs in memory in the tests. A Kubernetes exec adapter is a hypothetical example only.</desc>
+  <defs>
+    <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="1" fill="#2a4058"/>
+    </pattern>
+    <style>
+      text {font-family:Arial,'Liberation Sans',sans-serif;fill:#f5f9ff;text-anchor:middle}
+      .name {font-weight:700;font-size:23px}
+      .id {font-family:'SFMono-Regular',Consolas,'Liberation Mono',monospace;font-size:19px;fill:#cad9ee}
+      .label {font-size:18px;fill:#cad9ee}
+    </style>
+  </defs>
+  <rect width="960" height="320" rx="18" fill="#0c182b"/>
+  <rect width="960" height="320" rx="18" fill="url(#grid)"/>
+
+  <!-- The branches are alternative implementations of the same interface. -->
+  <g fill="none" stroke-width="2.5">
+    <path stroke="#b8cde4" d="M239 160H302M562 160H666"/>
+    <path stroke="#5eead4" d="M614 160V75Q614 60 629 60H666"/>
+    <path stroke="#92aac5" stroke-dasharray="6 5" d="M614 160V245Q614 260 629 260H666"/>
+  </g>
+  <circle cx="614" cy="160" r="5" fill="#f5f9ff"/>
+  <path d="M296 154 307 160 296 166ZM660 154 671 160 660 166Z" fill="#b8cde4"/>
+  <path d="M660 54 671 60 660 66Z" fill="#5eead4"/>
+  <path d="M660 254 671 260 660 266Z" fill="#92aac5"/>
+
+  <rect x="26" y="114" width="213" height="92" rx="12" fill="#1b2d46" stroke="#7790ad" stroke-width="1.5"/>
+  <text class="name" x="132" y="153">Stream core</text>
+  <text class="id" x="132" y="183">run_exec()</text>
+  <rect x="312" y="87" width="250" height="146" rx="12" fill="#182f56" stroke="#78aaf6" stroke-width="1.5"/>
+  <text class="name" x="437" y="124">ExecProvider</text>
+  <path d="M334 143H540" stroke="#5175a6"/>
+  <text class="id" x="437" y="175">open(command)</text>
+  <text class="label" x="437" y="205">yields an ExecSession</text>
+
+  <rect x="676" y="18" width="260" height="84" rx="12" fill="#5eead4"/>
+  <text class="name" x="806" y="53" style="fill:#062b30">AcaExec</text>
+  <text class="label" x="806" y="81" style="fill:#0a494a">Included ACA adapter</text>
+  <rect x="676" y="118" width="260" height="84" rx="12" fill="#1b2d46" stroke="#7790ad" stroke-width="1.5"/>
+  <text class="name" x="806" y="153">NativeProvider</text>
+  <text class="label" x="806" y="181">In-memory tests only</text>
+  <rect x="676" y="218" width="260" height="84" rx="12" fill="#101e32" stroke="#92aac5" stroke-width="1.5" stroke-dasharray="6 5"/>
+  <text class="name" x="806" y="253">Kubernetes exec</text>
+  <text class="label" x="806" y="281">Hypothetical adapter</text>
+</svg>

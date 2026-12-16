@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="488" viewBox="0 0 960 488" role="img" aria-labelledby="title desc">
+  <title id="title">Count two binary bytes with wc -c over one ACA exec session</title>
+  <desc id="desc">From top to bottom, the core opens wc -c. The adapter starts the Python bridge through ACA. After the ready signal, the core sends bytes 00 and ff. Their Base64 payload is AP8=. The adapter closes only the command's stdin. The bridge sends back Mgo=, which decodes to the number 2 and a newline, then reports exit status zero. The ACA envelope is omitted.</desc>
+  <defs>
+    <marker id="request" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#5eead4"/>
+    </marker>
+    <marker id="response" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#ffbf80"/>
+    </marker>
+    <style>
+      text {font-family:Arial,'Liberation Sans',sans-serif;fill:#f5f9ff;text-anchor:middle}
+      .actor {font-size:23px;font-weight:700}
+      .phase {font-size:15px;letter-spacing:1.4px;font-weight:700;fill:#bacce1;text-anchor:start}
+      .msg {font-family:'SFMono-Regular',Consolas,'Liberation Mono',monospace;font-size:20px}
+      .to {stroke:#5eead4;stroke-width:2;marker-end:url(#request)}
+      .back {stroke:#ffbf80;stroke-width:2;marker-end:url(#response)}
+    </style>
+  </defs>
+  <rect width="960" height="488" rx="18" fill="#0c182b"/>
+  <rect x="16" y="214" width="928" height="124" rx="10" fill="#102b38"/>
+  <path d="M146 76V464M492 76V464M838 76V464" stroke="#6a839e" stroke-width="2" stroke-dasharray="4 5"/>
+  <rect x="40" y="22" width="212" height="56" rx="10" fill="#1b2d46" stroke="#7790ad" stroke-width="1.5"/>
+  <text class="actor" x="146" y="58">Stream core</text>
+  <rect x="386" y="22" width="212" height="56" rx="10" fill="#5eead4"/>
+  <text class="actor" x="492" y="58" style="fill:#062b30">ACA adapter</text>
+  <rect x="732" y="22" width="212" height="56" rx="10" fill="#ffbf80"/>
+  <text class="actor" x="838" y="58" style="fill:#3c210f">Python bridge</text>
+
+  <!-- Each pair of arrows shows one translation. The API carries the right-hand messages. -->
+  <text class="phase" x="36" y="150">START</text>
+  <text class="msg" x="319" y="117">open("wc -c")</text>
+  <text class="msg" x="665" y="117">start bridge + wc -c</text>
+  <path class="to" d="M146 132H485"/>
+  <path class="to" d="M499 132H831"/>
+  <text class="msg" x="319" y="178">ready</text>
+  <text class="msg" x="665" y="178">ready marker</text>
+  <path class="back" d="M838 193H499"/>
+  <path class="back" d="M485 193H153"/>
+
+  <text class="phase" x="36" y="281" style="fill:#8defdc">INPUT</text>
+  <text class="msg" x="319" y="249">send(b"\x00\xff")</text>
+  <text class="msg" x="665" y="249">stdin  <tspan fill="#8defdc" font-weight="700">AP8=</tspan></text>
+  <path class="to" d="M146 264H485"/>
+  <path class="to" d="M499 264H831"/>
+  <text class="msg" x="319" y="310">close_stdin()</text>
+  <text class="msg" x="665" y="310">closeStdin</text>
+  <path class="to" d="M146 325H485"/>
+  <path class="to" d="M499 325H831"/>
+
+  <text class="phase" x="36" y="409" style="fill:#ffcb92">RESULT</text>
+  <text class="msg" x="319" y="377">stdout  <tspan fill="#ffcb92" font-weight="700">b"2\n"</tspan></text>
+  <text class="msg" x="665" y="377">stdout  <tspan fill="#ffcb92" font-weight="700">Mgo=</tspan></text>
+  <path class="back" d="M838 392H499"/>
+  <path class="back" d="M485 392H153"/>
+  <text class="msg" x="319" y="438">exit 0</text>
+  <text class="msg" x="665" y="438">exit_code 0</text>
+  <path class="back" d="M838 453H499"/>
+  <path class="back" d="M485 453H153"/>
+</svg>

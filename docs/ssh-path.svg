@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="432" viewBox="0 0 960 432" role="img" aria-labelledby="title desc">
+  <title id="title">How SSH reaches an Azure Container Apps sandbox</title>
+  <desc id="desc">Read across the top from left to right, down, and back across the bottom. OpenSSH starts your local ProxyCommand wrapper. The stream core calls the ACA adapter, which opens a secure WebSocket to the ACA exec API. A raw terminal connects the API to a Python bridge in the sandbox. The bridge pipes bytes to and from sshd in inetd mode.</desc>
+  <defs>
+    <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="1" fill="#2a4058"/>
+    </pattern>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M0 0 10 5 0 10Z" fill="#b8cde4"/>
+    </marker>
+    <marker id="teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="12" markerHeight="12" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M0 0 10 5 0 10Z" fill="#5eead4"/>
+    </marker>
+    <style>
+      text {font-family:Arial,'Liberation Sans',sans-serif;fill:#f5f9ff;text-anchor:middle}
+      .zone {font-weight:700;font-size:16px;letter-spacing:1.7px;text-anchor:start}
+      .name {font-weight:700;font-size:24px}
+      .id {font-family:'SFMono-Regular',Consolas,'Liberation Mono',monospace;font-size:19px;fill:#cad9ee}
+      .label {font-size:17px;fill:#c6d7eb}
+      .edge {stroke:#b8cde4;stroke-width:2;marker-start:url(#arrow);marker-end:url(#arrow)}
+      .icon {fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+    </style>
+  </defs>
+
+  <rect width="960" height="432" rx="18" fill="#0c182b"/>
+  <rect width="960" height="432" rx="18" fill="url(#grid)"/>
+
+  <!-- The two Python components in the wrapper run on the same machine. -->
+  <g class="icon" stroke="#c7d9ef" transform="translate(36 31)">
+    <rect x="3" y="0" width="20" height="14" rx="2"/>
+    <path d="M3 14 0 18H26L23 14"/>
+  </g>
+  <text class="zone" x="74" y="46">WORKSTATION</text>
+  <rect x="344" y="20" width="604" height="164" rx="16" fill="#102b38" stroke="#317978" stroke-width="1.5"/>
+  <path d="M344 88V142M796 184H828" stroke="#102b38" stroke-width="3"/>
+  <text class="zone" x="368" y="50" style="fill:#8defdc">YOUR PROXYCOMMAND WRAPPER</text>
+
+  <rect x="36" y="70" width="224" height="92" rx="12" fill="#1b2d46" stroke="#57718e" stroke-width="1.5"/>
+  <text class="name" x="148" y="109">SSH client</text>
+  <text class="id" x="148" y="139">OpenSSH</text>
+  <rect x="368" y="70" width="224" height="92" rx="12" fill="#1b2d46" stroke="#7790ad" stroke-width="1.5"/>
+  <text class="name" x="480" y="109">Stream core</text>
+  <text class="id" x="480" y="139">run_exec()</text>
+  <rect x="700" y="70" width="224" height="92" rx="12" fill="#5eead4"/>
+  <text class="name" x="812" y="109" style="fill:#062b30">ACA adapter</text>
+  <text class="id" x="812" y="139" style="fill:#0a494a">AcaExec</text>
+
+  <path class="edge" d="M267 124H361"/>
+  <text class="label" x="314" y="110">bytes</text>
+  <path class="edge" d="M599 124H693"/>
+  <text class="label" x="646" y="110">session</text>
+
+  <!-- Only the adapter opens the network connection. -->
+  <path d="M32 216H456M844 216H930" stroke="#496681" stroke-dasharray="4 6" stroke-width="1.5"/>
+  <g class="icon" stroke="#5eead4" transform="translate(485 203)">
+    <rect x="2" y="10" width="20" height="15" rx="3"/>
+    <path d="M6 10V7a6 6 0 0 1 12 0v3m-6 6v3"/>
+  </g>
+  <text x="650" y="223" style="font-size:21px;font-weight:700;fill:#8defdc">Outbound WSS · port 443</text>
+  <path d="M812 169V289" stroke="#5eead4" stroke-width="3" marker-start="url(#teal)" marker-end="url(#teal)"/>
+
+  <!-- The service endpoint is outside the sandbox. -->
+  <rect x="12" y="248" width="604" height="164" rx="16" fill="#2c2527" stroke="#95613c" stroke-width="1.5"/>
+  <path d="M616 314V368" stroke="#2c2527" stroke-width="3"/>
+  <g class="icon" stroke="#ffcb92" transform="translate(37 258)">
+    <path d="m11 0 11 6v12l-11 6-11-6V6Zm0 12L0 6m11 6 11-6M11 12v12"/>
+  </g>
+  <text class="zone" x="72" y="277" style="fill:#ffcb92">ACA SANDBOX</text>
+  <rect x="36" y="296" width="224" height="92" rx="12" fill="#1b2d46" stroke="#7790ad" stroke-width="1.5"/>
+  <text class="name" x="148" y="335">SSH server</text>
+  <text class="id" x="148" y="365">sshd -i</text>
+  <rect x="368" y="296" width="224" height="92" rx="12" fill="#ffbf80"/>
+  <text class="name" x="480" y="335" style="fill:#3c210f">Python bridge</text>
+  <text class="id" x="480" y="365" style="fill:#603616">bridge.py</text>
+  <rect x="700" y="296" width="224" height="92" rx="12" fill="#182f56" stroke="#78aaf6" stroke-width="1.5"/>
+  <text class="name" x="812" y="335">ACA exec API</text>
+  <text class="id" x="812" y="365" style="fill:#b7d8ff">/exec/stream</text>
+  <path class="edge" d="M267 350H361"/>
+  <text class="label" x="314" y="336">pipes</text>
+  <path class="edge" d="M599 350H693"/>
+  <text class="label" x="646" y="336">raw PTY</text>
+</svg>
