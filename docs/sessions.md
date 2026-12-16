@@ -78,8 +78,11 @@ quota or budget prevents a new allocation.
 The [automated private trial](../experiments/private-ingress/SSH.md) uses
 a restricted account, an empty group and dedicated endpoint teardown.
 It is a single-run diagnostic. Do not use it as a concurrent session launcher.
-Named routing is tested locally. Live Agents attachment, simultaneous
-workloads and lifecycle behavior remain unverified.
+The [two-sandbox trial](../experiments/private-ingress/PAIR.md) verified
+named routing, simultaneous .NET builds, cross-key rejection, isolation of
+test files and processes, and reconnects from ACI. See the [Mac trial](../experiments/private-ingress/MAC.md)
+for the separate Agents test. Suspension, resume and automatic conversation
+allocation remain unverified.
 
 ## Opt in to sharing
 

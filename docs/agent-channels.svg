@@ -1,11 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1120" height="454" viewBox="0 0 1120 454" role="img" aria-labelledby="title desc" font-family="Arial, Liberation Sans, sans-serif">
   <title id="title">How the Agents connection fits inside SSH</title>
-  <desc id="desc">Proposed private route. The Agents window and remote Agent Host exchange messages inside an SSH channel. The SSH client and sshd authenticate independently of the Entra-protected wstunnel WebSocket. The restricted Azure probe cannot start an Agent Host.</desc>
+  <desc id="desc">Direct private workstation design. The Agents window and remote Agent Host exchange messages inside an SSH channel. The SSH client and sshd authenticate independently of the Entra-protected wstunnel WebSocket. The restricted Azure probe cannot start an Agent Host.</desc>
   <rect x="0" y="0" width="1120" height="454" rx="18" fill="#0b1728" stroke="none" stroke-width="1.4"/>
   <text x="34" y="53" text-anchor="start" font-size="31" fill="#f4f8ff" font-weight="700">How the Agents connection fits inside SSH</text>
-  <text x="1086" y="50" text-anchor="end" font-size="15" fill="#8bbbff" font-weight="700" letter-spacing="1.5">TO VALIDATE</text>
+  <text x="1086" y="50" text-anchor="end" font-size="15" fill="#8bbbff" font-weight="700" letter-spacing="1.5">DIRECT PRIVATE ROUTE</text>
   <path d="M34 79H1086" fill="none" stroke="#354c66" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
-  <text x="34" y="115" text-anchor="start" font-size="15" fill="#96aac5" font-weight="700" letter-spacing="1.5">WORKSTATION</text>
+  <text x="34" y="115" text-anchor="start" font-size="15" fill="#96aac5" font-weight="700" letter-spacing="1.5">PRIVATE WORKSTATION</text>
   <text x="1086" y="115" text-anchor="end" font-size="15" fill="#96aac5" font-weight="700" letter-spacing="1.5">ONE ASSIGNED SANDBOX</text>
   <rect x="34" y="132" width="1052" height="268" rx="12" fill="#0e302f" stroke="#65e6cd" stroke-width="1.4"/>
   <text x="58" y="179" text-anchor="start" font-size="22" fill="#f4f8ff" font-weight="700">wstunnel client</text>

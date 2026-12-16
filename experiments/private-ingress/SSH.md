@@ -189,6 +189,9 @@ a 24-hour auto-delete setting. Those policies do not cover the endpoint.
 
 ## Workstation and Agents acceptance still required
 
+For Agents using a temporary client, see the [separate Mac trial](MAC.md).
+This section describes the fully private workstation route.
+
 The Mac failed the private DNS check and had only a default route to the
 endpoint. No workstation bearer was sent. First provide a private route
 and private DNS from an authorized workstation, or a private workstation

@@ -85,8 +85,11 @@ client verified container identity, a build and binary transfers.
 An earlier unpaced transfer stalled. The [final run](../experiments/private-ingress/SSH.md#repeatability)
 passed both paced and unpaced 1 MiB exchanges. The cause of the stall
 remains unresolved. This evidence covers the original standalone proxy.
-The packaged CLI, workstation route, human sign-in, full editor and
-Agents workflow still need end-to-end verification against Azure.
+The [private pair](../experiments/private-ingress/PAIR.md) later exercised the named CLI
+from source. The [Mac trial](../experiments/private-ingress/MAC.md) tested
+Agents using a temporary public management connection. Direct private
+workstation routing, a human ingress identity and editor-managed container
+creation remain separate tests.
 
 ### ACA streaming exec
 

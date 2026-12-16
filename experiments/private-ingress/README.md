@@ -1,5 +1,9 @@
 # Private WebSocket ingress on an ACA Sandbox
 
+For interactive development, see the [two-session Agents test on a Mac](MAC.md)
+and the [private client isolation checks](PAIR.md). Use the [network drawing](../../docs/roadmap.md)
+to choose the workstation route. The echo test below is a lower-level check.
+
 **[SSH into a nested .NET container](SSH.md)** passed in a separate East US 2
 trial. For an existing shared resource group, use the SSH runbook. The echo
 workflow below provisions and deletes a disposable group.

@@ -9,12 +9,32 @@ sandbox without ingress. Neither path exposes a public SSH port.
 task its own SSH alias, checkout and host key. Two sandboxes can share
 a private endpoint IP while using different ingress hostnames.
 
-![Two proposed Agents sessions use separate aliases and named wstunnel routes to independent ACA sandboxes through one private endpoint.](docs/agent-session.svg)
+![Two Agents sessions on a privately routed workstation use separate aliases and named wstunnel routes to independent ACA sandboxes through one private endpoint.](docs/agent-session.svg)
 
-**Validated in Azure** — a private Azure client used SSH to build and run
-the .NET sample in a manually started nested container. Workstation routing,
-VS Code attachment, concurrent Agents sessions and VS Code-managed container
-creation still need live validation. See the [test results](experiments/private-ingress/SSH.md#results).
+**Verified in Azure** — a [temporary client inside the VNet](experiments/private-ingress/PAIR.md)
+used two named SSH aliases to build the .NET sample concurrently in separate
+developer containers. Both rejected missing and invalid tokens and the other
+sandbox's SSH key. Files and processes remained separate after reconnecting.
+The [original restricted probe](experiments/private-ingress/SSH.md#results)
+is a separate single-sandbox test.
+
+**Verified from a Mac** — two VS Code Agents conversations completed on
+separate ACA Sandboxes. Each Copilot session ran the .NET checks and wrote
+its own file. Fresh SSH connections confirmed the separation. The test used
+the temporary public first hop below. See the [observations and reproduction
+steps](experiments/private-ingress/MAC.md) and the [network options and
+roadmap](docs/roadmap.md).
+
+## From a Mac outside the private network
+
+![A Mac uses an encrypted public Azure management connection to a temporary client. The client reaches two authenticated sandboxes privately.](docs/mac-to-aca.svg)
+
+The **orange** line is an optional, temporary [Mac trial](experiments/private-ingress/MAC.md)
+through Azure Container Instances (ACI) exec. That part crosses the public
+internet. The **green** line runs from the ACI client over Private Link into
+ACA. Only use the orange route where the public management hop is allowed.
+A workstation with its own private route and DNS can use the default adapter
+directly. The Mac trial never runs automatically.
 
 ## Choose a transport
 
@@ -88,8 +108,8 @@ OpenSSH does not supply a Copilot conversation ID. The operator or launcher
 must assign the right alias. The CLI does not create or stop sandboxes.
 See [how the Agent Host connects](docs/transports.md#the-vs-code-agents-window).
 The low-level `--host <verified-FQDN> --ip <private-IP>` form still works
-for direct connections outside the session map. The workstation route,
-editor, Agents and concurrent sessions still need live validation.
+for direct connections outside the session map. See the [Mac validation
+notes](experiments/private-ingress/MAC.md) for the workstation path and limits.
 
 ## Choose ACA Exec explicitly
 
@@ -117,7 +137,7 @@ bridge, protocol diagrams, compatibility imports and examples.
 ```sh
 uv run --extra aca python -m pytest -q
 uv run ruff check .
-(cd experiments/private-ingress && python3 -B -m unittest discover -q)
+(cd experiments/private-ingress && uv run --no-project --with certifi --with websocket-client python -B -m unittest discover -q)
 uv build
 ```
 
@@ -125,7 +145,7 @@ The suite uses fake ACA messages, real child processes and a loopback
 WebSocket with a raw PTY. The [SSH integration](tests/test_transport_integration.py)
 uses temporary keys and `sshd -i`. Some checks skip if loopback, OpenSSH
 or login PTYs are unavailable.
-These tests need no Azure sign-in. The private Azure run predates the
-packaged CLI. See [source recovery and validation limits](docs/provenance.md).
+These tests need no Azure sign-in. The original restricted trial predates the
+packaged CLI. The later pair and Mac trials ran the named CLI from source on ACI. See [source recovery and validation limits](docs/provenance.md).
 
 Read the [transport comparison](docs/transports.md) for authentication, network requirements and evidence.

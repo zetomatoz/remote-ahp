@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="786" viewBox="0 0 1200 786" role="img" aria-labelledby="title desc" font-family="Arial, sans-serif">
+<title id="title">How to reach an Azure private endpoint</title>
+<desc id="desc">The test client and a home VPN both need an encrypted internet connection. ExpressRoute can connect an office privately. Peering connects Azure networks. Each route leads to the private endpoint IP in the Azure virtual network and on to an authenticated sandbox.</desc>
+<defs>
+ <g id="mac"><rect x="-29" y="-21" width="58" height="37" rx="4"/><path d="M-29 16L-36 22H36L29 16ZM-15 -11L-7 -3L-15 5M-2 5H12"/></g>
+ <g id="office"><path d="M-28 23H27M-22 23V-16L6 -24V23M6 -12H21V23M-14 -8H-10M-4 -8H0M-14 1H-10M-4 1H0M-13 22V11H-3V22M12 -3H16M12 6H16"/></g>
+ <g id="net"><path d="M-20 -12L0 14L20 -12Z"/><circle cx="-20" cy="-12" r="7"/><circle cx="20" cy="-12" r="7"/><circle cy="14" r="7"/></g>
+</defs>
+<rect width="1200" height="786" rx="18" fill="#f8fafc"/>
+<g fill="#122a46">
+ <text x="38" y="54" font-weight="700" font-size="33">Four ways to reach the same private endpoint</text>
+ <path d="M40 95H99" fill="none" stroke="#b65b06" stroke-width="4" stroke-dasharray="8 5"/>
+ <text x="116" y="102" font-size="20">Encrypted across the public internet</text>
+ <path d="M514 95H573" stroke="#077969" stroke-width="4"/>
+ <text x="590" y="102" font-size="20">Private network</text>
+ <rect x="733" y="132" width="434" height="527" rx="17" fill="#ddf3ed"/>
+ <text x="950" y="175" text-anchor="middle" font-weight="700" font-size="22" fill="#075c50">Azure virtual network (VNet)</text>
+ <text x="33" y="173" font-size="16" font-weight="700" letter-spacing="1.4" fill="#485d78">START HERE</text>
+ <text x="517" y="173" font-size="16" font-weight="700" text-anchor="middle" letter-spacing="1.4" fill="#485d78">CHOOSE ONE ROUTE</text>
+<g transform="translate(0 240)">
+ <use xlink:href="#mac" x="67" fill="#f8fafc" stroke="#265585" stroke-width="3" stroke-linejoin="round"/>
+ <text x="120" y="-3" font-size="20" font-weight="700">Home Mac</text>
+ <text x="120" y="22" font-size="16" fill="#425876">VS Code Agents</text>
+ <text x="524" y="-12" text-anchor="middle" font-weight="700" font-size="21">Temporary client · our test</text>
+ <path d="M320 1H745" fill="none" stroke="#b65b06" stroke-width="3" stroke-dasharray="9 6"/>
+ <path d="M735 -6L747 1L735 8" fill="none" stroke="#b65b06" stroke-width="3"/>
+ <text x="524" y="29" text-anchor="middle" font-size="17" fill="#425876">Encrypted SSH via Azure management</text>
+ <text x="835" y="-2" text-anchor="middle" font-size="18" font-weight="700">ACI client</text>
+ <text x="835" y="21" text-anchor="middle" font-size="16" fill="#245f55">Forwards SSH</text>
+ <path d="M920 0H950" stroke="#077969" stroke-width="3"/>
+</g>
+<g transform="translate(0 352)">
+ <use xlink:href="#mac" x="67" fill="#f8fafc" stroke="#265585" stroke-width="3" stroke-linejoin="round"/>
+ <text x="120" y="-3" font-size="20" font-weight="700">Home Mac</text>
+ <text x="120" y="22" font-size="16" fill="#425876">VPN client</text>
+ <text x="524" y="-12" text-anchor="middle" font-weight="700" font-size="21">Point-to-site VPN</text>
+ <path d="M320 1H745" fill="none" stroke="#b65b06" stroke-width="3" stroke-dasharray="9 6"/>
+ <path d="M735 -6L747 1L735 8" fill="none" stroke="#b65b06" stroke-width="3"/>
+ <text x="524" y="29" text-anchor="middle" font-size="17" fill="#425876">Encrypted tunnel across the internet</text>
+ <text x="835" y="-2" text-anchor="middle" font-size="18" font-weight="700">VPN gateway</text>
+ <text x="835" y="21" text-anchor="middle" font-size="16" fill="#245f55">Routes the Mac</text>
+ <path d="M920 0H950" stroke="#077969" stroke-width="3"/>
+</g>
+<g transform="translate(0 464)">
+ <use xlink:href="#office" x="67" fill="#f8fafc" stroke="#265585" stroke-width="3" stroke-linejoin="round"/>
+ <text x="120" y="-3" font-size="20" font-weight="700">Office Mac</text>
+ <text x="120" y="22" font-size="16" fill="#425876">On the company network</text>
+ <text x="524" y="-12" text-anchor="middle" font-weight="700" font-size="21">ExpressRoute</text>
+ <path d="M320 1H745" fill="none" stroke="#077969" stroke-width="3" />
+ <path d="M735 -6L747 1L735 8" fill="none" stroke="#077969" stroke-width="3"/>
+ <text x="524" y="29" text-anchor="middle" font-size="17" fill="#425876">Private circuit from the office</text>
+ <text x="835" y="-2" text-anchor="middle" font-size="18" font-weight="700">Azure gateway</text>
+ <text x="835" y="21" text-anchor="middle" font-size="16" fill="#245f55">Routes the office</text>
+ <path d="M920 0H950" stroke="#077969" stroke-width="3"/>
+</g>
+<g transform="translate(0 576)">
+ <use xlink:href="#net" x="67" fill="#f8fafc" stroke="#265585" stroke-width="3" stroke-linejoin="round"/>
+ <text x="120" y="-3" font-size="20" font-weight="700">Computer in Azure</text>
+ <text x="120" y="22" font-size="16" fill="#425876">In another VNet</text>
+ <text x="524" y="-12" text-anchor="middle" font-weight="700" font-size="21">VNet peering</text>
+ <path d="M320 1H745" fill="none" stroke="#077969" stroke-width="3" />
+ <path d="M735 -6L747 1L735 8" fill="none" stroke="#077969" stroke-width="3"/>
+ <text x="524" y="29" text-anchor="middle" font-size="17" fill="#425876">Private routing between Azure networks</text>
+ <text x="835" y="-2" text-anchor="middle" font-size="18" font-weight="700">Peered network</text>
+ <text x="835" y="21" text-anchor="middle" font-size="16" fill="#245f55">Private routing</text>
+ <path d="M920 0H950" stroke="#077969" stroke-width="3"/>
+</g>
+ <path d="M950 240V576M950 408H986M976 400L986 408L976 416" stroke="#077969" stroke-width="3" fill="none"/>
+ <rect x="995" y="318" width="154" height="176" rx="14" fill="#fff" stroke="#82bbae"/>
+ <path d="M1057 367V354A15 15 0 0 1 1087 354V367" fill="none" stroke="#077969" stroke-width="5"/>
+ <rect x="1051" y="365" width="42" height="30" rx="5" fill="#077969"/>
+ <circle cx="1072" cy="378" r="4" fill="white"/>
+ <g text-anchor="middle"><text x="1072" y="423" font-weight="700" font-size="20">Private</text><text x="1072" y="447" font-weight="700" font-size="20">endpoint</text><text x="1072" y="476" font-size="17" fill="#24675c">Private IP</text></g>
+ <path d="M1072 494V682M1065 673L1072 682L1079 673" stroke="#077969" stroke-width="3" fill="none"/>
+ <text x="1053" y="646" text-anchor="end" fill="#075c50" font-size="18">Private Link</text>
+ <rect x="796" y="692" width="370" height="66" rx="13" fill="#0c6359"/>
+ <text x="981" y="720" text-anchor="middle" fill="#fff" font-weight="700" font-size="21">ACA sandbox per session</text>
+ <text x="981" y="744" text-anchor="middle" fill="#fff" font-size="17">Entra access check + SSH key</text>
+ <text x="38" y="683" font-weight="700" font-size="21">Why peering alone cannot connect a home Mac</text>
+ <text x="38" y="718" font-size="19" fill="#425876">Peering starts inside Azure. A Mac at home still needs a way in.</text>
+ <text x="38" y="746" font-size="19" fill="#425876">Every route also needs DNS that returns the private IP.</text>
+</g></svg>

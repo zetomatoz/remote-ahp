@@ -41,8 +41,9 @@ form bypasses the session map. Both forms use the same private adapter.
    and authenticates the remote user.
 
 The [live trial](../experiments/private-ingress/SSH.md) used a private Azure
-Container Instance and a manually started .NET child. The workstation and
-Agents paths still need validation. The SSH stream bypasses Microsoft Dev
+Container Instance and a manually started .NET child. The [Mac trial](../experiments/private-ingress/MAC.md) added an encrypted
+public connection to the temporary client and attached the Agents window.
+Direct private routing from the Mac remains untested. The SSH stream bypasses Microsoft Dev
 Tunnels. Human sign-in and token renewal can still require public identity
 services. A private endpoint alone cannot establish full network isolation.
 
@@ -127,11 +128,13 @@ Keep stdout dedicated to SSH bytes and diagnostics on stderr.
 Once SSH connects, VS Code
 [finds or starts an Agent Host](https://github.com/microsoft/vscode/blob/1.145.1/src/vs/platform/agentHost/node/sshRemoteAgentHostService.ts#L931-L984).
 Its [WebSocket runs inside an SSH channel](https://github.com/microsoft/vscode/blob/1.145.1/src/vs/platform/agentHost/node/sshRemoteAgentHostService.ts#L593-L632).
-The proposed private connection carries this channel over wstunnel.
+On a privately routed workstation the local wstunnel client carries this channel.
+In the [Mac trial](../experiments/private-ingress/MAC.md) the wstunnel client and
+session map ran on ACI instead.
 The outer connection checks Entra access to the sandbox port. The inner
 SSH connection authenticates the server and the SSH user independently.
 
-![Proposed Agents path with agent messages inside SSH, carried by a private WSS connection.](agent-channels.svg)
+![Direct private workstation path with agent messages inside SSH, carried by a private WSS connection.](agent-channels.svg)
 
 The [probe account](../experiments/private-ingress/sshd_config) permits
 only three fixed commands and disables forwarding and terminals. It cannot

@@ -1,9 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1120" height="505" viewBox="0 0 1120 505" role="img" aria-labelledby="title desc" font-family="Arial, Liberation Sans, sans-serif">
   <title id="title">One sandbox per Copilot session</title>
-  <desc id="desc">Proposed Agents workflow. The operator assigns separate sandboxes to fix and tests. Each SSH alias selects a named entry in the local map. The wstunnel connections can share a private endpoint IP but each sandbox has a distinct ingress hostname, SSH host key and checkout. Agents validation is pending.</desc>
+  <desc id="desc">Direct private workstation design. The operator assigns separate sandboxes to fix and tests. Each SSH alias selects a named entry in the local map. The wstunnel connections can share a private endpoint IP but each sandbox has a distinct ingress hostname, SSH host key and checkout. The Mac test used a temporary client to run the session map.</desc>
   <rect x="0" y="0" width="1120" height="505" rx="18" fill="#0b1728" stroke="none" stroke-width="1.4"/>
   <text x="34" y="53" text-anchor="start" font-size="31" fill="#f4f8ff" font-weight="700">One sandbox per Copilot session</text>
-  <text x="1086" y="50" text-anchor="end" font-size="15" fill="#8bbbff" font-weight="700" letter-spacing="1.5">TARGET WORKFLOW  /  AGENTS TEST PENDING</text>
+  <text x="1086" y="50" text-anchor="end" font-size="15" fill="#8bbbff" font-weight="700" letter-spacing="1.5">DIRECT PRIVATE WORKSTATION ROUTE</text>
   <path d="M34 79H1086" fill="none" stroke="#354c66" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
   <text x="34" y="116" text-anchor="start" font-size="15" fill="#96aac5" font-weight="700" letter-spacing="1.5">VS CODE AGENTS</text>
   <text x="316" y="116" text-anchor="start" font-size="15" fill="#96aac5" font-weight="700" letter-spacing="1.5">LOCAL SESSION MAP</text>
