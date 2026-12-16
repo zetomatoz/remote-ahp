@@ -1,18 +1,28 @@
 # aca-tunnel
 
 Tunnel SSH into **Azure Container Apps (ACA) Sandboxes** without opening
-port 22 or enabling sandbox ingress. This Python library carries SSH bytes
-and other command streams over one outbound secure WebSocket (WSS) to the
-ACA exec API.
+port 22 or enabling sandbox ingress. Use **OpenSSH** from a terminal or
+**VS Code Remote – SSH**. Your local `ProxyCommand` wrapper pipes SSH bytes
+through this Python library. The [Agents window](#what-about-the-agents-window)
+can use the same wrapper.
 
-![SSH bytes travel from OpenSSH through the local core and ACA adapter, over port 443 to the ACA exec API, then through the sandbox bridge to sshd.](docs/ssh-path.svg)
+![VS Code Remote – SSH runs OpenSSH, which exchanges bytes with the ProxyCommand wrapper over stdin and stdout. The wrapper calls aca-tunnel to reach ACA exec over WSS. The remote bridge connects to the OpenSSH server inside the sandbox.](docs/ssh-path.svg)
 
-## How SSH reaches the sandbox
+## From VS Code to the sandbox with OpenSSH
 
-OpenSSH starts your `ProxyCommand` wrapper. The wrapper calls `aca-tunnel`
-with a command that starts `sshd -i` in the sandbox. The `-i` flag tells
-the SSH server to use stdin and stdout for this connection. **That’s why
-the sandbox can keep port 22 closed.**
+1. **Select an SSH host.** In the VS Code editor, run **Remote-SSH: Connect
+   to Host…** and choose a configured alias such as `aca-dev`. The extension
+   runs your local OpenSSH client, the same `ssh` you can use in a terminal.
+2. **OpenSSH starts your wrapper.** It reads the `ProxyCommand` for that
+   alias in `~/.ssh/config`, writes SSH bytes to the wrapper’s **stdin**
+   and reads replies from **stdout**. Those pipes carry the SSH connection.
+3. **The wrapper calls `aca-tunnel`.** The ACA adapter opens one outbound
+   secure WebSocket (WSS) on port 443 and sends the Python bridge and command
+   in the exec start message. The bridge starts the sandbox's SSH server
+   (`sshd`) for this connection.
+4. **Open the remote project.** VS Code connects to the VS Code Server
+   through SSH. Use the editor’s Chat view to work with an agent in that
+   workspace while keeping OpenSSH as the client.
 
 | Component | Where it runs | What it does |
 | --- | --- | --- |
@@ -20,10 +30,76 @@ the sandbox can keep port 22 closed.**
 | [ACA adapter](aca_tunnel/providers/aca.py) · `AcaExec` | Same Python process | Uses your credential to open the ACA exec stream and translates between ordinary bytes and ACA messages. |
 | [Python bridge](aca_tunnel/bridge.py) | Sandbox | Connects ACA’s raw terminal (PTY) to the command’s stdin, stdout and stderr pipes. |
 
-The adapter sends the bridge source and command **once per connection**.
-The same WebSocket carries all subsequent traffic. ACA checks the Microsoft
-Entra token for permission to run commands. OpenSSH still verifies the host
-key and authenticates the SSH user.
+### Why does the sandbox need `sshd`?
+
+**`ssh` is the OpenSSH client. `sshd` is the OpenSSH server.** It presents the
+sandbox's host key, checks the user's SSH credentials and lets VS Code
+run commands as that user. The bridge just moves bytes between the two.
+
+The `d` stands for *daemon*, but you don't need a server running all the
+time. With `sshd -i`, the bridge starts one server process per connection
+and hands it two pipes. It reads SSH bytes from stdin and writes replies
+to stdout. **Port 22 can stay closed.** The optional `-e` flag sends logs
+to stderr so they stay out of the SSH stream.
+
+Your image needs a configured OpenSSH server (often packaged as
+`openssh-server`) for this use case. You can [run ordinary commands](#try-the-adapter-with-a-small-command)
+through ACA exec without installing an SSH server.
+
+### Connect the host alias to your wrapper
+
+Here is an example entry for `~/.ssh/config`. Replace the user, key and
+absolute paths with your own. The wrapper in this example targets one
+running sandbox. Verify its SSH host key through a trusted channel and
+record it under `aca-dev` in `~/.ssh/known_hosts` first.
+
+```sshconfig
+Host aca-dev
+    User vscode
+    IdentityFile ~/.ssh/aca-dev
+    StrictHostKeyChecking yes
+    ProxyCommand /absolute/path/to/venv/bin/python /absolute/path/to/aca_proxy.py
+```
+
+You supply the local `aca_proxy.py` wrapper. After it loads the target,
+sandbox ID and credential, it connects the pipes to `aca-tunnel`.
+
+```python
+from aca_tunnel import run_exec
+from aca_tunnel.providers.aca import AcaExec
+
+remote = AcaExec(target, sandbox_id, credential)
+raise SystemExit(run_exec(remote, "exec /usr/sbin/sshd -i -e"))
+```
+
+Omitting the stream arguments connects `run_exec` to the wrapper’s standard
+streams. **Keep stdout exclusively for SSH bytes.** Send diagnostics to
+stderr and complete interactive Azure sign-in before connecting. Adjust
+the server path or configuration for your image.
+
+Check the alias with `ssh -G aca-dev` and test the transport with
+`ssh aca-dev pwd`. Then choose `aca-dev` in
+[VS Code Remote – SSH](https://code.visualstudio.com/docs/remote/ssh).
+If you have several SSH clients installed, set `remote.SSH.path` in VS Code
+to the absolute path of your OpenSSH `ssh` executable.
+
+## What about the Agents window?
+
+In the [desktop Agents window](https://code.visualstudio.com/docs/agents/run/remote-agent-sessions#_connect-via-ssh),
+choose **New Session → Environment → SSH**, select `aca-dev` and pick the
+remote project folder. VS Code starts or reuses an Agent Host there.
+
+The Agents window uses OpenSSH’s `ssh -G` to read the host configuration,
+then its own **`ssh2`** library speaks SSH through the same `ProxyCommand`.
+Both clients work with the same OpenSSH server. The `remote.SSH.path`
+setting applies to the editor extension. If you need OpenSSH for the
+connection itself, use Remote – SSH with the editor’s Chat view.
+
+![The desktop Agents window exchanges messages with a remote Agent Host over SSH. The local ssh2 client uses the same wrapper and ACA connection as OpenSSH.](docs/agent-session.svg)
+
+See [how the Agents window uses the pipes](docs/transports.md#the-vs-code-agents-window).
+The standalone transport has been tested locally. A live VS Code Agents
+session on ACA remains unverified.
 
 ## Try the adapter with a small command
 
@@ -73,15 +149,6 @@ Read from top to bottom. The right side shows the bridge messages inside
 the ACA stream, with the outer ACA envelope omitted. `AP8=` is Base64 for
 the two input bytes. **Closing stdin leaves the return path open.** Now
 `wc -c` can finish counting and send back `2` followed by a newline (`Mgo=`).
-
-### Use the same adapter for SSH
-
-In your wrapper, pass the command for your configured SSH server to
-`run_exec(remote, sshd_command)`. Omitting the stream arguments connects
-the command to the wrapper’s binary standard streams. Keep diagnostics on
-stderr so that stdout contains only SSH bytes. You supply the wrapper, SSH
-keys and server configuration. The [OpenSSH integration test](tests/test_transport_integration.py)
-shows a complete loopback example with temporary keys.
 
 ## Why separate the adapter from the core?
 
@@ -148,8 +215,9 @@ uv build
 ```
 
 The suite uses fake ACA messages, real child processes and a loopback
-WebSocket with a raw PTY. The SSH integration uses temporary keys and
-`sshd -i`. Some checks skip if loopback, OpenSSH or login PTYs are unavailable.
+WebSocket with a raw PTY. The [SSH integration](tests/test_transport_integration.py)
+uses temporary keys and `sshd -i`. Some checks skip if loopback, OpenSSH
+or login PTYs are unavailable.
 These tests need no Azure sign-in. Live Azure validation of the standalone
 package is still pending. See [source recovery and validation limits](docs/provenance.md).
 

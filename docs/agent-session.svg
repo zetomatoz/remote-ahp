@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="324" viewBox="0 0 960 324" role="img" aria-labelledby="title desc">
+  <title id="title">How the VS Code Agent Host connection fits inside SSH and ACA exec</title>
+  <desc id="desc">From the inside out, the desktop Agents window exchanges messages with the remote Agent Host over an SSH channel. VS Code's built-in ssh2 client speaks SSH to the OpenSSH server. The local ProxyCommand wrapper carries the SSH stream inside the secure WebSocket between the ACA adapter and the ACA exec API.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M0 0 10 5 0 10Z" fill="#c0d6eb"/>
+    </marker>
+    <style>
+      text {font-family:Arial,'Liberation Sans',sans-serif;fill:#f5f9ff;font-size:22px;font-weight:700}
+      .right {text-anchor:end}
+      .wire {text-anchor:middle;font-size:19px}
+      .link {stroke:#c0d6eb;stroke-width:2;marker-start:url(#arrow);marker-end:url(#arrow)}
+      .zone {font-size:15px;letter-spacing:1.6px;fill:#cad9ee}
+    </style>
+  </defs>
+  <rect width="960" height="324" rx="18" fill="#0c182b"/>
+  <text class="zone" x="42" y="36">WORKSTATION</text>
+  <text class="zone right" x="918" y="36">AZURE</text>
+
+  <rect x="20" y="54" width="920" height="250" rx="14" fill="#102b38" stroke="#48bbaa" stroke-width="1.5"/>
+  <text x="44" y="98">ACA adapter</text>
+  <path class="link" d="M263 91H362M598 91H697"/>
+  <text class="wire" x="480" y="98" style="fill:#8defdc">WSS · port 443</text>
+  <text class="right" x="916" y="98">ACA exec API</text>
+
+  <rect x="44" y="124" width="872" height="158" rx="12" fill="#1b2d46" stroke="#7790ad" stroke-width="1.5"/>
+  <text x="68" y="166">VS Code ssh2 client</text>
+  <path class="link" d="M296 159H370M590 159H664"/>
+  <text class="wire" x="480" y="166" style="fill:#cad9ee">SSH byte stream</text>
+  <text class="right" x="892" y="166">OpenSSH server</text>
+
+  <rect x="68" y="192" width="824" height="68" rx="10" fill="#183d68" stroke="#78b9ff" stroke-width="1.5"/>
+  <text x="90" y="234">Agents window</text>
+  <path class="link" d="M303 227H370M590 227H657"/>
+  <text class="wire" x="480" y="234" style="fill:#c2e2ff">Agent messages</text>
+  <text class="right" x="870" y="234">Remote Agent Host</text>
+</svg>
