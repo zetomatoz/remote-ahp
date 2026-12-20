@@ -86,7 +86,7 @@ access and Foundry inference have yet to be repeated with the new client.
 | macOS ARM64 NativeAOT | Apple Silicon Mac | 47 CLI checks passed |
 | Linux ARM64 portable | Ubuntu 24.04 ARM64 container | 47 CLI checks passed |
 | Linux x64 portable | Ubuntu 24.04 under x64 emulation on the Mac | 47 CLI checks passed |
-| Windows x64 portable, standard and broker | Cross-published on the Mac | ZIP contents, checksums and PE architecture verified. Windows execution pending. |
+| Windows x64 portable, standard and broker | Cross-published on the Mac | ZIP contents, checksums and PE architecture verified |
 
 The Linux tests used the packaged executables with networking disabled
 apart from loopback. Both processed a fragmented JSON-RPC exchange. The
@@ -94,6 +94,20 @@ checks also feed CRLF-terminated host tokens and exercise paths containing
 spaces. The Windows self-test checks the endpoint file's access control
 list on the target machine.
 
-The [build workflow](../.github/workflows/clients.yml) is configured for
-native runners. Its first hosted run, a managed Windows VDI session and
-a live Azure rerun remain outstanding.
+### GitHub Actions
+
+[Run 50651850042](https://github.com/zetomatoz/aca-tunnel/actions/runs/50651850042)
+passed on commit `3b49067` with the .NET 10 SDK. The
+[build workflow](../.github/workflows/clients.yml) ran each executable
+through the CLI suite before packaging it.
+
+| Runner | Package | Result |
+| --- | --- | --- |
+| [Windows x64](https://github.com/zetomatoz/aca-tunnel/actions/runs/50651850042/job/156294966188) | NativeAOT, portable, portable with broker | 47 checks passed per package |
+| [macOS ARM64](https://github.com/zetomatoz/aca-tunnel/actions/runs/50651850042/job/156294965892) | NativeAOT | 47 checks passed |
+| [Ubuntu x64](https://github.com/zetomatoz/aca-tunnel/actions/runs/50651850042/job/156294966221) | NativeAOT | 47 checks passed |
+| [Ubuntu ARM64](https://github.com/zetomatoz/aca-tunnel/actions/runs/50651850042/job/156294966185) | NativeAOT | 47 checks passed |
+
+These offline checks exercise credential selection with synthetic input.
+A managed Windows VDI trial still needs to verify corporate sign-in,
+private DNS and routing, and a real agent turn against Foundry.

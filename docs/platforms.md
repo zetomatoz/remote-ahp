@@ -8,7 +8,7 @@ Entra session determine whether the sandbox is reachable.
 | Workstation | Package | Sign-in |
 | --- | --- | --- |
 | Apple Silicon Mac | `remote-ahp-osx-arm64.tar.gz` | Azure CLI or another [Azure credential](connect.md#azure-authentication) |
-| Windows x64 VDI | `remote-ahp-win-x64-portable.zip` | Azure CLI, PowerShell or another configured credential |
+| Windows x64 VDI | `remote-ahp-win-x64.zip` or `remote-ahp-win-x64-portable.zip` | Azure CLI, PowerShell or another configured credential |
 | Windows x64 VDI with broker | `remote-ahp-win-x64-portable-broker.zip` | OS broker or VS Code Azure Resources account |
 | Linux x64 or ARM64 | `remote-ahp-linux-x64-portable.tar.gz` or `remote-ahp-linux-arm64-portable.tar.gz` | Same credential chain as macOS |
 
@@ -26,8 +26,11 @@ approval process if application control requires a signed package.
 Keep the ZIP and matching `.sha256` together. Use a trusted source for
 the expected hash. A matching checksum alone does not prove who built it.
 
-Open PowerShell in the download directory. For the broker build, append
-`-broker` to the value of `$name`. Extract into a new folder.
+If you downloaded the `remote-ahp-win-x64` artifact from GitHub Actions,
+unzip the outer archive first. It contains three ZIPs and their checksums.
+Open PowerShell in that directory. For NativeAOT, set `$name` to
+`remote-ahp-win-x64`. For the broker, use `remote-ahp-win-x64-portable-broker`.
+Extract your chosen package into a new folder.
 
 ```powershell
 $name = 'remote-ahp-win-x64-portable'

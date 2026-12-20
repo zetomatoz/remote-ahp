@@ -50,8 +50,8 @@ remote-ahp connect fix --endpoint-file "$HOME/.config/remote-ahp/fix.local.json"
 An earlier macOS arm64 NativeAOT build completed a real VS Code Agents turn
 against private Microsoft Foundry. The desktop test used a temporary
 Azure relay with a public management hop. [Offline checks](docs/validation.md#platform-checks)
-passed on macOS and Linux. Windows execution and direct corporate routing
-still need validation.
+passed on macOS, Linux and Windows, including both portable Windows packages.
+Sign-in and direct private routing from a managed VDI still need validation.
 
 ## Roadmap
 
@@ -111,8 +111,8 @@ only after checking the result and confirming resource removal.
 
 - Run two tasks concurrently, swap their host credentials and verify that
   each host rejects the other task’s token. Test revocation with a socket open.
-- Verify the [native build matrix](.github/workflows/clients.yml) on hosted
-  runners and test Windows sign-in from a managed VDI before release.
+- Test [Windows sign-in](docs/platforms.md#windows-vdi) from a managed VDI
+  and confirm that the connection reaches private ingress directly.
 - Keep SSH over wstunnel as a proposed, separately installed compatibility
   tool. An AHP failure must never trigger an automatic switch to SSH.
 - Validate a second AHP client and a second model provider against the same
