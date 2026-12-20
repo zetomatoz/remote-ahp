@@ -41,7 +41,7 @@ the entire file before connecting. The example below uses fictional values.
 - Each primary assignment needs a unique sandbox UUID and hostname.
   The endpoint IP can be shared. Keep the map outside the repository,
   writable only by its owner. Do not include keys or tokens.
-- Use a different SSH alias for each conversation. In the [README example](../README.md#connect-the-host-alias-to-your-wrapper)
+- Use a different SSH alias for each conversation. In the [SSH example](connect.md#configure-ssh)
   use `--session fix` for the first and `--session tests` for the second.
   Both use the same `--sessions-file`. Each alias has its own pinned host key.
 - Missing sessions, duplicate keys, conflicting assignments and mixed

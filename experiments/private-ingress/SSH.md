@@ -129,7 +129,7 @@ bash ssh-trial.sh --run
 
 ## Packaged client
 
-The [default SSH adapter](../../README.md#connect-the-host-alias-to-your-wrapper)
+The [default SSH adapter](../../docs/connect.md#configure-ssh)
 is also the source Bicep embeds in the one-shot client. The earlier
 `ssh_proxy.py` checkout command still delegates to that same code. Only the
 live test fixtures and deployment scripts reside here. The live trial

@@ -29,15 +29,19 @@ def test_diagrams_are_accessible_and_linked():
             assert node is not None and node.text and node.get("id") in root.attrib["aria-labelledby"].split()
 
 
-def test_readme_sessions_match_the_map_and_diagram(tmp_path):
-    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+def test_connection_guide_matches_the_map_and_diagram(tmp_path):
+    instructions = (DOCS / "connect.md").read_text(encoding="utf-8")
     guide = (DOCS / "sessions.md").read_text(encoding="utf-8")
     example = guide.split("```json\n", 1)[1].split("```", 1)[0]
     sessions = json.loads(example)
     config = tmp_path / "sessions.json"
     config.write_text(example, encoding="utf-8")
     diagram = set(ET.parse(DOCS / "agent-session.svg").getroot().itertext())
-    aliases = re.findall(r"^Host (\S+)\n(?:(?!Host ).)*?ProxyCommand ([^\n]+)", readme, re.M | re.S)
+    aliases = re.findall(r"^Host (\S+)\n(?:(?!Host ).)*?ProxyCommand ([^\n]+)", instructions, re.M | re.S)
+    sshd = (ROOT / "experiments/private-ingress/dev-sshd_config").read_text(encoding="utf-8")
+    users = re.findall(r"^    User (\S+)$", instructions, re.M)
+    assert len(users) == len(aliases)
+    assert all(f"AllowUsers {user}" in sshd.splitlines() for user in users)
     shown = set()
     for alias, command in aliases:
         args = shlex.split(command)[1:]

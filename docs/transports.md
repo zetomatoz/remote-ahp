@@ -1,6 +1,6 @@
 # Private SSH through wstunnel
 
-Use the [named SSH aliases](../README.md#connect-the-host-alias-to-your-wrapper)
+Use the [named SSH aliases](connect.md#configure-ssh)
 and a [verified local map](sessions.md). This example selects `fix`.
 
 ```sshconfig

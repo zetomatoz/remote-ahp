@@ -100,7 +100,7 @@ A successful trial attaches to a manually prepared .NET child. It does not demon
 
 ## Local verification
 
-Run the [repository checks](../../README.md#local-checks). In this Mac
+Run the [repository checks](../../docs/contributing.md#local-checks). In this Mac
 trial the 16 private-ingress unit tests and Ruff passed. Two historical
 stdio-mode OpenSSH fixture checks failed on this macOS build at commit
 `bda1d80`. They used a different server setup from the listening Linux

@@ -1,4 +1,4 @@
-# From a Mac to an isolated ACA sandbox
+# Network options and roadmap
 
 The goal is to start a Copilot task in VS Code Agents, get a fresh .NET
 workspace for that task, reconnect to the same workspace, deliver changes

@@ -1,11 +1,10 @@
-# From VS Code Agents to private Foundry
+# Workspace architecture and trial results
 
-The developer chooses an SSH alias on the Mac. The Agent Host, Copilot,
-.NET build and checkout run together inside a developer container in Azure.
-The SSH connection controls that workspace. Copilot opens separate outbound
-HTTPS connections for inference and tools.
+A developer chooses an SSH alias for each task. The Agent Host, Copilot,
+.NET build and checkout run inside a developer container in Azure.
+Copilot opens separate outbound HTTPS connections for inference and tools.
 
-![Experiment D from the Mac through ACI to ACA and private Foundry, with the public Learn dependency](foundry-overview.svg)
+[Platform setup](platform.md) · [Connect with SSH](connect.md) · [Validation record](#validation-record)
 
 ## Where the code lives
 
@@ -22,6 +21,12 @@ files inside Docker. Export commits and uncommitted changes before deleting
 the child or sandbox. Launching the child from VS Code remains untested.
 
 ## Who authenticates each connection?
+
+The [Mac trial](contributing.md#mac-trial-outside-the-private-network)
+used a temporary client in Azure. Experiment D added delegated access to
+the model and Toolbox. The drawing shows both public segments.
+
+![Experiment D from the Mac through ACI to ACA and private Foundry, with the public Learn dependency](foundry-overview.svg)
 
 | Connection | Principal and check | Boundary |
 | --- | --- | --- |

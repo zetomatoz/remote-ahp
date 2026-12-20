@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="460" viewBox="0 0 1200 460" role="img" aria-labelledby="title description" font-family="Helvetica Neue, Arial, sans-serif" fill="#172438">
+  <title id="title">Two VS Code tasks, two Azure workspaces</title>
+  <desc id="description">A privately connected workstation opens two SSH sessions over Azure Private Link. Each Azure Container Apps sandbox runs its own .NET development container with a separate checkout.</desc>
+  <defs>
+    <linearGradient id="paper" x2="1" y2="1">
+      <stop stop-color="#f7f9fc"/><stop offset=".6" stop-color="#eef4fc"/><stop offset="1" stop-color="#e5efff"/>
+    </linearGradient>
+    <linearGradient id="lid" x2=".6" y2="1">
+      <stop stop-color="#f3fcff"/><stop offset="1" stop-color="#8ed2ff"/>
+    </linearGradient>
+    <linearGradient id="side" x2=".4" y2="1">
+      <stop stop-color="#5abaff"/><stop offset="1" stop-color="#2374e8"/>
+    </linearGradient>
+    <linearGradient id="edge" x2=".7" y2="1">
+      <stop stop-color="#338aff"/><stop offset="1" stop-color="#174fc1"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-50%" width="160%" height="220%">
+      <feGaussianBlur stdDeviation="13"/>
+    </filter>
+    <g id="layer" stroke-linejoin="round">
+      <path fill="url(#side)" d="M0 19 40 38V54L3 36Q0 34 0 31Z"/>
+      <path fill="url(#edge)" d="M80 19 40 38V54L77 36Q80 34 80 31Z"/>
+      <path fill="url(#lid)" stroke="#84c4ff" stroke-width=".8" d="M3 16 35 1Q40 -1 45 1L77 16Q83 19 77 22L45 38Q40 40 35 38L3 22Q-3 19 3 16Z"/>
+    </g>
+    <g id="box">
+      <rect x="0" y="10" width="440" height="128" rx="26" fill="#3867ae" opacity=".13" filter="url(#shadow)"/>
+      <rect width="440" height="132" rx="26" fill="white"/>
+      <g transform="translate(26 27)">
+        <use xlink:href="#layer" y="24"/><use xlink:href="#layer"/>
+        <path d="m34 13-10 5 10 5m12-9 10 5-10 5" stroke="#1763bf" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+      </g>
+    </g>
+    <g id="branch" fill="none" stroke="#2369cf" stroke-width="2.5" stroke-linecap="round">
+      <path d="M4 6v18m0-5c0-8 15-2 15-13"/>
+      <circle cx="4" cy="3" r="3"/><circle cx="19" cy="3" r="3"/><circle cx="4" cy="27" r="3"/>
+    </g>
+    <g id="route" fill="none" stroke="#6596d9" stroke-width="2.5">
+      <path d="M418 206H494C541 206 527 145 574 145H683"/>
+      <circle cx="418" cy="206" r="5" fill="white"/><circle cx="683" cy="145" r="5" fill="white"/>
+    </g>
+  </defs>
+  <rect width="1200" height="460" rx="36" fill="url(#paper)"/>
+  <g transform="translate(72 93)">
+    <rect y="14" width="346" height="274" rx="25" fill="#557096" opacity=".16" filter="url(#shadow)"/>
+    <rect width="346" height="274" rx="25" fill="white"/>
+    <g fill="#d5dde8"><circle cx="28" cy="32" r="6"/><circle cx="47" cy="32" r="6"/><circle cx="66" cy="32" r="6"/></g>
+    <text x="200" y="40" text-anchor="middle" font-size="23" font-weight="600">VS Code Agents</text>
+    <path d="M0 64H346" stroke="#e5ebf3"/>
+    <rect x="19" y="84" width="308" height="59" rx="14" fill="#eff6ff"/>
+    <rect x="19" y="159" width="308" height="59" rx="14" fill="#eff6ff"/>
+    <use xlink:href="#branch" x="40" y="98"/><use xlink:href="#branch" x="40" y="173"/>
+    <g font-size="24" font-weight="500"><text x="84" y="121">Fix a bug</text><text x="84" y="196">Add tests</text></g>
+    <text x="32" y="251" font-size="19" fill="#52657f">Your workstation</text>
+  </g>
+  <use xlink:href="#route"/><use xlink:href="#route" transform="translate(0 488) scale(1 -1)"/>
+  <g transform="translate(548 208)" fill="#276ac4">
+    <rect x="-11" width="22" height="17" rx="4"/><path d="M-7 0v-4a7 7 0 0 1 14 0v4" fill="none" stroke="#276ac4" stroke-width="3"/>
+  </g>
+  <text x="548" y="254" text-anchor="middle" font-size="22" fill="#305b90" font-weight="500">Private Link</text>
+  <text x="683" y="57" font-size="23" font-weight="500" fill="#375679">Your Azure subscription</text>
+  <use xlink:href="#box" x="683" y="79"/>
+  <use xlink:href="#box" x="683" y="277"/>
+  <g font-weight="600" font-size="27"><text x="812" y="136">Sandbox A</text><text x="812" y="334">Sandbox B</text></g>
+  <g font-size="21" fill="#52657f"><text x="812" y="170">.NET container · fix</text><text x="812" y="368">.NET container · tests</text></g>
+</svg>
