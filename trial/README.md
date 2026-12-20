@@ -45,13 +45,14 @@ Record the 12-character run ID and the absolute directory printed by
 `up`. A successful setup leaves the trial running. The controller stages
 the fixture, checks private Foundry DNS, limits ingress to the current
 Entra user and starts a temporary ACI relay. The sample xUnit project
-under `fixture/` is the remote workload. All three executable tools
-are file-based C# apps.
+under `fixture/` is the remote workload. The controller and relay are
+file-based C# apps. The client builds from `src/RemoteAHP/`.
+Pin the CLI credential to match the user selected during setup.
 
 ```sh
 RUN='<run ID>'
 D='<absolute directory printed by up>'
-../dist/osx-arm64/aca-tunnel --session trial --sessions-file "$D/sessions.json" \
+AZURE_TOKEN_CREDENTIALS=AzureCliCredential ../dist/osx-arm64/remote-ahp --session trial --sessions-file "$D/sessions.json" \
   --foundry-account "$FOUNDRY" --trial-aci "$(cat "$D/relay.id")" \
   --verify-ingress < "$D/host.key"
 ```
@@ -59,7 +60,7 @@ D='<absolute directory printed by up>'
 1. Expect 401, 401 and 403 for the three negative controls and successful
    AHP model registration. Keep the client running.
 2. Run the printed VS Code command in another terminal. In the signed-out
-   Agents window select **ACA Agent**, open `/workspace` and verify that
+   Agents window select **Remote - AHP**, open `/workspace` and verify that
    `AccessTests.cs` and `Sample.csproj` are present.
 3. Select Copilot, **ACA private nano** and manual permissions. Ask it to
    run `dotnet test --no-restore --filter AnonymousGet` exactly once,

@@ -3,15 +3,18 @@
 #:property RuntimeFrameworkVersion=10.0.16
 
 using System.Diagnostics;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 
-if (args.Length != 1) throw new ArgumentException("Pass the native executable path.");
+if (args is not ([_] or [_, "--broker"]))
+    throw new ArgumentException("Pass the native executable path and optionally --broker.");
 string exe = Path.GetFullPath(args[0]);
-var dir = Directory.CreateTempSubdirectory("agent-check-");
+var dir = Directory.CreateTempSubdirectory("agent check-");
 var map = Path.Combine(dir.FullName, "map.json");
 const string marker = "local-test-value-never-log";
 int count = 0;
 
-async Task Check(int expected, string message, params string[] options)
+ProcessStartInfo StartInfo(params string[] options)
 {
     var info = new ProcessStartInfo(exe)
     {
@@ -22,7 +25,14 @@ async Task Check(int expected, string message, params string[] options)
     };
     foreach (var option in options) info.ArgumentList.Add(option);
     info.Environment["PATH"] = dir.FullName;
-    using var process = Process.Start(info)!;
+    foreach (var name in info.Environment.Keys.Where(k => k.StartsWith("AZURE_")).ToArray())
+        info.Environment.Remove(name);
+    return info;
+}
+
+async Task Check(int expected, string message, params string[] options)
+{
+    using var process = Process.Start(StartInfo(options))!;
     process.StandardInput.Close();
     var stdout = process.StandardOutput.ReadToEndAsync();
     var stderr = process.StandardError.ReadToEndAsync();
@@ -32,6 +42,45 @@ async Task Check(int expected, string message, params string[] options)
     if (process.ExitCode != expected || !result.Contains(message) || result.Contains(marker))
         throw new Exception($"Case {count + 1} failed, exit {process.ExitCode}");
     count++;
+}
+
+// No upstream can open until a client connects to the advertised endpoint.
+// Test credential construction and private discovery without contacting Azure.
+async Task CheckPipe(string? selector, bool shouldStart, params string[] extra)
+{
+    var info = StartInfo("connect", "fix", "--sessions-file", map, "--stdio");
+    foreach (var arg in extra) info.ArgumentList.Add(arg);
+    if (selector != null) info.Environment["AZURE_TOKEN_CREDENTIALS"] = selector;
+    using var process = Process.Start(info)!;
+    var errors = process.StandardError.ReadToEndAsync();
+    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+    try
+    {
+        await process.StandardInput.WriteAsync(marker + "\r\n");
+        process.StandardInput.Close();
+        var line = await process.StandardOutput.ReadLineAsync(timeout.Token);
+        if (shouldStart)
+        {
+            if (line == null || line.Contains(marker)) throw new Exception("Missing or unsafe endpoint.");
+            using var document = JsonDocument.Parse(line);
+            var url = document.RootElement.GetProperty("url").GetString()!;
+            if (document.RootElement.EnumerateObject().Count() != 1 ||
+                !Regex.IsMatch(url, @"\Aws://127\.0\.0\.1:[0-9]+/\?tkn=[0-9A-F]{64}\z"))
+                throw new Exception("Unexpected endpoint format.");
+            process.Kill();
+        }
+        await process.WaitForExitAsync(timeout.Token);
+        var diagnostics = await errors;
+        if ((!shouldStart && (line != null || process.ExitCode != 1 || !diagnostics.Contains("Azure credential configuration"))) ||
+            diagnostics.Contains(marker) || diagnostics.Contains("tkn=") ||
+            (await process.StandardOutput.ReadToEndAsync()).Length != 0)
+            throw new Exception("Endpoint output or credential selection failed.");
+        count++;
+    }
+    finally
+    {
+        if (!process.HasExited) process.Kill(true);
+    }
 }
 
 try
@@ -64,6 +113,26 @@ try
     }
     File.WriteAllText(map, first + "}");
     await Check(1, "Agent Host credential", "--session", "fix", "--sessions-file", map);
-    Console.WriteLine($"PASS {count} native CLI checks");
+    await Check(0, "Remote - AHP", "--help");
+    await Check(1, bad, "connect");
+    await Check(1, bad, "connect", "fix", "--sessions-file", map);
+    await Check(1, bad, "connect", "fix", "--sessions-file", map, "--vscode", "--endpoint-file", marker);
+    await Check(1, "Agent Host credential", "connect", "fix", "--sessions-file", map, "--vscode");
+    await Check(1, "Agent Host credential", "connect", "fix", "--sessions-file", map, "--endpoint-file", marker);
+    await Check(1, bad, "connect", "fix", "--sessions-file", map, "--vscode", "--stdio");
+    await Check(1, bad, "connect", "fix", "--sessions-file", map, "--endpoint-file", marker, "--stdio");
+    await Check(1, "Agent Host credential", "connect", "fix", "--sessions-file", map, "--stdio");
+    foreach (var selector in new string?[] { null, "AzureCliCredential", "EnvironmentCredential",
+        "ManagedIdentityCredential", "WorkloadIdentityCredential", "VisualStudioCredential",
+        "AzureDeveloperCliCredential", "AzurePowerShellCredential", "InteractiveBrowserCredential" })
+        await CheckPipe(selector, true);
+    var identity = Guid.NewGuid().ToString();
+    await CheckPipe("VisualStudioCodeCredential", args.Length == 2);
+    await CheckPipe("BrokerCredential", args.Length == 2);
+    await CheckPipe(null, true, "--identity", identity);
+    await CheckPipe("ManagedIdentityCredential", true, "--identity", identity);
+    await CheckPipe("AzureCliCredential", false, "--identity", identity);
+    await CheckPipe(marker, false);
+    Console.WriteLine($"PASS {count} CLI checks");
 }
 finally { dir.Delete(true); }

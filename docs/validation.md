@@ -53,7 +53,7 @@ Earlier experiments are archived in Git at `ca1a8b6`.
 
 ## Local verification
 
-The final build passed 23 checks in [the native CLI suite](../tests/check.cs).
+The earlier desktop trial build passed 23 checks in [the native CLI suite](../tests/check.cs).
 They cover destination rejection, duplicate session entries, incompatible
 identity options, missing credentials, redacted argument errors and the
 local WebSocket self-test. The Azure trial uses Azure CLI on the Mac and
@@ -63,3 +63,37 @@ The Bicep templates compiled locally. The installed Bicep version emitted
 BCP081 for the managed environment and sandbox group API versions in
 `infra/main.bicep`. The trial used existing resources. It did not validate
 a new foundation deployment.
+
+## Modular client verification
+
+Both macOS arm64 NativeAOT variants passed the [47 CLI checks](../tests/check.cs)
+and the loopback self-test. The default variant ships as a single executable.
+The broker variant includes an MSAL library. See the [build commands](connect.md#native-build).
+
+The tests start local listeners with synthetic host credentials and check
+credential selection, conflicting options and the endpoint JSON. An injected
+credential verifies the ACA scope, cancellation, repeated requests and
+invalid token handling. A separate local Azure CLI fixture returned a
+synthetic token through the native SDK provider.
+
+The desktop turns above predate this refactor. Live sign-in, private ACA
+access and Foundry inference have yet to be repeated with the new client.
+
+## Platform checks
+
+| Package | Where it ran | Result |
+| --- | --- | --- |
+| macOS ARM64 NativeAOT | Apple Silicon Mac | 47 CLI checks passed |
+| Linux ARM64 portable | Ubuntu 24.04 ARM64 container | 47 CLI checks passed |
+| Linux x64 portable | Ubuntu 24.04 under x64 emulation on the Mac | 47 CLI checks passed |
+| Windows x64 portable, standard and broker | Cross-published on the Mac | ZIP contents, checksums and PE architecture verified. Windows execution pending. |
+
+The Linux tests used the packaged executables with networking disabled
+apart from loopback. Both processed a fragmented JSON-RPC exchange. The
+checks also feed CRLF-terminated host tokens and exercise paths containing
+spaces. The Windows self-test checks the endpoint file's access control
+list on the target machine.
+
+The [build workflow](../.github/workflows/clients.yml) is configured for
+native runners. Its first hosted run, a managed Windows VDI session and
+a live Azure rerun remain outstanding.

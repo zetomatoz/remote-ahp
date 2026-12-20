@@ -3,7 +3,7 @@ targetScope = 'subscription'
 
 @secure()
 param email string
-param budgetName string = 'aca-tunnel-early-warning-50'
+param budgetName string = 'remote-ahp-early-warning-50'
 @minValue(1)
 param monthlyLimit int = 50
 @description('First day of this month. Reuse the same start when updating an existing budget.')
