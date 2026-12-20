@@ -1,3 +1,4 @@
+#:property TargetFramework=net10.0
 #:property PublishAot=false
 #:property SelfContained=true
 #:property RuntimeFrameworkVersion=10.0.16
