@@ -1,9 +1,14 @@
 # aca-tunnel
 
-Connect OpenSSH to Azure Container Apps (ACA) Sandboxes. The default
-`aca-tunnel` **ProxyCommand** uses wstunnel over Entra-authenticated HTTPS
-ingress through Azure Private Link. Choose ACA Exec explicitly for a
-sandbox without ingress. Neither path exposes a public SSH port.
+Use OpenSSH or VS Code Agents to work inside Azure Container Apps (ACA)
+Sandboxes. The `aca-tunnel` ProxyCommand carries SSH through **wstunnel**
+over Entra-authenticated HTTPS ingress and Azure Private Link. The sandbox
+exposes no public SSH port. A failed private connection stops there.
+
+[Architecture and trial results](docs/architecture.md) ·
+[Configure SSH](#connect-the-host-alias-to-your-wrapper) ·
+[Session map](docs/sessions.md) · [Network prerequisites](docs/roadmap.md) ·
+[Local checks](#local-checks)
 
 **One sandbox per Copilot session** is the default workflow. Give each
 task its own SSH alias, checkout and host key. Two sandboxes can share
@@ -11,19 +16,20 @@ a private endpoint IP while using different ingress hostnames.
 
 ![Two Agents sessions on a privately routed workstation use separate aliases and named wstunnel routes to independent ACA sandboxes through one private endpoint.](docs/agent-session.svg)
 
-**Verified in Azure** — a [temporary client inside the VNet](experiments/private-ingress/PAIR.md)
-used two named SSH aliases to build the .NET sample concurrently in separate
-developer containers. Both rejected missing and invalid tokens and the other
-sandbox's SSH key. Files and processes remained separate after reconnecting.
-The [original restricted probe](experiments/private-ingress/SSH.md#results)
-is a separate single-sandbox test.
+## What we verified
 
-**Verified from a Mac** — two VS Code Agents conversations completed on
-separate ACA Sandboxes. Each Copilot session ran the .NET checks and wrote
-its own file. Fresh SSH connections confirmed the separation. The test used
-the temporary public first hop below. See the [observations and reproduction
-steps](experiments/private-ingress/MAC.md) and the [network options and
-roadmap](docs/roadmap.md).
+Two VS Code Agents conversations on a Mac built the same .NET sample in
+separate sandboxes. Each wrote its own file. The Mac used a temporary
+public ACI management connection to reach a client inside the VNet.
+[Private client checks](experiments/private-ingress/PAIR.md) also covered
+concurrent builds, rejected credentials and isolation after reconnect.
+
+In [Experiment D](experiments/private-ingress/TOOLBOX_USER.md), remote
+Copilot called GPT-5 nano and Foundry Toolbox over a private endpoint.
+Foundry attributed all 17 requests to one developer. The trial used
+short-lived delegated tokens and one approved public Learn search.
+See the [evidence by experiment](docs/architecture.md#validation-record)
+for earlier managed identity runs, attribution gaps and remaining work.
 
 ## How Container Apps relates to AKS
 
@@ -41,8 +47,9 @@ flowchart LR
 
 Microsoft provides the ability to create, suspend, resume and delete a
 sandbox. We choose the developer image, control access and assign each
-conversation to its own sandbox. We made those assignments manually in
-the trial.
+conversation to its own sandbox. The two-session GUI trial used manual
+assignments. The task launcher now creates the mapping from a task name.
+The developer still selects the corresponding SSH alias in Agents.
 
 ## Where the .NET workspace runs
 
@@ -101,14 +108,6 @@ internet. The **green** line runs from the ACI client over Private Link into
 ACA. Only use the orange route where the public management hop is allowed.
 A workstation with its own private route and DNS can use the default adapter
 directly. The Mac trial never runs automatically.
-
-## Choose a transport
-
-![The default wstunnel route uses Private Link and Entra. Explicit ACA Exec uses the regional management API and a Python bridge.](docs/providers.svg)
-
-There is **no automatic fallback**. Private connection failures never
-select ACA Exec. The existing `run_exec`, `run_command` and `aca_exec`
-interfaces retain their original command-stream behavior.
 
 ## Connect the host alias to your wrapper
 
@@ -177,41 +176,17 @@ The low-level `--host <verified-FQDN> --ip <private-IP>` form still works
 for direct connections outside the session map. See the [Mac validation
 notes](experiments/private-ingress/MAC.md) for the workstation path and limits.
 
-## Choose ACA Exec explicitly
-
-Install `python3 -m pip install '.[aca]'` and use a separate alias with
-its own verified host key. Use a signed-in Azure CLI user authorized for
-the selected subscription. This command starts `/usr/sbin/sshd -i -e`
-in the sandbox through the existing streaming exec provider.
-
-```sshconfig
-Host aca-exec
-    User vscode
-    IdentityFile ~/.ssh/aca-exec
-    IdentitiesOnly yes
-    StrictHostKeyChecking yes
-    ProxyCommand /absolute/path/to/aca-tunnel --transport aca-exec --subscription <UUID> --resource-group <RG> --sandbox-group <group> --region <region> --sandbox-id <UUID>
-```
-
-Use `aca-tunnel --transport aca-exec --help` for details. If your deployment
-requires a custom command or a container selector, keep using your Python
-wrapper. See [ACA Exec and the Python command API](docs/exec.md) for the
-bridge, protocol diagrams, compatibility imports and examples.
-
 ## Local checks
 
 ```sh
-uv run --extra aca python -m pytest -q
-uv run ruff check .
+uv run --no-project --with pytest python -m pytest -q
+uv run --no-project --with ruff ruff check .
 (cd experiments/private-ingress && uv run --no-project --with certifi --with websocket-client python -B -m unittest discover -q)
 uv build
 ```
 
-The suite uses fake ACA messages, real child processes and a loopback
-WebSocket with a raw PTY. The [SSH integration](tests/test_transport_integration.py)
-uses temporary keys and `sshd -i`. Some checks skip if loopback, OpenSSH
-or login PTYs are unavailable.
-These tests need no Azure sign-in. The original restricted trial predates the
-packaged CLI. The later pair and Mac trials ran the named CLI from source on ACI. See [source recovery and validation limits](docs/provenance.md).
-
-Read the [transport comparison](docs/transports.md) for authentication, network requirements and evidence.
+These checks need no Azure sign-in. The package tests exercise destination
+validation, session selection, credentials and documentation. The experiment
+suite includes a loopback test with real wstunnel processes when installed.
+The [SSH guide](docs/transports.md) explains the handshake and Agent Host
+channels. Live trials require separate Azure resources and permissions.

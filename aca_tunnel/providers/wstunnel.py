@@ -74,9 +74,9 @@ def connect(binary, host, ip, token):
         ], {})
 
 
-def add_arguments(parser):
-    parser.add_argument("--host", required=True, help="FQDN from ingress.py")
-    parser.add_argument("--ip", required=True, help="expected private endpoint IPv4 address")
+def add_arguments(parser, *, required=True):
+    parser.add_argument("--host", required=required, help="FQDN from ingress.py")
+    parser.add_argument("--ip", required=required, help="expected private endpoint IPv4 address")
     parser.add_argument("--identity", help="ACI managed identity client UUID. Omit for local Azure CLI")
 
 

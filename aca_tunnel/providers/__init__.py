@@ -1,1 +1,1 @@
-"""Private ingress and ACA Exec transports. Optional dependencies load on use."""
+"""Private WebSocket ingress for ACA Sandboxes."""

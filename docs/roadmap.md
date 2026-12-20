@@ -41,9 +41,14 @@ connection. The orange segment is a public management endpoint used only
 for the Mac experiment. The experiment also used public identity, setup and
 [Copilot APIs](https://docs.github.com/en/copilot/reference/copilot-allowlist-reference).
 The data route to ACA is a different decision from model access. If policy
-forbids all public destinations, this setup does not meet it. Neither the
-Microsoft Dev Tunnel relay nor the optional ACA Exec adapter carried SSH in
-this trial. No automatic fallback is permitted.
+forbids all public destinations, this setup does not meet it. The client uses wstunnel for every sandbox connection.
+
+## Foundry follow-up
+
+[Experiment D](architecture.md#validation-record) verified one delegated
+session. Before sharing this setup, test grant expiry during a turn,
+independent cleanup after controller failure, two concurrent users with
+separate grants, and authorization at a protected downstream MCP service.
 
 ## What to tackle next
 
@@ -53,12 +58,15 @@ this trial. No automatic fallback is permitted.
    temporary client. Check access with an authorized Entra user and deny
    a valid but unauthorized user. Keep public ingress disabled. Confirm
    the transport stays private with network evidence and a negative test.
-2. **Automate one sandbox per task.** Build a launcher that assigns a
-   fresh sandbox, private hostname, host pin, client key and checkout.
-   Map a stable task ID to the alias. Reconnect to that exact assignment
-   and refuse conflicting assignments. Test parallel starts, cancellation
-   and cleanup after an interrupted launch. Investigate which Agents hooks
-   are available before promising a one-click experience.
+2. **Connect the launcher to Agents.** The [keyless task trial](../experiments/private-ingress/KEYLESS.md)
+   now assigns a sandbox, ingress hostname, keys, alias and checkout to a
+   named task. Validate automatic allocation at conversation start, collision
+   handling across controllers and recovery from interrupted launches.
+   One Mac Agents conversation passed the private Foundry test with a
+   visible MCP result and .NET build. A second trial passed with remote
+   MCP through [Foundry Toolbox](../experiments/private-ingress/KEYLESS.md#mac-agents-to-foundry-toolbox).
+   Repeat with two concurrent keyless sessions. Verify each model and tool
+   call against its assigned sandbox, then test a private MCP backend.
 3. **Make the workspace reproducible.** Test a representative .NET solution
    with its devcontainer definition. The experiment started Docker children
    itself. Separately test VS Code-managed creation, rebuild and reopening
@@ -73,7 +81,3 @@ this trial. No automatic fallback is permitted.
    cleanup job independent of the Mac. Test cost controls on orphaned
    resources. Keep [alerts and teardown](../experiments/private-ingress/PAIR.md#cost-and-teardown)
    separate. Billing notifications do not stop resources.
-
-The [ACA Exec adapter](exec.md) remains an explicit alternative. Its
-management connection has a separate privacy assessment. It is outside
-the private workstation acceptance test.

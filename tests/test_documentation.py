@@ -51,3 +51,12 @@ def test_readme_sessions_match_the_map_and_diagram(tmp_path):
             run.assert_called_once_with(sessions[name]["host"], sessions[name]["ip"], None)
         shown.add(name)
     assert shown == set(sessions)
+
+
+def test_local_documentation_links():
+    pages = [ROOT / "README.md", *DOCS.glob("*.md"), *(ROOT / "experiments/private-ingress").glob("*.md")]
+    for page in pages:
+        for href in re.findall(r"\]\(([^)\s]+)\)", page.read_text(encoding="utf-8")):
+            path = href.partition("#")[0]
+            if path and "://" not in path and not path.startswith("mailto:"):
+                assert (page.parent / path).exists(), (page, href)

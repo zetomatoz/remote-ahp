@@ -46,12 +46,12 @@ the entire file before connecting. The example below uses fictional values.
   Both use the same `--sessions-file`. Each alias has its own pinned host key.
 - Missing sessions, duplicate keys, conflicting assignments and mixed
   direct-target arguments fail without a connection. There is no implicit
-  project-wide sandbox and no automatic fallback to ACA Exec.
+  project-wide sandbox.
 
 These are local routing checks. The CLI cannot identify a Copilot conversation
 from SSH bytes, verify a UUID-to-host mapping against Azure, or reserve a
 sandbox across clients. Using the same alias for two conversations reuses
-that assignment. Direct host/IP and ACA Exec commands bypass the map.
+that assignment. Direct host/IP connections bypass the map.
 Provisioning, cloud authorization, and cross-machine coordination belong
 to the operator or launcher. Never reuse another session's sandbox when
 quota or budget prevents a new allocation.
