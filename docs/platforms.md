@@ -1,8 +1,8 @@
 # Desktop packages
 
-Choose the package for the machine running your editor. Download the
+Choose the package for the machine running your AHP client. Download the
 archive and its matching `.sha256` from the [latest release](https://github.com/zetomatoz/remote-ahp/releases/latest).
-If you access a Windows VDI from a Mac, run both VS Code and Remote AHP
+If you access a Windows VDI from a Mac, run the client and Remote AHP
 inside the VDI. The bridge listens on that machine's loopback interface.
 Its DNS, private route and Entra session determine whether the sandbox
 is reachable.
@@ -53,19 +53,22 @@ The broker ZIP also contains `msalruntime.dll`. Leave it beside the executable.
 For a live connection, get the [session map and host token](connect.md#session-map)
 from your platform team. Keep the token in a user-restricted directory,
 outside shared or synced folders. The following example assumes an
-approved Azure CLI account signed in on this VDI.
+approved Azure CLI account signed in on this VDI. It creates a private
+[endpoint file](connect.md#endpoint-file) for a client running on the VDI.
 
 ```powershell
 $env:AZURE_TOKEN_CREDENTIALS = 'AzureCliCredential'
 $config = Join-Path $HOME '.config\remote-ahp'
 Get-Content -LiteralPath (Join-Path $config 'fix.key') |
-    .\remote-ahp.exe connect fix --vscode --sessions-file (Join-Path $config 'sessions.json')
+    .\remote-ahp.exe connect fix --endpoint-file (Join-Path $config 'fix.local.json')
 ```
 
 Use a single line of ASCII text in `fix.key`. PowerShell pipes it to
-stdin. Keep this window open and run the printed `code --agents` command
-in a second PowerShell window on the same VDI. If Azure CLI is unavailable,
-choose an [approved sign-in mechanism](connect.md#azure-authentication).
+stdin. Leave the bridge running while your client reads the private
+`url` field from `fix.local.json`. Delete the file after reading it.
+For the disposable editor profile, follow the [VS Code Agents example](connect.md#vs-code-agents).
+
+If Azure CLI is unavailable, choose an [approved sign-in mechanism](connect.md#azure-authentication).
 For an existing Azure PowerShell session, try `AzurePowerShellCredential`.
 For the broker package, select `BrokerCredential` or `VisualStudioCodeCredential`
 as appropriate for your environment.
@@ -73,8 +76,7 @@ as appropriate for your environment.
 If the local test passes but the remote host fails, check that the VDI
 resolves the configured hostname to the expected private address and has
 a route to TCP 443. The direct connection needs private network access.
-Close the disposable editor window, stop the bridge and remove the printed
-profile directory when finished.
+Stop the bridge when finished.
 
 ## macOS and Linux
 
@@ -89,12 +91,17 @@ tar -xzf "$name.tar.gz"
 "./$name/remote-ahp" --self-test
 ```
 
-With an authorized [Azure identity and session map](connect.md#azure-authentication),
-start the bridge in a terminal and follow the printed editor command.
+With an authorized [Azure identity](connect.md#azure-authentication)
+and [session map](connect.md#session-map), start the bridge in a terminal.
 
 ```sh
-"./$name/remote-ahp" connect fix --vscode < "$HOME/.config/remote-ahp/fix.key"
+config="$HOME/.config/remote-ahp"
+"./$name/remote-ahp" connect fix --endpoint-file "$config/fix.local.json" < "$config/fix.key"
 ```
+
+Read the [endpoint file](connect.md#endpoint-file) in your client, then
+delete the file. Keep the bridge running until you disconnect. See the
+[VS Code Agents example](connect.md#vs-code-agents) for the optional profile.
 
 ## Build and test
 
