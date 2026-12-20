@@ -38,6 +38,7 @@ class PrivatePairTests(unittest.TestCase):
                 self.assertIn("user acadev\n", config)
                 self.assertIn(f"identityfile {folder}/{name}\n", config)
                 self.assertIn("identityagent none\n", config)
+                self.assertIn("--transport wstunnel ", config)
                 self.assertIn("--session " + name + " ", config)
                 self.assertIn("stricthostkeychecking true", config.replace("checking yes", "checking true"))
                 self.assertNotIn("aca-exec", config)

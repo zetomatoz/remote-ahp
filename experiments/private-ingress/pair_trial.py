@@ -46,7 +46,7 @@ def sources():
     return {**{name: (HERE / name).read_text() for name in
                ["pair_client.py", "pair_checks.py", "probe.py", "ssh_client.py"]},
             **{"aca_tunnel/" + name: (package / name).read_text() for name in
-               ["__init__.py", "cli.py", "sessions.py", "providers/__init__.py", "providers/wstunnel.py"]}}
+               ["__init__.py", "cli.py", "sessions.py", "ingress.py", "providers/__init__.py", "providers/wstunnel.py"]}}
 
 
 def prepare(folder):
@@ -264,7 +264,7 @@ docker exec -d -u acaprobe acawss-dotnet bash -c 'exec python3 /opt/acawss/boots
         if self.opening:
             attempt(lambda: print(command("bash", "endpoint.sh", "off", timeout=300), flush=True), "acawss-pe")
         check(not errors, "Check this trial's tagged resources")
-        print("Cleanup verified for private pair", self.run, flush=True)
+        print("Cleanup verified for trial resources", self.run, flush=True)
 
 
 def main():

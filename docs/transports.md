@@ -1,10 +1,13 @@
 # Private SSH through wstunnel
 
+This is the explicit OpenSSH fallback. [AHP](ahp.md) is the default. In both
+direct and named SSH commands use `--transport wstunnel`.
+
 Use the [named SSH aliases](connect.md#configure-ssh)
 and a [verified local map](sessions.md). This example selects `fix`.
 
 ```sshconfig
-ProxyCommand /absolute/path/to/aca-tunnel --session fix --sessions-file /absolute/path/to/sessions.json
+ProxyCommand /absolute/path/to/aca-tunnel --transport wstunnel --session fix --sessions-file /absolute/path/to/sessions.json
 ```
 
 For diagnostics, the direct `--host <verified-FQDN> --ip <private-IP>`
@@ -12,7 +15,7 @@ form bypasses the session map. Both forms use the same private adapter.
 
 ![The private client checks DNS and TLS, connects through Private Link and passes the Entra gate before the sandbox relays to loopback SSH.](ssh-path.svg)
 
-1. The [proxy](../aca_tunnel/providers/wstunnel.py) checks that DNS resolves
+1. The [shared ingress check](../aca_tunnel/ingress.py) verifies that DNS resolves
    the sandbox hostname only to the expected private IPv4 address before
    requesting a token. The workstation needs private DNS, a route to that
    IP and an existing Azure CLI sign-in. The Azure test client uses

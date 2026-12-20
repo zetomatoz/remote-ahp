@@ -1,5 +1,7 @@
 # Private WebSocket ingress on an ACA Sandbox
 
+For the default SSH-free transport, run the [AHP and Foundry trial](AHP.md).
+
 For delegated access, see [how the Mac Agents window controls a sandbox
 that calls the model and Foundry Toolbox as the user](TOOLBOX_USER.md).
 

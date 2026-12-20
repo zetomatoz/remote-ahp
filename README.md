@@ -1,39 +1,39 @@
 # aca-tunnel
 
-Give each coding agent its own workspace in your Azure subscription.
-Connect from VS Code Agents or OpenSSH to an Azure Container Apps sandbox
-without opening a public SSH port.
+Give each coding task a .NET workspace in your own Azure subscription.
+Use the VS Code Agents window on your workstation while the agent, checkout
+and build run together in an Azure Container Apps sandbox.
 
 ![Two VS Code tasks connect over Private Link to separate .NET workspaces in Azure.](docs/workspaces.svg)
 
-## Why run agents in your own Azure environment?
+The default client carries the **Agent Host Protocol (AHP)** over a private,
+Entra-authenticated WebSocket. It needs no SSH daemon, SSH key or wstunnel
+process. Teams that need an OpenSSH session can explicitly select
+[SSH over wstunnel](docs/connect.md#configure-ssh).
 
-One agent can fix a bug while another adds tests to the same repository.
-Each gets a separate checkout, build directory and running processes.
-Reconnect to the same task by choosing its SSH alias.
+## Connect to an existing workspace
 
-Your platform team chooses the development image, controls access through
-Microsoft Entra ID and routes SSH over Azure Private Link. Developers keep
-their editor and SSH workflow. You can use your existing Azure network
-and identities without adopting a separate hosted workspace service.
+With the [client installed and a private route](docs/connect.md), start the
+adapter and run the VS Code command it prints.
 
-In a [Microsoft Foundry trial](docs/architecture.md#validation-record),
-we traced all 17 model and tool requests from one agent session to the
-developer who started it.
+```sh
+aca-tunnel --session fix --sessions-file "$HOME/.config/aca/sessions.json" \
+  --connection-token-file "$HOME/.config/aca/fix.key"
+```
 
-## Get started
+Select **ACA Agent** and open `/workspace`. Your platform team supplies the
+session map and a separate Agent Host credential. AHP can run tools and
+expose terminals or files, so the sandbox still needs an execution policy.
 
-**Already have a sandbox?** [Connect your workstation](docs/connect.md).
-The `aca-tunnel` client connects to a running workspace using SSH over
-`wstunnel`. It needs private DNS and a route to the Azure private endpoint.
+## Verify the design
 
-**Setting up Azure?** Start with the [platform guide](docs/platform.md).
-It covers networking, sandbox provisioning and the sample .NET workspace.
+The [Azure end-to-end test](experiments/private-ingress/AHP.md) starts a
+disposable sandbox and a VNet client. It asks a real Copilot session backed
+by Microsoft Foundry to reproduce a failing xUnit assertion. It checks the
+approval, terminal output and answer before deleting the trial resources.
 
-## Project status
+The direct client requires private DNS and routing. The [desktop trial](docs/ahp.md)
+used an opt-in public Azure management hop from a Mac without that route.
+The VS Code WebSocket integration is experimental.
 
-This is a working prototype. Two VS Code Agents sessions built and tested
-the same .NET project independently. The desktop trial used a temporary
-relay over a public Azure management endpoint. Direct access from a corporate workstation still needs validation.
-
-[Architecture and test results](docs/architecture.md) · [Roadmap](docs/roadmap.md) · [Contributing](docs/contributing.md) · [MIT license](LICENSE)
+[Platform setup](docs/platform.md) · [Architecture](docs/architecture.md) · [Roadmap](docs/roadmap.md) · [Contributing](docs/contributing.md) · [MIT license](LICENSE)

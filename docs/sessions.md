@@ -2,9 +2,13 @@
 
 **Default to a fresh sandbox for every new task**, including two tasks in
 the same repository. Keep each session's files, running processes, branch,
-SSH host key and lifecycle independent. Choose the same named target again
-to reconnect. Opening a second SSH connection for an existing conversation
+Agent Host credential or SSH host key and lifecycle independent. Choose the same named target again
+to reconnect. Opening a second connection for an existing conversation
 does not create another workload.
+
+Use the same assignment file with [the default AHP client](connect.md#open-a-remote-agent-host).
+Supply the host token separately. Several chats can share a named sandbox. The diagram shows SSH aliases
+for the explicit fallback.
 
 ![Two sessions in the same project use different SSH aliases, sandbox hostnames and host keys.](agent-session.svg)
 
@@ -37,7 +41,7 @@ the entire file before connecting. The example below uses fictional values.
 - Use the actual sandbox UUID and the matching port hostname returned
   by its authorized ingress API. Never derive a hostname from this example.
   Verify public access is disabled, the endpoint is approved and each
-  port enforces Entra authentication. Pin each server's SSH host key.
+  port enforces Entra authentication. For SSH, pin each server's host key.
 - Each primary assignment needs a unique sandbox UUID and hostname.
   The endpoint IP can be shared. Keep the map outside the repository,
   writable only by its owner. Do not include keys or tokens.
@@ -49,7 +53,7 @@ the entire file before connecting. The example below uses fictional values.
   project-wide sandbox.
 
 These are local routing checks. The CLI cannot identify a Copilot conversation
-from SSH bytes, verify a UUID-to-host mapping against Azure, or reserve a
+from a destination, verify a UUID-to-host mapping against Azure, or reserve a
 sandbox across clients. Using the same alias for two conversations reuses
 that assignment. Direct host/IP connections bypass the map.
 Provisioning, cloud authorization, and cross-machine coordination belong
@@ -57,6 +61,8 @@ to the operator or launcher. Never reuse another session's sandbox when
 quota or budget prevents a new allocation.
 
 ## Primary acceptance test
+
+These steps exercise isolation using the SSH fallback. See the [AHP checks](../experiments/private-ingress/AHP.md) for the default transport.
 
 1. Prepare two independent sandboxes using the same trusted base commit.
    Use different task branches, writable checkouts, scoped credentials

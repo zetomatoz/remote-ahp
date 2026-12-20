@@ -1,4 +1,4 @@
-"""OpenSSH ProxyCommand through the public Azure management hop to the private ACI trial."""
+"""Trial byte stream through the public Azure management hop to the private ACI trial."""
 import argparse
 import base64
 import ipaddress
@@ -218,7 +218,7 @@ def main():
                 del password, uri
                 stage = "ACI raw terminal readiness"
                 initial = wait_ready(ws)
-                stage = "SSH stream"
+                stage = "ACI stream"
                 pump(ws, initial)
             finally:
                 ws.shutdown()

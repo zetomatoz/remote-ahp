@@ -11,6 +11,7 @@ param subnetId string
 param location string = resourceGroup().location
 
 // The script becomes visible in the deployment template. Keep all credentials out.
+var ingress = loadFileAsBase64('../../aca_tunnel/ingress.py')
 var proxy = loadFileAsBase64('../../aca_tunnel/providers/wstunnel.py')
 var client = loadFileAsBase64('ssh_client.py')
 var source = loadFileAsBase64('probe.py')
@@ -44,7 +45,7 @@ resource probe 'Microsoft.ContainerInstance/containerGroups@2023-05-01' = {
           command: [
             'python3'
             '-c'
-            'import base64,os,sys,pathlib; pathlib.Path("/tmp/probe.py").write_bytes(base64.b64decode("${source}")); pathlib.Path("/tmp/ssh_proxy.py").write_bytes(base64.b64decode("${proxy}")); pathlib.Path("/tmp/ssh_client.py").write_bytes(base64.b64decode("${client}")); os.execv(sys.executable,[sys.executable,"-u","/tmp/ssh_client.py",*sys.argv[1:]])'
+            'import base64,os,sys,pathlib; pathlib.Path("/tmp/probe.py").write_bytes(base64.b64decode("${source}")); pathlib.Path("/tmp/aca_tunnel").mkdir(exist_ok=True); pathlib.Path("/tmp/aca_tunnel/ingress.py").write_bytes(base64.b64decode("${ingress}")); pathlib.Path("/tmp/ssh_proxy.py").write_bytes(base64.b64decode("${proxy}")); pathlib.Path("/tmp/ssh_client.py").write_bytes(base64.b64decode("${client}")); os.execv(sys.executable,[sys.executable,"-u","/tmp/ssh_client.py",*sys.argv[1:]])'
             '--host-key'
             hostKey
             '--host'

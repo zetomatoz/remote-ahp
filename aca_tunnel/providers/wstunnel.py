@@ -1,58 +1,16 @@
 """OpenSSH ProxyCommand for the private, Entra-protected sandbox port (wstunnel 11.1.0)."""
 import argparse
 import http.client
-import ipaddress
-import json
 import os
-import re
 import shutil
-import socket
 import subprocess
 import tempfile
-from urllib.parse import urlencode
-from uuid import UUID
 
-AUDIENCE = "https://auth.adcproxy.io"
-LABEL = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
-
-
-def check_destination(host, ip):
-    if len(host) > 253 or not re.fullmatch(rf"({LABEL}\.){{2,}}azurecontainerapps\.io", host):
-        raise ValueError("expected a sandbox ingress FQDN")
-    address = ipaddress.IPv4Address(ip)
-    if not any(address in ipaddress.ip_network(net)
-               for net in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")):
-        raise ValueError("expected an RFC1918 private endpoint")
-    answers = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
-    if {answer[4][0] for answer in answers} != {ip}:
-        raise ValueError("private DNS mismatch")
-
-
-def ingress_token(identity):
-    if identity is None:
-        return subprocess.check_output(
-            ["az", "account", "get-access-token", "--resource", AUDIENCE,
-             "--query", "accessToken", "-o", "tsv", "--only-show-errors"],
-            stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30, text=True,
-        ).rstrip("\r\n")
-
-    query = urlencode({"api-version": "2018-02-01", "resource": AUDIENCE,
-                       "client_id": str(UUID(identity))})
-    conn = http.client.HTTPConnection("169.254.169.254", timeout=5)
-    try:
-        conn.request("GET", "/metadata/identity/oauth2/token?" + query, headers={"Metadata": "true"})
-        response = conn.getresponse()
-        if response.status != 200:
-            raise RuntimeError("managed identity unavailable")
-        return json.loads(response.read(65536))["access_token"]
-    finally:
-        conn.close()
+from aca_tunnel.ingress import check_destination, ingress_token, validate_bearer
 
 
 def connect(binary, host, ip, token):
-    if not isinstance(token, str) or not re.fullmatch(r"[-A-Za-z0-9._~+/]+=*", token):
-        raise ValueError("invalid bearer value")
-
+    validate_bearer(token)
     # One anonymous mode-0600 file. No token in arguments, environment or a named
     # file left behind if OpenSSH kills its proxy. Only this descriptor is passed.
     with tempfile.TemporaryFile() as headers:
@@ -81,7 +39,7 @@ def add_arguments(parser, *, required=True):
 
 
 def main(argv=None):
-    # Also embedded as a standalone stdlib script in the private client Bicep.
+    # The private client Bicep embeds this script and the shared ingress module.
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     add_arguments(parser)
     args, unknown = parser.parse_known_args(argv)

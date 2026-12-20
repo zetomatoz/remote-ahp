@@ -1,14 +1,28 @@
 # Workspace architecture and trial results
 
-A developer chooses an SSH alias for each task. The Agent Host, Copilot,
+A developer chooses a named workspace for each task. The default
+[SSH-free path](ahp.md) connects the VS Code Agents window to an existing
+Agent Host through private ACA ingress. The explicit SSH fallback uses
+wstunnel and an OpenSSH alias. The Agent Host, Copilot,
 .NET build and checkout run inside a developer container in Azure.
 Copilot opens separate outbound HTTPS connections for inference and tools.
 
-[Platform setup](platform.md) · [Connect with SSH](connect.md) · [Validation record](#validation-record)
+[Platform setup](platform.md) · [Connect a workstation](connect.md) · [Validation record](#validation-record)
+
+## Choose a transport
+
+| Client | Sandbox listener behind Entra | Credentials after ingress |
+| --- | --- | --- |
+| Default AHP | Standalone VS Code Agent Host on port 8080 | Host connection token for this sandbox |
+| Explicit `--transport wstunnel` | Restricted wstunnel server on port 8080 forwarding to loopback SSH | Pinned SSH host key and authorized user key |
+
+[Follow one AHP turn](ahp.md) or [run the Azure test](../experiments/private-ingress/AHP.md).
+The SSH experiments below use a different service on the port. Neither
+path sends session traffic through the ACA management exec API.
 
 ## Where the code lives
 
-[Task setup](../experiments/private-ingress/task.py) assigns a sandbox,
+For SSH, [task setup](../experiments/private-ingress/task.py) assigns a sandbox,
 ingress hostname, SSH keys and branch to a task. The [session map](sessions.md)
 selects that destination on reconnect. Two sandboxes can share a private
 endpoint IP. Each gets its own hostname and pinned SSH host key.
@@ -21,6 +35,8 @@ files inside Docker. Export commits and uncommitted changes before deleting
 the child or sandbox. Launching the child from VS Code remains untested.
 
 ## Who authenticates each connection?
+
+For AHP see the [identity table](ahp.md#identity-boundaries). The following table covers the earlier SSH trials.
 
 The [Mac trial](contributing.md#mac-trial-outside-the-private-network)
 used a temporary client in Azure. Experiment D added delegated access to
@@ -73,7 +89,9 @@ Review those separately from removing credentials.
 
 ## Validation record
 
-These are observations from December 15–16, 2026. Each link includes
+The [AHP runbook](../experiments/private-ingress/AHP.md) covers private
+ingress, a real Foundry turn, and an optional desktop relay. The earlier
+SSH and delegated identity observations below are from December 15–16, 2026. Each link includes
 the scope of the trial and reproduction instructions.
 
 | Trial | Observed result |

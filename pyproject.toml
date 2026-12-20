@@ -5,18 +5,21 @@ build-backend = "hatchling.build"
 [project]
 name = "aca-tunnel"
 version = "0.1.0.dev0"
-description = "SSH into ACA Sandboxes over private wstunnel ingress"
+description = "Connect VS Code Agents to private ACA sandboxes over AHP or SSH over wstunnel"
 requires-python = ">=3.10"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE", "NOTICE"]
-dependencies = []
+dependencies = ["websockets>=16.0,<17"]
 
 [project.scripts]
 aca-tunnel = "aca_tunnel.cli:main"
 
 [dependency-groups]
 dev = ["pytest>=8,<10", "ruff>=0.12,<1"]
+
+[tool.hatch.build.targets.sdist]
+include = ["/aca_tunnel", "/docs", "/experiments", "/tests", "/pyproject.toml", "/README.md", "/LICENSE", "/NOTICE"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["aca_tunnel"]

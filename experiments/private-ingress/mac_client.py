@@ -41,7 +41,7 @@ tty.setraw(0)
 os.chdir({str(root)!r})
 os.environ["PATH"] = os.getcwd() + ":/usr/local/bin:/usr/bin:/bin"
 sys.path.insert(0, os.getcwd())
-sys.argv = ["aca-tunnel", "--session", "{name}", "--sessions-file", "sessions.json", "--identity", "{identity}"]
+sys.argv = ["aca-tunnel", "--transport", "wstunnel", "--session", "{name}", "--sessions-file", "sessions.json", "--identity", "{identity}"]
 runner = 'import sys; sys.path.insert(0, sys.argv.pop(1)); from aca_tunnel.cli import main; raise SystemExit(main())'
 process = subprocess.Popen([sys.executable, "-I", "-c", runner, os.getcwd(), *sys.argv[1:]],
                            stdin=0, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)

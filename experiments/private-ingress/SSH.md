@@ -207,7 +207,7 @@ SSH config with the proxy below and a newly verified endpoint address.
 Do not reuse the test key or relax restrictions on the probe account.
 
 ```text
-ProxyCommand /absolute/path/to/aca-tunnel --host <verified-sandbox-FQDN> --ip <verified-PE-IP>
+ProxyCommand /absolute/path/to/aca-tunnel --transport wstunnel --host <verified-sandbox-FQDN> --ip <verified-PE-IP>
 ```
 
 First confirm Remote – SSH and Agents can each use the proxy and start

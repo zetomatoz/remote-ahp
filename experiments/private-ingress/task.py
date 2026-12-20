@@ -185,7 +185,7 @@ class Task(Mac):
         (folder / "known_hosts").write_text(f"{alias} {r['pin']}\n")
         if r["principal"]:
             proxy = (
-                f"{sys.executable} -B -m aca_tunnel --session {name} --sessions-file {folder}/sessions.json"
+                f"{sys.executable} -B -m aca_tunnel --transport wstunnel --session {name} --sessions-file {folder}/sessions.json"
             )
         else:
             save(

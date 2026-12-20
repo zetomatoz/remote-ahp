@@ -36,7 +36,7 @@ def configure(folder, sessions, pins, run_id, identity=None):
         check(re.fullmatch(r"ssh-ed25519 [A-Za-z0-9+/]{68}", key), "Invalid server key")
         alias = aliases[name] = f"aca-{run_id}-{name}"
         known.append(f"{alias} {key}\n")
-        proxy = [sys.executable, "-I", str(folder / "proxy.py"), "--session", name,
+        proxy = [sys.executable, "-I", str(folder / "proxy.py"), "--transport", "wstunnel", "--session", name,
                  "--sessions-file", str(session_map)]
         if identity:
             proxy += ["--identity", str(UUID(identity))]

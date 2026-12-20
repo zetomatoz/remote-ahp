@@ -5,7 +5,11 @@ workspace for that task, reconnect to the same workspace, deliver changes
 for review and release the sandbox. The workstation connection should stay
 private on a company network. A user can explicitly opt into sharing.
 
-**What works today.** Two conversations completed in the [Mac trial](../experiments/private-ingress/MAC.md).
+**Default AHP path.** [Test the remote Agent Host](../experiments/private-ingress/AHP.md)
+over private WSS. Next, test two concurrent hosts, crossed host tokens,
+reconnect after suspension and revoking an already upgraded socket.
+
+**SSH fallback.** Two conversations completed in the [Mac trial](../experiments/private-ingress/MAC.md).
 An operator prepared two sandboxes from the same sample and selected a
 different SSH alias in each conversation. Both agents built and ran the
 solution and wrote isolated files. The [private client trial](../experiments/private-ingress/PAIR.md)

@@ -1,4 +1,4 @@
-"""Resolve explicit, operator-provided SSH destinations for logical sessions."""
+"""Resolve explicit, operator-provided private destinations for logical sessions."""
 
 from __future__ import annotations
 
