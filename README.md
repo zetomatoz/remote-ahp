@@ -1,39 +1,43 @@
 # aca-tunnel
 
-Give each coding task a .NET workspace in your own Azure subscription.
-Use the VS Code Agents window on your workstation while the agent, checkout
-and build run together in an Azure Container Apps sandbox.
+Run coding agents in your own Azure subscription. Keep VS Code on your
+workstation and give each task a separate checkout, build environment
+and Agent Host in Azure Container Apps.
 
-![Two VS Code tasks connect over Private Link to separate .NET workspaces in Azure.](docs/workspaces.svg)
+![Two VS Code tasks connect to isolated workspaces over Private Link.](docs/workspaces.svg)
 
-The default client carries the **Agent Host Protocol (AHP)** over a private,
-Entra-authenticated WebSocket. It needs no SSH daemon, SSH key or wstunnel
-process. Teams that need an OpenSSH session can explicitly select
-[SSH over wstunnel](docs/connect.md#configure-ssh).
+The client carries the **Agent Host Protocol (AHP)** over a secure WebSocket.
+Microsoft Entra ID controls access to the private endpoint. A separate
+credential selects the remote Agent Host. No SSH server or forwarding port
+is required on the workstation network.
 
-## Connect to an existing workspace
+## Try the client
 
-With the [client installed and a private route](docs/connect.md), start the
-adapter and run the VS Code command it prints.
+With the .NET 10 SDK, run the offline test from this checkout.
 
 ```sh
-aca-tunnel --session fix --sessions-file "$HOME/.config/aca/sessions.json" \
-  --connection-token-file "$HOME/.config/aca/fix.key"
+dotnet run --file aca-tunnel.cs -- --self-test
 ```
 
-Select **ACA Agent** and open `/workspace`. Your platform team supplies the
-session map and a separate Agent Host credential. AHP can run tools and
-expose terminals or files, so the sandbox still needs an execution policy.
+[Publish a native executable](docs/connect.md#native-build) or run the
+same file directly. For a live connection, use Azure CLI or a [managed identity](docs/connect.md#direct-managed-identity-on-an-azure-vm) and
+obtain a session map and host credential from your platform team.
 
-## Verify the design
+```sh
+dotnet run --file aca-tunnel.cs -- --session fix \
+  --sessions-file "$HOME/.config/aca/sessions.json" < "$HOME/.config/aca/fix.key"
+```
 
-The [Azure end-to-end test](experiments/private-ingress/AHP.md) starts a
-disposable sandbox and a VNet client. It asks a real Copilot session backed
-by Microsoft Foundry to reproduce a failing xUnit assertion. It checks the
-approval, terminal output and answer before deleting the trial resources.
+Open the VS Code command it prints, select **ACA Agent** and open
+`/workspace`. Use a host with a configured model or follow the
+[Foundry setup](docs/connect.md#foundry).
 
-The direct client requires private DNS and routing. The [desktop trial](docs/ahp.md)
-used an opt-in public Azure management hop from a Mac without that route.
-The VS Code WebSocket integration is experimental.
+## Status
 
-[Platform setup](docs/platform.md) · [Architecture](docs/architecture.md) · [Roadmap](docs/roadmap.md) · [Contributing](docs/contributing.md) · [MIT license](LICENSE)
+The macOS arm64 NativeAOT build completed a real VS Code Agents turn
+against private Microsoft Foundry. The desktop test used a temporary
+Azure relay with a public management hop. A directly routed corporate
+workstation and other operating systems still need validation.
+
+[Connect](docs/connect.md) · [Architecture](docs/architecture.md) ·
+[Reproduce the Azure trial](trial/README.md) · [Results](docs/validation.md) · [MIT license](LICENSE)

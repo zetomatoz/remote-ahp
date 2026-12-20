@@ -1,134 +1,101 @@
-# Connect to a running sandbox
+# Connect VS Code Agents
 
-Use **AHP** for the VS Code Agents window. Use **wstunnel** for an OpenSSH
-client and a sandbox running the SSH service. Pick the matching server
-when provisioning the workspace. Changing the client flag cannot convert
-a running SSH server into an Agent Host.
+You need a running standalone Agent Host and its private ACA ingress
+hostname, endpoint IPv4 address and connection token. Sign in to Azure CLI
+as the user approved by the sandbox port policy, or use a [VM identity](#direct-managed-identity-on-an-azure-vm). Use a trusted PATH.
+Start with a fresh, signed-out VS Code profile for the experiment.
 
-## Install the client
+## Native build
 
-Use macOS or Linux, Python 3.10+ and Azure CLI. From the repository root, run
+Install the .NET 10 SDK and the [Native AOT build prerequisites](https://learn.microsoft.com/en-us/dotnet/core/deploying/native-aot/).
+On Apple Silicon, run from the repository root
 
 ```sh
-python3 -m venv .venv
-.venv/bin/python -m pip install .
-.venv/bin/aca-tunnel --help
+dotnet publish aca-tunnel.cs -r osx-arm64 -o dist/osx-arm64
+dist/osx-arm64/aca-tunnel --self-test
+dotnet run --file tests/check.cs -- dist/osx-arm64/aca-tunnel
 ```
 
-Sign in to Azure CLI with the identity allowed at sandbox ingress.
-Check that private DNS resolves the ingress hostname only to the
-approved endpoint IP and that you can route to it on TCP 443.
-The [client](ahp.md) checks DNS before requesting an ingress token.
+The published executable includes its runtime. Build on each target OS
+for its own CPU. The app uses .NET 10.0.16 for reproducibility. Revisit
+the pin when upgrading. There is no package manager step for end users.
+The default desktop path invokes the external `az` executable for Entra sign-in.
 
-## Open a remote Agent Host
+## Session map
 
-Obtain a [session map](sessions.md#configure-the-assignment) and a unique
-Agent Host connection token from the operator. Store the token alone in
-an owner-only regular file. The supported format is 16–1024 ASCII letters,
-digits or `._~-` plus one optional trailing newline. Use a random 256-bit
-token. Keep the file out of the checkout. The client rejects symlinks.
+Save the following structure outside the checkout. Replace all example
+values with the operator's verified assignment. Use the actual port
+hostname from ACA. Never infer it from the sandbox ID.
+
+```json
+{
+  "fix": {
+    "sandbox_id": "aaaaaaaa-1111-4111-8111-111111111111",
+    "host": "sandbox--8080.env.eastus2.azurecontainerapps.io",
+    "ip": "10.203.1.4"
+  }
+}
+```
+
+Each entry requires a distinct GUID and host. Tasks may share an endpoint
+IP. A map selects a destination and does not reserve a sandbox. Reuse the
+alias to reconnect. To connect directly, replace both session arguments
+with `--host FQDN --ip PRIVATE_IPV4`.
+
+The host token is read from redirected standard input once per launch.
+Use a random 256-bit token encoded as hex. Keep its file private and
+separate from the map. Rotate by restarting the client with a new token.
 
 ```sh
 chmod 600 "$HOME/.config/aca/fix.key"
-.venv/bin/aca-tunnel --session fix --sessions-file "$HOME/.config/aca/sessions.json" \
-  --connection-token-file "$HOME/.config/aca/fix.key"
+dist/osx-arm64/aca-tunnel --session fix \
+  --sessions-file "$HOME/.config/aca/sessions.json" < "$HOME/.config/aca/fix.key"
 ```
 
-1. Keep the adapter running. Its command on stderr opens a fresh VS Code
-   user-data directory with an isolated extension directory. Substitute
-   `code-insiders` for `code` if needed. Use a signed-out profile for the trial.
-2. Select **ACA Agent** in the Agents window, choose **Open Folder** and
-   enter `/workspace`. Check the remote host and project before trusting it.
-3. Choose the intended model and **Manual permissions**. Inspect each tool
-   request. The client never approves desktop actions.
-4. Close that window and press Ctrl+C to stop the adapter. Delete only that
-   disposable profile when finished. It may hold chat history or local settings.
+Leave the process running, launch the printed command in another terminal
+and select the remote folder. Check the host, model and manual approval
+setting before sending a prompt. Close the window and press Ctrl+C in the
+client when finished. Remove the printed disposable profile after closing
+VS Code. It can contain chat history and a temporary loopback credential.
 
-The default creates a unique profile under the system temporary directory.
-To choose a path add `--profile-dir /new/path` with an existing parent.
-Existing directories are refused. The local profile contains a random
-loopback token, separate from the host token and the Entra bearer.
-`--host FQDN --ip PRIVATE_IP` can replace both session options.
+## Foundry
 
-For a fresh trial host with the [keyless egress policy](ahp.md#model-access),
-add `--foundry-account "$FOUNDRY"` to register the deployment named
-`gpt-5-nano`. Leave it out for a host with its own model configuration.
-The generic listener checks DNS and the local file at startup. It opens
-the remote connection on demand. In Foundry mode registration must also
-succeed before the listener starts.
+On a fresh host add `--foundry-account ACCOUNT_NAME` before input
+redirection. This registers **ACA private nano** for AHP 1.2.0 for the
+lifetime of a dedicated connection. The trial assumes a deployment named
+`gpt-5-nano` and a sandbox egress policy that supplies a managed identity
+to the private Responses endpoint. The flag creates no Azure resources.
 
-## Configure SSH
+If a model source already exists the client refuses registration. Check
+the existing configuration before connecting without this flag. For a
+repeatable trial use a fresh sandbox. Do not clear a shared host.
 
-**Migration for existing aliases.** Add `--transport wstunnel` to every
-existing `aca-tunnel` ProxyCommand. Old invocations now require an AHP
-credential and fail closed. AHP never switches to SSH after an error.
+## Troubleshooting
 
-Install OpenSSH and [wstunnel 11.1.0](https://github.com/erebe/wstunnel/releases/tag/v11.1.0).
-Use a [fallback workspace](platform.md) that accepts your public key.
+- **Endpoint failure** — verify private DNS returns only the approved
+  address, the machine can reach TCP 443 and the Entra user is allowed.
+- **Host refuses the connection** — check that the credential matches the
+  running host and that ingress uses HTTP port 8080 in the trial.
+- **Model unavailable** — check the AHP version, private Foundry DNS,
+  identity roles and egress transform. A connected workspace alone
+  does not establish inference access.
+- **Automatic reconnects** — inspect the client status. Avoid publishing
+  WebSocket request targets, VS Code profiles or Agent Host startup logs.
 
-Create a [session map](sessions.md#configure-the-assignment) outside the
-repository. Use the names `fix` and `tests` for the two example workspaces.
-Pin the verified server keys under the corresponding aliases in
-`~/.ssh/known_hosts` before connecting.
+## Direct managed identity on an Azure VM
 
-Add these entries to `~/.ssh/config`. Replace the absolute paths with
-the installed `.venv/bin/aca-tunnel` and your session map. Adjust the
-identity files and username for your environment. The sample developer
-container accepts `acadev`.
-
-```sshconfig
-Host aca-fix
-    User acadev
-    IdentityFile ~/.ssh/aca-fix
-    IdentitiesOnly yes
-    ForwardAgent no
-    StrictHostKeyChecking yes
-    ProxyCommand /absolute/path/to/aca-tunnel --transport wstunnel --session fix --sessions-file /absolute/path/to/sessions.json
-
-Host aca-tests
-    User acadev
-    IdentityFile ~/.ssh/aca-tests
-    IdentitiesOnly yes
-    ForwardAgent no
-    StrictHostKeyChecking yes
-    ProxyCommand /absolute/path/to/aca-tunnel --transport wstunnel --session tests --sessions-file /absolute/path/to/sessions.json
-```
-
-## Open the workspace
-
-For the SSH fallback, inspect the resolved configuration locally, then check the remote user
-and workspace on each developer account.
+A privately routed Azure workstation can use the native client without
+Azure CLI or a separately installed runtime. Assign a user-managed identity
+to the VM and allow that principal on the sandbox ingress port. Supply
+the identity's **client ID** to the executable.
 
 ```sh
-ssh -G aca-fix
-ssh aca-fix 'whoami && ls /workspace'
-ssh aca-tests 'whoami && ls /workspace'
+aca-tunnel --identity "$CLIENT_ID" --session fix \
+  --sessions-file "$HOME/.config/aca/sessions.json" < "$HOME/.config/aca/fix.key"
 ```
 
-The sample should report `acadev` and list the project files. The
-[restricted probe](../experiments/private-ingress/SSH.md) only accepts
-fixed checks and cannot run these commands or start an editor.
-
-In VS Code Agents, select the SSH environment for `aca-fix` and open
-`/workspace`. Choose `aca-tests` in a second conversation. Reuse the
-same alias to return to a task. Selecting an alias never creates a new
-sandbox. See [session isolation and sharing](sessions.md) before reusing
-one across conversations.
-
-## If the connection fails
-
-- **AHP** — check that the standalone host is running, that both ends
-  have the same host token and that you opened the newly printed profile.
-  Review the [two credential checks](ahp.md). If registration ends, inspect
-  the model assignment and restart with a new profile. Avoid logging URLs.
-
-- **Private endpoint verification** — check the DNS answer against
-  the map and confirm the network route. There is no public fallback.
-- **Entra authentication** — confirm the active Azure CLI identity and its
-  access to the sandbox port. An Azure client can use `--identity` with a
-  managed identity's client UUID.
-- **SSH host key mismatch** — stop and verify the sandbox assignment and
-  key with the operator. Keep strict host key checking enabled.
-- **SSH works but the agent cannot start** — check the developer account,
-  workspace permissions and outbound access for the Agent Host.
-  See [how VS Code uses SSH](transports.md#the-vs-code-agents-window).
+The client calls the [Azure VM metadata identity endpoint](https://learn.microsoft.com/en-us/entra/identity/managed-identities-azure-resources/how-to-use-vm-token)
+directly for an ingress token. This option cannot be combined with
+`--trial-aci`. It affects workstation authentication only. The separate
+Foundry identity belongs to the remote sandbox. Argument validation was
+tested locally. An Azure VM sign-in has not yet been tested.

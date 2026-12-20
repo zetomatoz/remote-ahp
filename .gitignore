@@ -1,10 +1,7 @@
-__pycache__/
-*.py[cod]
-.venv/
-.pytest_cache/
-.ruff_cache/
-build/
+bin/
+obj/
 dist/
-*.egg-info/
-
 .DS_Store
+/substacks/
+*.key
+*.user
