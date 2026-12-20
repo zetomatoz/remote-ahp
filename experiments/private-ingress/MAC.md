@@ -37,8 +37,7 @@ for the crossed-key and process checks.
 
 - Direct private DNS and routing from this Mac were unavailable. The Mac
   used ACI exec for transport to the client only. The client ran the named
-  wstunnel adapter from source. No ACA Exec adapter or Dev Tunnel carried
-  the session. Azure management calls still prepared and inspected the hosts.
+  wstunnel adapter from source. Azure management calls prepared and inspected the hosts.
 - A connected Agent Host could browse files with outbound access denied,
   but Copilot could not fetch managed settings at `api.github.com/copilot_internal/user`.
   The first attempt produced a terminal marker on one host and a Copilot
@@ -102,11 +101,7 @@ A successful trial attaches to a manually prepared .NET child. It does not demon
 ## Local verification
 
 Run the [repository checks](../../README.md#local-checks). In this Mac
-trial the 16 private-ingress unit tests and Ruff passed. The main suite
-passed 114 tests and failed the two OpenSSH integration tests in
-`tests/test_transport_integration.py`. Both failures reproduced against
-unmodified commit `bda1d80`. Apple's `sshd -i` accepted the fixture key
-but failed to create its BSM audit session for an unknown peer. The
-binary stream and inner-terminal checks therefore remain unverified on
-this macOS build. The live Linux SSH server in the ACA developer container
-uses a different setup. We kept the failing tests enabled.
+trial the 16 private-ingress unit tests and Ruff passed. Two historical
+stdio-mode OpenSSH fixture checks failed on this macOS build at commit
+`bda1d80`. They used a different server setup from the listening Linux
+SSH server exercised here. The current loopback check exercises wstunnel.

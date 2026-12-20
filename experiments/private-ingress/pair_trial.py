@@ -26,8 +26,12 @@ RELEASE = "https://github.com/erebe/wstunnel/releases/download/v11.1.0/wstunnel_
 
 
 def command(*args, timeout=150):
-    result = subprocess.run(args, stdout=subprocess.PIPE, text=True, timeout=timeout,
-                            stdin=subprocess.DEVNULL)
+    try:
+        result = subprocess.run(args, stdout=subprocess.PIPE, text=True, timeout=timeout,
+                                stdin=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        # Azure deployments can include a compressed client in the arguments.
+        raise RuntimeError(f"{Path(args[0]).name} {args[1]} timed out after {timeout}s") from None
     if result.returncode:
         raise RuntimeError(f"{Path(args[0]).name} {args[1]} failed ({result.returncode})")
     return result.stdout.strip()
@@ -60,7 +64,7 @@ def prepare(folder):
 
 
 class Trial:
-    def __init__(self, folder):
+    def __init__(self, folder, *, lease=None):
         self.folder = folder
         self.rg = os.environ["RG"]
         self.sub = str(UUID(os.environ["SUBSCRIPTION"]))
@@ -80,9 +84,12 @@ class Trial:
         expected = self.outputs("acawss-probe-id")
         check(all(self.identity[k] == expected[k] for k in ("clientId", "principalId"))
               and self.identity["id"].lower() == expected["identityId"].lower(), "Wrong identity")
-        check(not self.clients() and self.list() == [], "Trial requires idle foundation")
-        check(not any(p["name"].lower() == "acawss-pe" for p in self.azure(
-            "network", "private-endpoint", "list", "-g", self.rg)), "Endpoint already in use")
+        if lease is None:
+            check(not self.clients() and self.list() == [], "Trial requires idle foundation")
+            check(not any(p["name"].lower() == "acawss-pe" for p in self.azure(
+                "network", "private-endpoint", "list", "-g", self.rg)), "Endpoint already in use")
+        else:
+            check(lease["scope"] == [self.sub, self.rg, self.group], "Different subscription or sandbox group")
         self.opening = self.creating = False
         self.attempted = set()
         print("Private trial", self.run, flush=True)
@@ -121,6 +128,11 @@ class Trial:
     def provision(self, name):
         manifest = self.folder / (name + ".yaml")
         manifest.write_text(Path("ssh-sandbox.yaml").read_text() + f'\nlabels:\n  trial: "{self.run}-{name}"\n')
+        connection = getattr(self, "vnet", None)
+        if connection:
+            check(re.fullmatch("[a-z][a-z0-9-]{2,40}", connection), "Unexpected network name")
+            with manifest.open("a") as spec:
+                spec.write(f'customerVnetConnectionName: "{connection}"\n')
         self.attempted.add(name)
         self.sandbox("apply", "--file", str(manifest))
         rows = self.list(name)
@@ -144,7 +156,7 @@ cut -d ' ' -f1-2 server-key.pub""")
                      "--rule", "mcr.microsoft.com:Allow", "--rule", "*.data.mcr.microsoft.com:Allow")
         time.sleep(4)
         self.remote(sid, f"cd /opt/acawss; nohup bash dev-child.sh {name} >/tmp/dev.log 2>&1 </dev/null & echo starting")
-        for _ in range(55):
+        for _ in range(95):
             result = self.remote(sid, "cat /opt/acawss/.launching/status 2>/dev/null || echo pending")
             if result != "pending":
                 break

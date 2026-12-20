@@ -1,5 +1,8 @@
 # Private WebSocket ingress on an ACA Sandbox
 
+For delegated access, see [how the Mac Agents window controls a sandbox
+that calls the model and Foundry Toolbox as the user](TOOLBOX_USER.md).
+
 For interactive development, see the [two-session Agents test on a Mac](MAC.md)
 and the [private client isolation checks](PAIR.md). Use the [network drawing](../../docs/roadmap.md)
 to choose the workstation route. The echo test below is a lower-level check.
@@ -41,10 +44,8 @@ The live probe used one allowed service principal. It did not test a different
 valid identity, human conditional access, token expiry, a corporate device,
 wstunnel, SSH, a Dev Container or VS Code. No network packet capture was made.
 
-The [SSH experiment](SSH.md) adds a separate OpenSSH ProxyCommand.
-It leaves [the existing exec provider](../../docs/transports.md) unchanged.
-A byte stream alone cannot provide the command, exit-code and stderr
-contract of `ExecProvider`. Full editor attachment remains a separate test.
+The [SSH experiment](SSH.md) adds the [wstunnel ProxyCommand](../../docs/transports.md).
+The [Mac trial](MAC.md) then checks interactive attachment.
 
 ## Reproduce on a disposable subscription
 

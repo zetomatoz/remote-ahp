@@ -9,8 +9,7 @@ not create it. The test account cannot run an interactive editor.
 
 ![The managed identity client uses Private Link and Entra to reach restricted wstunnel and loopback SSH inside the nested .NET container.](../../docs/ssh-path.svg)
 
-**Scope of isolation.** No public SSH listener, Microsoft Dev Tunnel or ACA exec
-stream carried the SSH data. The VNet client resolved the sandbox name only
+**Scope of isolation.** SSH used wstunnel over private ingress. The VNet client resolved the sandbox name only
 to the approved endpoint IP and connected to that IP, verifying TLS against
 the original hostname. No NAT gateway or default outbound access was set on
 the probe subnet. The group and Express environment both had public access
@@ -219,5 +218,4 @@ VS Code create or reopen the sample via the devcontainer definition. Check
 child identity, a build, an agent edit and a reconnect. This proof grants
 neither Docker socket access nor shell access to the probe account.
 If a client ignores ProxyCommand or startup fails, retain the SSH result
-and report the editor test separately. Do not silently route through the
-public relay or the ACA exec API.
+and report the editor test separately. Do not silently route through a public relay.

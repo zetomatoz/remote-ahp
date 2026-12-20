@@ -1,0 +1,18 @@
+// Log Analytics. Set the time picker to include the trial, then replace both placeholders.
+let accountId = "<foundry-resource-id>";
+let userId = "<entra-user-object-id>";
+AzureDiagnostics
+| where _ResourceId =~ accountId and Category == "RequestResponse"
+| extend P = parse_json(tostring(column_ifexists("properties_s", "{}")))
+| project RequestId = tolower(tostring(CorrelationId)), Status = tostring(ResultSignature),
+          Caller = tolower(tostring(P.callerObjectId)), Deployment = tostring(P.modelDeploymentName),
+          Input = tolong(P.promptTokens), Output = tolong(P.completionTokens)
+| where isnotempty(RequestId)
+// Collapse identical copies and discard conflicting versions of the same request.
+| distinct RequestId, Status, Caller, Deployment, Input, Output
+| summarize Versions = count(), take_any(Status, Caller, Deployment, Input, Output) by RequestId
+| where Versions == 1 and Status == "200" and isnotempty(Caller) and Caller =~ userId
+| where isnotempty(Deployment) and Input >= 0 and Output >= 0
+| summarize Requests = count(), InputTokens = sum(Input), OutputTokens = sum(Output) by Deployment
+| extend TotalTokens = InputTokens + OutputTokens
+| order by Deployment asc

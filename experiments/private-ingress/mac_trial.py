@@ -128,7 +128,7 @@ docker exec -u acadev acawss-dotnet curl -qsS --retry 2 --max-time 10 -o /dev/nu
         list(pool.map(self.start, NAMES))
         for _ in range(60):
             logs = self.logs()
-            if "READY verified DNS and both private policies" in logs:
+            if "READY verified DNS and private policies" in logs:
                 break
             check("Traceback" not in logs, "Private client failed")
             time.sleep(4)

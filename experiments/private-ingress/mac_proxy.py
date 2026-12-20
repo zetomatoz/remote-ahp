@@ -20,7 +20,13 @@ from uuid import UUID
 import certifi
 import websocket
 
-COMMANDS = {"fix": "/tmp/aca-fix", "tests": "/tmp/aca-tests"}
+
+def task_name(value):
+    if not re.fullmatch(r"[a-z][a-z0-9-]{0,30}", value):
+        raise argparse.ArgumentTypeError("Invalid task")
+    return value
+
+
 MARKER = b"ACA_READY\n"
 
 
@@ -82,7 +88,7 @@ def verify_group(sub, rg, run):
 
 def request_exec(sub, group_id, session):
     url = f"https://management.azure.com{group_id}/containers/probe/exec?api-version=2023-05-01"
-    body = {"command": COMMANDS[session], "terminalSize": {"cols": 80, "rows": 24}}
+    body = {"command": "/tmp/aca-" + task_name(session), "terminalSize": {"cols": 80, "rows": 24}}
     response = azure("rest", "--subscription", sub, "--method", "post", "--url", url,
                      "--body", json.dumps(body), "--resource", "https://management.azure.com/")
     password = response["password"]
@@ -179,7 +185,7 @@ def pump(ws, initial):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("--session", required=True, choices=COMMANDS)
+    parser.add_argument("--session", required=True, type=task_name)
     parser.add_argument("--target", required=True, type=Path)
     args, unknown = parser.parse_known_args()
     if unknown:

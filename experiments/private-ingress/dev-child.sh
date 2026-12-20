@@ -2,7 +2,7 @@
 # Prepare one temporary developer child. The operator starts sshd and wstunnel
 # only after verifying private ingress and installing this session's public key.
 set -euo pipefail
-[[ $# == 1 && ( "$1" == fix || "$1" == tests ) ]] || { echo 'Usage: bash dev-child.sh fix|tests' >&2; exit 2; }
+[[ $# == 1 && "$1" =~ ^[a-z][a-z0-9-]{0,30}$ ]] || { echo 'Usage: bash dev-child.sh <task>' >&2; exit 2; }
 cd /opt/acawss
 mkdir .launching 2>/dev/null || exit 0
 trap 'rc=$?; echo "$rc" > .launching/status.tmp; mv .launching/status.tmp .launching/status' EXIT

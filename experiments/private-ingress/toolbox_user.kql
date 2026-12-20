@@ -1,0 +1,18 @@
+// Set a tight UTC time range around the isolated turn. Replace both placeholders.
+// This counts MCP requests, including discovery. It cannot count logical tool executions.
+let accountId = "<foundry-resource-id>";
+let userId = "<entra-user-object-id>";
+AzureDiagnostics
+| where _ResourceId =~ accountId and Category == "RequestResponse"
+| where OperationName == "Projects_Wildcard_Post"
+| extend P = parse_json(properties_s)
+| extend Path = tostring(split(tostring(P.path), "?")[0])
+| where Path endswith_cs "/api/projects/agent-test/toolboxes/aca-check/versions/1/mcp"
+| project RequestId = tolower(tostring(CorrelationId)), Status = tostring(ResultSignature),
+          ObjectId = replace_string(tolower(tostring(P.objectId)), "-", ""), TimeGenerated
+| where isnotempty(RequestId)
+| distinct RequestId, Status, ObjectId, TimeGenerated
+| summarize Versions = count(), take_any(Status, ObjectId, TimeGenerated) by RequestId
+| where Versions == 1 and Status == "200" and isnotempty(ObjectId)
+| where ObjectId == replace_string(tolower(userId), "-", "")
+| summarize SuccessfulMcpPosts = count(), First = min(TimeGenerated), Last = max(TimeGenerated)

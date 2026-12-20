@@ -20,7 +20,9 @@ def run(options):
     os.umask(0o077)
     identity = str(UUID(options["identity"]))
     check(re.fullmatch(r"/tmp/[A-Za-z0-9_-]+", str(root)), "Unexpected working directory")
-    check(set(options["sessions"]) == {"fix", "tests"}, "Expected two approved hosts")
+    names = list(options["sessions"])
+    check(set(names) == {"fix", "tests"} or
+          (len(names) == 1 and re.fullmatch("[a-z][a-z0-9-]{0,30}", names[0])), "Unexpected task")
     session_map = root / "sessions.json"
     session_map.write_text(json.dumps(options["sessions"]))
     for name, item in options["sessions"].items():
@@ -29,7 +31,7 @@ def run(options):
     time.sleep(3)
     for item in options["sessions"].values():
         _denials(item)
-    for name in ("fix", "tests"):
+    for name in names:
         # Only start the pinned named proxy after the PTY stops echoing.
         path = Path("/tmp/aca-" + name)
         with path.open("x") as f:
@@ -55,7 +57,7 @@ while chunk := os.read(reader, 1024):
 raise SystemExit(process.wait())
 """)
         path.chmod(0o700)
-    print("READY verified DNS and both private policies", flush=True)
+    print("READY verified DNS and private policies", flush=True)
     time.sleep(1800)
 
 
