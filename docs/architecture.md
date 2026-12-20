@@ -14,12 +14,20 @@ socket pair ends together. The bridge never replays a turn.
 ## Supported destinations
 
 [AHP supports several transports](https://microsoft.github.io/agent-host-protocol/specification/transport).
-Remote AHP uses WebSockets. Its [session resolver](../src/RemoteAHP/Sessions/SessionResolver.cs)
-accepts only `*.azurecontainerapps.io` hosts and private IPv4 addresses.
-[Private ingress](../src/RemoteAHP/Transport/PrivateIngress.cs) connects to
-`wss://HOST/` on port 443 using an Entra bearer and the host's `tkn`
-query parameter. A standalone AHP server at an arbitrary URL cannot be
-used with this release.
+Remote AHP uses WebSockets. The argument to `connect` selects the upstream
+before the bridge reads credentials. Both routes use the same loopback
+listener and forwarding code. Neither route retries through the other.
+
+- A URL selects the [direct connector](../src/RemoteAHP/Transport/DirectServer.cs).
+  It uses platform TLS validation for WSS and permits plain WS only on
+  loopback. It disables redirects, cookies and proxy discovery. It accepts
+  an explicit host token, bearer or anonymous connection. Azure Identity
+  is never initialized on this path.
+- A workspace name selects ACA. Its [session resolver](../src/RemoteAHP/Sessions/SessionResolver.cs)
+  accepts only `*.azurecontainerapps.io` hosts and private IPv4 addresses.
+  [Private ingress](../src/RemoteAHP/Transport/PrivateIngress.cs) connects to
+  `wss://HOST/` on port 443 using an Entra bearer and the host's `tkn`
+  query parameter.
 
 ## Azure example
 
@@ -56,7 +64,7 @@ privilege. An already-open socket does not guarantee immediate revocation.
 
 ## Authentication
 
-The [CLI](../src/RemoteAHP/Program.cs) constructs one
+For ACA, the [CLI](../src/RemoteAHP/Program.cs) constructs one
 [Azure Identity provider](../src/RemoteAHP/Authentication/AzureIdentityProvider.cs)
 for the session. [Private ingress](../src/RemoteAHP/Transport/PrivateIngress.cs)
 requests an access token through
@@ -94,7 +102,7 @@ Entra token for ACA. The gateway would need a separate credential for
 the Agent Host. ACA would see the gateway's identity.
 
 Keep gateway destinations and token audiences bound to trusted
-configuration. The current direct route accepts only ACA hostnames
+configuration. The ACA route accepts only ACA hostnames
 and uses Entra. It has no OIDC gateway or automatic authentication
 fallback after an ingress rejection.
 

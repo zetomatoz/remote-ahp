@@ -1,12 +1,16 @@
 using System.Net;
 using System.Text.RegularExpressions;
 using RemoteAHP.Sessions;
+using RemoteAHP.Transport;
 
 namespace RemoteAHP.Commands;
 
-internal sealed record ConnectCommand(
+internal sealed record AzureTarget(
     string Host, IPAddress Ip, Guid? Identity, string? FoundryAccount, string? TrialRelay,
-    bool VerifyIngress, string? EndpointPath, bool Stdio)
+    bool VerifyIngress);
+
+internal sealed record ConnectCommand(
+    AzureTarget? Azure, DirectServer? Direct, string? EndpointPath, bool Stdio)
 {
 #if AZURE_BROKER
     const string BrokerStatus = "enabled";
@@ -16,11 +20,15 @@ internal sealed record ConnectCommand(
 
     public const string Usage = $"""
         Remote - AHP
-        remote-ahp connect NAME (--endpoint-file PATH | --vscode | --stdio) [--sessions-file PATH]
+        remote-ahp connect NAME [--sessions-file PATH]
+        remote-ahp connect URL [--auth none|token|bearer]
+        Output: VS Code by default, or choose --vscode, --endpoint-file PATH or --stdio.
+        Direct URL: wss://host/path or ws://127.0.0.1:PORT (loopback only).
+        Direct auth defaults to none. Pipe a tkn value for token or an access token for bearer.
         remote-ahp --session NAME --sessions-file PATH [--foundry-account NAME]
         remote-ahp --host FQDN --ip PRIVATE_IPV4 [--foundry-account NAME]
         remote-ahp --self-test
-        Pipe the Agent Host token to standard input and close the pipe.
+        For Azure, pipe the Agent Host token to standard input and close the pipe.
         --stdio writes one private endpoint JSON line to redirected stdout.
         Azure Identity: DefaultAzureCredential honors AZURE_TOKEN_CREDENTIALS.
         Azure broker: {BrokerStatus}
@@ -33,18 +41,28 @@ internal sealed record ConnectCommand(
         var flags = new Dictionary<string, string>();
         bool connect = args[0] == "connect";
         if (connect && args.Length < 2) throw new ArgumentException();
-        if (connect) flags.Add("--session", args[1]);
+        bool direct = connect && args[1].Contains("://");
+        if (connect && !direct) flags.Add("--session", args[1]);
         for (int i = connect ? 2 : 0; i < args.Length; i++)
         {
             var option = args[i];
             if (option is "--verify-ingress" or "--vscode" or "--stdio") { flags.Add(option, "yes"); continue; }
-            if (option is not ("--host" or "--ip" or "--sessions-file" or "--session" or "--foundry-account" or "--trial-aci" or "--identity" or "--endpoint-file")
+            if (option is not ("--auth" or "--host" or "--ip" or "--sessions-file" or "--session" or "--foundry-account" or "--trial-aci" or "--identity" or "--endpoint-file")
                 || ++i == args.Length || args[i].StartsWith("--")) throw new ArgumentException();
             flags.Add(option, args[i]);
         }
         var outputs = flags.Keys.Count(x => x is "--vscode" or "--endpoint-file" or "--stdio");
-        if (outputs > 1 || (connect && outputs != 1)) throw new ArgumentException();
+        if (outputs > 1) throw new ArgumentException();
         if (flags.ContainsKey("--stdio") && !Console.IsOutputRedirected) throw new ArgumentException();
+        var file = flags.GetValueOrDefault("--endpoint-file");
+        var stdio = flags.ContainsKey("--stdio");
+        if (direct)
+        {
+            if (flags.Keys.Any(k => k is not ("--auth" or "--vscode" or "--endpoint-file" or "--stdio")))
+                throw new ArgumentException();
+            return new(null, DirectServer.Parse(args[1], flags.GetValueOrDefault("--auth", "none")), file, stdio);
+        }
+        if (flags.ContainsKey("--auth")) throw new ArgumentException();
         if (connect)
         {
             flags.TryAdd("--sessions-file", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
@@ -60,8 +78,7 @@ internal sealed record ConnectCommand(
         var (host, ip) = named
             ? SessionResolver.Resolve(File.ReadAllBytes(flags["--sessions-file"]), flags["--session"])
             : SessionResolver.Destination(flags["--host"], flags["--ip"]);
-        return new(host, ip, identity, account, relayId, flags.ContainsKey("--verify-ingress"),
-            flags.GetValueOrDefault("--endpoint-file"), flags.ContainsKey("--stdio"));
+        return new(new AzureTarget(host, ip, identity, account, relayId, flags.ContainsKey("--verify-ingress")), null, file, stdio);
     }
 
     public static async Task<string> ReadHostToken()

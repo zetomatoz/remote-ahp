@@ -111,3 +111,32 @@ against each executable before packaging it.
 These offline checks exercise credential selection with synthetic input.
 A managed Windows VDI trial still needs to verify corporate sign-in,
 private DNS and routing, and a real agent turn against Foundry.
+
+## Standalone Agent Host
+
+On Apple Silicon with .NET 10 and VS Code installed, [build the native
+bridge](connect.md#native-build) from this checkout. The [headless test](../tests/standalone.cs)
+uses the VS Code CLI to start a separate Agent Host bound to loopback.
+The CLI may download a matching server on first use. No tunnel, IDE window,
+Azure session or model credentials are required.
+
+```sh
+dotnet run --file tests/standalone.cs -- dist/osx-arm64/remote-ahp \
+  "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code-tunnel"
+```
+
+The test starts a new host with a temporary token, launches the bridge
+with a direct URL and `--auth token --stdio`, and connects a .NET WebSocket
+client to the returned endpoint. It sets an invalid Azure credential
+selector for the bridge to catch accidental Azure initialization.
+It stops the child processes and removes the temporary test directory.
+
+On macOS ARM64 with VS Code 1.151.1, the client negotiated AHP 1.2.0,
+received a ping response and found three agents in the root subscription.
+The agent count depends on the host. This covers protocol interoperability
+through discovery. No model turn, tool approval or remote TLS deployment
+was exercised.
+
+The current native build also passed 66 offline CLI checks. The self-test
+checks anonymous, bearer and URL-encoded host-token handshakes on loopback.
+The release results above refer to v0.1.0.

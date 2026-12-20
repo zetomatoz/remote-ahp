@@ -19,6 +19,20 @@ internal static class SelfTest
         await CheckCredentials();
         await using var app = WebSocketBridge.Create();
         var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+        app.Map("/direct", branch => branch.Run(async context =>
+        {
+            var request = context.Request;
+            var mode = request.Path.Value;
+            if (mode is not ("/token" or "/bearer" or "/none") ||
+                request.Headers.Authorization.ToString() != (mode == "/bearer" ? "Bearer example" : "") ||
+                request.QueryString.Value != (mode == "/token" ? "?tkn=a%2Bb%26c" : ""))
+            {
+                context.Response.StatusCode = 403;
+                return;
+            }
+            using var accepted = await context.WebSockets.AcceptWebSocketAsync();
+            await accepted.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "", context.RequestAborted);
+        }));
         app.Map("/echo", branch => branch.Run(async context =>
         {
             using var echo = await context.WebSockets.AcceptWebSocketAsync();
@@ -113,6 +127,11 @@ internal static class SelfTest
         }
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
         var ct = timeout.Token;
+        foreach (var (mode, credential) in new[] { ("none", (string?)null), ("token", "a+b&c"), ("bearer", "example") })
+        {
+            var server = DirectServer.Parse(address.Replace("127.0.0.1", "localhost") + "/direct/" + mode, mode);
+            using var socket = await server.Open(credential, ct);
+        }
         using var wrong = new ClientWebSocket();
         wrong.Options.Proxy = null;
         wrong.Options.CollectHttpResponseDetails = true;

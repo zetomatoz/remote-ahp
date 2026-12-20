@@ -8,7 +8,7 @@ The remote Agent Host is the AHP server. It exposes one or more coding
 agents. `remote-ahp` handles network access and authentication, so you
 can switch clients without changing how you reach the host.
 
-[Download for Windows, macOS or Linux](https://github.com/zetomatoz/remote-ahp/releases/latest) ·
+[Download v0.2.0](https://github.com/zetomatoz/remote-ahp/releases/tag/v0.2.0) ·
 [Connect a client](docs/connect.md) · [Architecture](docs/architecture.md) · [Roadmap](#roadmap)
 
 ```mermaid
@@ -26,39 +26,57 @@ For example, approve `dotnet test` in your local client. The agent runs
 the tests against the remote checkout and reports the failing assertion
 in the same conversation.
 
-## Compatibility
+## Connect
 
-- **Client** — Open a local WebSocket and negotiate a shared AHP version
-  with the server. The bridge forwards JSON-RPC messages unchanged.
-- **Server** — [v0.1.0](https://github.com/zetomatoz/remote-ahp/releases/tag/v0.1.0)
-  connects to an Agent Host behind private Azure Container Apps ingress.
-  It requires Microsoft Entra ID and a host token. Support for other
-  deployments is [planned](docs/roadmap.md#4-support-more-ahp-servers).
+The default setup pairs **VS Code Agents** with a private **Azure Container
+Apps sandbox**. Once your platform team has supplied the [session map](docs/connect.md#session-map)
+and host token, sign in with an [Azure credential](docs/connect.md#azure-authentication)
+and run this command.
 
-## Connect a client
+```sh
+remote-ahp connect fix < ~/.config/remote-ahp/fix.key
+```
 
-[Install the bridge](docs/platforms.md) on the same machine as your client.
-Configure [Azure access](docs/connect.md#azure-authentication) and a
-[session map](docs/connect.md#session-map). For a workspace named `fix`,
-choose how the client gets its local WebSocket URL.
+Run the printed VS Code command in another terminal. The bridge uses
+Microsoft Entra ID for private ingress and a separate token for the host.
+See the [Azure and Foundry example](trial/README.md) for the infrastructure.
 
-| Client integration | Command |
+### Bring your own server
+
+Pass an AHP WebSocket URL in place of the workspace name. This route
+needs no Azure account or session map.
+
+```sh
+remote-ahp connect wss://agents.example.org/ahp
+```
+
+For authenticated servers, [supply a token or bearer](docs/connect.md#direct-server)
+through standard input. Local testing also supports `ws://127.0.0.1:PORT`.
+
+### Bring your own client
+
+Both routes work with an IDE, CLI or application that opens the local
+WebSocket and negotiates a compatible AHP version with the host.
+
+| Client | Add to either command |
 | --- | --- |
-| Your tool launches the bridge and reads a [private pipe](docs/connect.md#private-pipe) | `remote-ahp connect fix --stdio` |
-| Your client reads an [endpoint file](docs/connect.md#endpoint-file) | `remote-ahp connect fix --endpoint-file PATH` |
-| You want a disposable [VS Code Agents profile](docs/connect.md#vs-code-agents) | `remote-ahp connect fix --vscode` |
+| [VS Code Agents](docs/connect.md#vs-code-agents) | Nothing. The disposable profile is the default. |
+| A client that launches the bridge | [`--stdio`](docs/connect.md#private-pipe) for a private pipe |
+| A separately launched client | [`--endpoint-file PATH`](docs/connect.md#endpoint-file) for a private file |
 
-Supply the host token through standard input. Keep the local URL private.
-The pipe and file carry connection details only. AHP runs over WebSocket.
+The pipe or file carries a sensitive local URL. AHP messages travel over
+the WebSocket.
+
+## Installation
+
+[Choose a package](docs/platforms.md) for Windows, macOS or Linux.
+Run `remote-ahp --self-test` before connecting. The packages include
+the runtime. You can also [build from source](docs/connect.md#native-build).
 
 ## Roadmap
 
-The goal is to switch clients, agents and hosting platforms independently.
-Next steps include testing a CLI without an IDE, a second Agent Host
-implementation and direct access from a managed Windows desktop.
+The [standalone test](docs/validation.md#standalone-agent-host) uses a
+headless .NET client. Next steps include a second Agent Host implementation,
+a full CLI tool approval and direct access from a managed Windows desktop.
 
-[Validation results](docs/validation.md) cover 47 offline checks per package
-and two earlier live sessions with VS Code Agents and Microsoft Foundry.
-
-[Full roadmap](docs/roadmap.md) · [Azure example](trial/README.md) ·
-[Build from source](docs/connect.md#native-build) · [MIT license](LICENSE)
+[Full roadmap](docs/roadmap.md) · [Desktop packages](docs/platforms.md) · [MIT license](LICENSE)

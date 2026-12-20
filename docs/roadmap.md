@@ -8,11 +8,11 @@ Keep the default bridge a single native executable. Use AHP for sessions
 and tool approvals. Keep client-specific setup, hosting infrastructure,
 identity and model registration separate from message forwarding.
 
-[Version 0.1.0](https://github.com/zetomatoz/remote-ahp/releases/tag/v0.1.0)
-offers [two editor-independent ways to connect](connect.md#client-integration).
-Its [remote destination](architecture.md#supported-destinations) is still
-specific to Azure Container Apps. The [validation record](validation.md)
-separates offline release checks from the earlier live trial.
+[Version 0.2.0](https://github.com/zetomatoz/remote-ahp/releases/tag/v0.2.0)
+supports both [direct WebSocket servers](connect.md#direct-server) and
+private Azure Container Apps sandboxes. Both routes offer the same
+[client integrations](connect.md#client-integration). See the
+[validation record](validation.md) for the scope of the live tests.
 
 ## 1. Verify the direct connection
 
@@ -27,7 +27,8 @@ flowchart TB
     CLI --> Bridge["AHP bridge"]
     Local --> File["Endpoint file or pipe"]
     Local -.-> Profile["Optional VS Code profile"]
-    Bridge --> Ingress["Private ingress"]
+    Bridge --> Direct["Direct AHP server"]
+    Bridge --> Ingress["ACA private ingress"]
     CLI -.-> Registration["Optional Foundry registration"]
     Registration --> Ingress
     Ingress --> Auth["Access token provider"]
@@ -86,15 +87,10 @@ to the sandbox identity and cleanup removes the temporary resources.
 
 ## 4. Support more AHP servers
 
-Separate the Azure destination and authentication rules from the WebSocket
-bridge. Add an explicit connection option for an operator-approved AHP
-server with its own endpoint, credentials and trust settings. Keep private
-Azure connections bound to their current DNS, IP and token checks. Never
-forward an Azure credential to an unrelated host.
-
-Verify the same client against two independent Agent Host implementations.
-Each must complete initialization, report available agents and support
-a tool approval round trip. Document incompatible versions, capabilities
-and transports so a client can report a useful error.
+The [standalone test](validation.md#standalone-agent-host) now verifies
+a headless client and the direct route through initialization, ping and
+agent discovery. Next, repeat it against an independently implemented
+server over WSS and exercise a full tool approval. Keep provider-specific
+authentication separate from the AHP message stream.
 
 [Project overview](../README.md) · [Architecture and access boundaries](architecture.md)

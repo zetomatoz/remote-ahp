@@ -1,3 +1,4 @@
+using System.Net.WebSockets;
 using System.Security.Cryptography;
 using RemoteAHP;
 using RemoteAHP.Authentication;
@@ -23,35 +24,48 @@ try
 
     var command = ConnectCommand.Parse(args);
     stage = "Agent Host credential on standard input";
-    var hostToken = await ConnectCommand.ReadHostToken();
-    stage = "Azure credential configuration (check AZURE_TOKEN_CREDENTIALS and --identity)";
-    AzureIdentityProvider tokens;
-    try { tokens = AzureIdentityProvider.Create(command.Identity); }
-    catch (NotSupportedException)
+    Func<CancellationToken, Task<ClientWebSocket>> open;
+    PrivateIngress? ingress = null;
+    if (command.Direct is { } direct)
     {
-        Console.Error.WriteLine("Azure credential configuration requires a build with -p:EnableAzureBroker=true.");
-        return 1;
+        var credential = direct.Auth == "none" ? null : await DirectServer.ReadCredential();
+        open = ct => direct.Open(credential, ct);
     }
-    var ingress = new PrivateIngress(command.Host, command.Ip, hostToken, command.TrialRelay, tokens);
-    if (command.TrialRelay != null)
-        Console.Error.WriteLine("Trial only: public ACI management hop, TLS to private ingress.");
+    else
+    {
+        var azure = command.Azure!;
+        var hostToken = await ConnectCommand.ReadHostToken();
+        stage = "Azure credential configuration (check AZURE_TOKEN_CREDENTIALS and --identity)";
+        AzureIdentityProvider tokens;
+        try { tokens = AzureIdentityProvider.Create(azure.Identity); }
+        catch (NotSupportedException)
+        {
+            Console.Error.WriteLine("Azure credential configuration requires a build with -p:EnableAzureBroker=true.");
+            return 1;
+        }
+        ingress = new PrivateIngress(azure.Host, azure.Ip, hostToken, azure.TrialRelay, tokens);
+        if (azure.TrialRelay != null)
+            Console.Error.WriteLine("Trial only: public ACI management hop, TLS to private ingress.");
+        open = ct => ingress.Open(ct);
+    }
 
     stage = "loopback listener";
     await using var app = WebSocketBridge.Create();
     var shutdown = app.Lifetime.ApplicationStopping;
     stage = "ingress controls";
-    if (command.VerifyIngress) await ingress.VerifyDenials(shutdown);
+    if (command.Azure?.VerifyIngress == true) await ingress!.VerifyDenials(shutdown);
     stage = "remote Agent Host connection";
-    using var registration = command.FoundryAccount == null ? null : await ingress.Open(shutdown);
+    var account = command.Azure?.FoundryAccount;
+    using var registration = account == null ? null : await open(shutdown);
     var foundry = registration == null ? null : new FoundryRegistration(registration);
     stage = "Foundry registration";
-    if (foundry != null) await foundry.Register(command.FoundryAccount!, shutdown);
+    if (foundry != null) await foundry.Register(account!, shutdown);
 
     stage = "loopback listener";
     var secret = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
     WebSocketBridge.Map(app, secret, async ct =>
     {
-        var upstream = await ingress.Open(ct);
+        var upstream = await open(ct);
         Console.Error.WriteLine("Connected client to remote Agent Host.");
         return upstream;
     });

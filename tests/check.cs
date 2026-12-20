@@ -116,7 +116,18 @@ try
     await Check(1, "Agent Host credential", "--session", "fix", "--sessions-file", map);
     await Check(0, "Remote - AHP", "--help");
     await Check(1, bad, "connect");
-    await Check(1, bad, "connect", "fix", "--sessions-file", map);
+    await Check(1, "Agent Host credential", "connect", "fix", "--sessions-file", map);
+    const string direct = "wss://agent.example.org/v1/ahp";
+    foreach (var invalid in new[] { "https://agent.example.org", "ws://agent.example.org",
+        "ws://localhost.example.org", "ws://10.1.2.3", "wss://user@agent.example.org",
+        direct + "?tkn=" + marker, direct + "#" + marker, "wss://", "ws://127.0.0.1:0" })
+        await Check(1, bad, "connect", invalid);
+    foreach (var option in new[] { "--sessions-file", "--identity", "--foundry-account", "--trial-aci", "--host", "--auth" })
+        await Check(1, bad, "connect", direct, option, marker);
+    await Check(1, bad, "connect", direct, "--verify-ingress");
+    await Check(1, bad, "connect", "fix", "--sessions-file", map, "--auth", "none");
+    await Check(1, "Agent Host credential", "connect", direct, "--auth", "bearer");
+    await Check(1, "Agent Host credential", "connect", "ws://[::1]:8080/", "--auth", "token");
     await Check(1, bad, "connect", "fix", "--sessions-file", map, "--vscode", "--endpoint-file", marker);
     await Check(1, "Agent Host credential", "connect", "fix", "--sessions-file", map, "--vscode");
     await Check(1, "Agent Host credential", "connect", "fix", "--sessions-file", map, "--endpoint-file", marker);

@@ -7,20 +7,57 @@ with the server and handle sessions, tool approvals and results.
 
 ## Before you connect
 
-1. [Install the bridge](platforms.md) on the machine running the client.
-2. Get the Agent Host token, private Azure Container Apps (ACA) ingress
-   hostname and endpoint IPv4 address from your platform team. Verify
-   private DNS, routing and [Azure access](#azure-authentication).
-3. Configure a [session map](#session-map). The examples use the alias
-   `fix` and a host with a model already configured. See [Foundry](#foundry)
-   for the optional setup used in the Azure trial.
+[Download v0.2.0](https://github.com/zetomatoz/remote-ahp/releases/tag/v0.2.0)
+or [build the bridge](#native-build) and put it on your PATH.
+The v0.1.0 packages predate direct URLs and need an explicit output flag.
+Run the bridge on the same machine as the client.
+
+### Azure sandbox
+
+Use a workspace name to select private Azure Container Apps (ACA) ingress.
+Get the hostname, private IPv4 address and Agent Host token from your
+platform team. Verify private DNS, routing and [Azure access](#azure-authentication).
+Configure a [session map](#session-map) and run the default VS Code integration.
+
+```sh
+remote-ahp connect fix < "$HOME/.config/remote-ahp/fix.key"
+```
+
+The examples assume a configured model. See [Foundry](#foundry) for the
+optional Azure setup.
+
+### Direct server
+
+Use a trusted AHP WebSocket endpoint, including its path and optional port.
+No Azure credential, sandbox configuration or model registration is used.
+The server must accept JSON-RPC 2.0 text messages and share an AHP version
+with the client. Servers that only speak another transport need an adapter.
+
+```sh
+# No connection credential
+remote-ahp connect wss://agents.example.org/ahp
+
+# Standalone Agent Host with a connection token
+remote-ahp connect ws://127.0.0.1:8080 --auth token < host.key
+
+# Server that accepts an HTTP bearer
+remote-ahp connect wss://agents.example.org/ahp --auth bearer < access.token
+```
+
+`--auth none` is the direct default. For `token` or `bearer`, provide one
+line of printable ASCII without spaces on stdin and close it. The bridge
+sends either a URL-encoded `tkn` parameter or an Authorization header.
+Protect token files and server logs. Restart the bridge to rotate a
+direct credential. URLs with credentials, query strings or fragments are
+rejected. Use WSS except on loopback. Cleartext `localhost` is pinned to
+127.0.0.1. Azure flags cannot be combined with a direct URL.
 
 <a id="other-ahp-clients"></a>
 
 ## Client integration
 
-Pick one output for `remote-ahp connect NAME`. Each mode reads the remote
-host token from standard input. The bridge generates a separate, temporary
+For either destination, omit the output flag for VS Code or pick one
+output explicitly. The bridge generates a separate, temporary
 credential for the local WebSocket. Keep the full local URL private.
 
 - Use a [private pipe](#private-pipe) when your client launches the bridge.
@@ -91,8 +128,7 @@ approval settings. Close the window and stop the bridge with Ctrl+C when
 finished. Remove the disposable profile. It can contain chat history and
 the temporary local credential.
 
-The legacy `--session` and `--host` forms default to this adapter when
-you omit an output mode. New integrations should select one explicitly.
+The legacy ACA forms `--session` and `--host` also default to this adapter.
 
 ## Session map
 
