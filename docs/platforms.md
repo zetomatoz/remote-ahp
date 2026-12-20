@@ -1,16 +1,18 @@
 # Desktop packages
 
-Use the package for the machine running VS Code. If you open your work VDI
-from a Mac, run both VS Code and Remote - AHP inside the VDI. The bridge
-listens on that machine's loopback interface. Its DNS, private route and
-Entra session determine whether the sandbox is reachable.
+Choose the package for the machine running your editor. Download the
+archive and its matching `.sha256` from the [latest release](https://github.com/zetomatoz/remote-ahp/releases/latest).
+If you access a Windows VDI from a Mac, run both VS Code and Remote AHP
+inside the VDI. The bridge listens on that machine's loopback interface.
+Its DNS, private route and Entra session determine whether the sandbox
+is reachable.
 
 | Workstation | Package | Sign-in |
 | --- | --- | --- |
 | Apple Silicon Mac | `remote-ahp-osx-arm64.tar.gz` | Azure CLI or another [Azure credential](connect.md#azure-authentication) |
-| Windows x64 VDI | `remote-ahp-win-x64.zip` or `remote-ahp-win-x64-portable.zip` | Azure CLI, PowerShell or another configured credential |
-| Windows x64 VDI with broker | `remote-ahp-win-x64-portable-broker.zip` | OS broker or VS Code Azure Resources account |
-| Linux x64 or ARM64 | `remote-ahp-linux-x64-portable.tar.gz` or `remote-ahp-linux-arm64-portable.tar.gz` | Same credential chain as macOS |
+| Windows x64 | `remote-ahp-win-x64.zip` or `remote-ahp-win-x64-portable.zip` | Azure CLI, PowerShell or another configured credential |
+| Windows x64 with broker | `remote-ahp-win-x64-portable-broker.zip` | OS broker or VS Code Azure Resources account |
+| Linux x64 or ARM64 | `remote-ahp-linux-x64.tar.gz` or `remote-ahp-linux-arm64.tar.gz` | Same credential chain as macOS |
 
 All packages include the .NET runtime. No SDK or compiler is needed to
 run them. Portable builds are self-contained .NET publishes. NativeAOT
@@ -21,19 +23,19 @@ each system.
 ## Windows VDI
 
 Use an approved local directory that only your account can write to.
-The local builds are unsigned. Follow your organization's software
+The release packages are unsigned. Follow your organization's software
 approval process if application control requires a signed package.
 Keep the ZIP and matching `.sha256` together. Use a trusted source for
 the expected hash. A matching checksum alone does not prove who built it.
 
-If you downloaded the `remote-ahp-win-x64` artifact from GitHub Actions,
-unzip the outer archive first. It contains three ZIPs and their checksums.
-Open PowerShell in that directory. For NativeAOT, set `$name` to
-`remote-ahp-win-x64`. For the broker, use `remote-ahp-win-x64-portable-broker`.
-Extract your chosen package into a new folder.
+Start with the native ZIP for Azure CLI or PowerShell sign-in. For a
+Windows broker or VS Code account, use `remote-ahp-win-x64-portable-broker`.
+Open PowerShell in the download directory and set `$name` to the package
+name without `.zip`. If you use the GitHub Actions artifact instead of a
+release download, first unzip the outer archive to find the packages.
 
 ```powershell
-$name = 'remote-ahp-win-x64-portable'
+$name = 'remote-ahp-win-x64'
 $zip = ".\$name.zip"
 $expected = ((Get-Content -LiteralPath "$zip.sha256" -Raw) -split '\s+')[0]
 if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $expected) {
@@ -76,8 +78,9 @@ profile directory when finished.
 
 ## macOS and Linux
 
-From the directory containing the archive and matching checksum, select
-your package. On Linux, use `sha256sum -c` in place of `shasum -a 256 -c`.
+From the download directory, set `name` to the archive name without
+`.tar.gz`. On Linux, use `remote-ahp-linux-x64` or `remote-ahp-linux-arm64`
+and replace `shasum -a 256 -c` with `sha256sum -c`.
 
 ```sh
 name=remote-ahp-osx-arm64

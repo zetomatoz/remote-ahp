@@ -46,8 +46,8 @@ completed turn and the expected result. The precise cause of the
 disconnect is unresolved. The unrelated GitHub sandbox model picker
 also reported a loading error in the signed-out profile.
 
-The trial used a public first hop. Direct corporate routing, Linux and
-Windows desktop builds, simultaneous users, workstation managed identity,
+The trial used a public first hop. Direct corporate routing, live Linux
+and Windows sessions, simultaneous users, workstation managed identity,
 automatic token rotation and long-running reliability remain unverified.
 Earlier experiments are archived in Git at `ca1a8b6`.
 
@@ -96,17 +96,17 @@ list on the target machine.
 
 ### GitHub Actions
 
-[Run 50651850042](https://github.com/zetomatoz/aca-tunnel/actions/runs/50651850042)
-passed on commit `3b49067` with the .NET 10 SDK. The
-[build workflow](../.github/workflows/clients.yml) ran each executable
-through the CLI suite before packaging it.
+The [v0.1.0 release build](https://github.com/zetomatoz/remote-ahp/actions/runs/50653221780)
+ran on commit `1cf38bf` with the .NET 10 SDK. The
+[build workflow](../.github/workflows/clients.yml) ran the CLI suite
+against each executable before packaging it.
 
 | Runner | Package | Result |
 | --- | --- | --- |
-| [Windows x64](https://github.com/zetomatoz/aca-tunnel/actions/runs/50651850042/job/156294966188) | NativeAOT, portable, portable with broker | 47 checks passed per package |
-| [macOS ARM64](https://github.com/zetomatoz/aca-tunnel/actions/runs/50651850042/job/156294965892) | NativeAOT | 47 checks passed |
-| [Ubuntu x64](https://github.com/zetomatoz/aca-tunnel/actions/runs/50651850042/job/156294966221) | NativeAOT | 47 checks passed |
-| [Ubuntu ARM64](https://github.com/zetomatoz/aca-tunnel/actions/runs/50651850042/job/156294966185) | NativeAOT | 47 checks passed |
+| [Windows x64](https://github.com/zetomatoz/remote-ahp/actions/runs/50653221780/job/156299266787) | NativeAOT, portable, portable with broker | 47 checks passed per package |
+| [macOS ARM64](https://github.com/zetomatoz/remote-ahp/actions/runs/50653221780/job/156299267169) | NativeAOT | 47 checks passed |
+| [Ubuntu x64](https://github.com/zetomatoz/remote-ahp/actions/runs/50653221780/job/156299267244) | NativeAOT | 47 checks passed |
+| [Ubuntu ARM64](https://github.com/zetomatoz/remote-ahp/actions/runs/50653221780/job/156299267242) | NativeAOT | 47 checks passed |
 
 These offline checks exercise credential selection with synthetic input.
 A managed Windows VDI trial still needs to verify corporate sign-in,
