@@ -39,7 +39,11 @@ public sealed partial class SandboxTrial
         File.WriteAllText(key, Convert.ToHexString(RandomNumberGenerator.GetBytes(32)));
         File.SetUnixFileMode(key, UnixFileMode.UserRead | UnixFileMode.UserWrite);
 
-        string[] files = ["stage-code.sh", key, "setup.sh", "start.sh", "fixture/AccessTests.cs", "fixture/Sample.csproj"];
+        string[] files =
+        [
+            "stage-code.sh", key, "setup.sh", "start.sh",
+            "../Directory.Packages.props", "fixture/AccessTests.cs", "fixture/Sample.csproj"
+        ];
         foreach (var file in files)
             Sandbox("fs", "write", "--id", sid!, "--path", "/opt/acawss/" + Path.GetFileName(file), "--file", file);
 

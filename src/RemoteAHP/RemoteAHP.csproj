@@ -8,7 +8,7 @@
     <Nullable>enable</Nullable>
     <PublishAot>true</PublishAot>
     <SelfContained>true</SelfContained>
-    <RuntimeFrameworkVersion>10.0.16</RuntimeFrameworkVersion>
+    <RuntimeFrameworkVersion>$(RemoteAhpRuntimeVersion)</RuntimeFrameworkVersion>
     <EnableDefaultContentItems>false</EnableDefaultContentItems>
     <PublishIISAssets>false</PublishIISAssets>
     <StaticWebAssetsEnabled>false</StaticWebAssetsEnabled>
@@ -21,7 +21,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="RemoteAHP.Checks" />
     <InternalsVisibleTo Include="RemoteAHP.Trial" />
-    <PackageReference Include="Azure.Identity" Version="1.21.0" />
-    <PackageReference Include="Azure.Identity.Broker" Version="1.7.0" Condition="'$(EnableAzureBroker)' == 'true'" />
+    <PackageReference Include="Azure.Identity" />
+    <PackageReference Include="Azure.Identity.Broker" Condition="'$(EnableAzureBroker)' == 'true'" />
   </ItemGroup>
 </Project>

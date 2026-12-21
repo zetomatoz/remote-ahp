@@ -13,6 +13,7 @@ docker exec acawss-dotnet sh -ec '
   install -d -m700 -o acadev -g acadev /workspace'
 bash stage-code.sh
 docker cp AccessTests.cs acawss-dotnet:/workspace/
+docker cp Directory.Packages.props acawss-dotnet:/workspace/
 docker cp Sample.csproj acawss-dotnet:/workspace/
 docker exec acawss-dotnet chown -R acadev:acadev /workspace
 docker exec -u acadev -e HOME=/home/acadev -e DOTNET_CLI_TELEMETRY_OPTOUT=1 \

@@ -5,7 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <SelfContained>true</SelfContained>
-    <RuntimeFrameworkVersion>10.0.16</RuntimeFrameworkVersion>
+    <RuntimeFrameworkVersion>$(RemoteAhpRuntimeVersion)</RuntimeFrameworkVersion>
     <EnableDefaultContentItems>false</EnableDefaultContentItems>
   </PropertyGroup>
   <ItemGroup>

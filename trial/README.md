@@ -65,7 +65,7 @@ D='<absolute directory printed by up>'
    AHP model registration. Keep the client running.
 2. Run the printed VS Code command in another terminal. In the signed-out
    Agents window select **Remote - AHP**, open `/workspace` and verify that
-   `AccessTests.cs` and `Sample.csproj` are present.
+   `AccessTests.cs`, `Sample.csproj` and `Directory.Packages.props` are present.
 3. Select Copilot, **ACA private nano** and manual permissions. Ask it to
    run `dotnet test --no-restore --filter AnonymousGet` exactly once,
    without edits, retries or other tools. Ask for the test name, expected

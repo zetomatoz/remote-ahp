@@ -1,7 +1,7 @@
 #:property TargetFramework=net10.0
 #:property PublishAot=false
 #:property SelfContained=true
-#:property RuntimeFrameworkVersion=10.0.16
+#:property RuntimeFrameworkVersion=$(RemoteAhpRuntimeVersion)
 
 using System.Diagnostics;
 using System.Text.Json;

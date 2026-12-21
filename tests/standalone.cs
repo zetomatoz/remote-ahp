@@ -24,8 +24,10 @@ ProcessStartInfo Command(string file, params string[] arguments)
 {
     var start = new ProcessStartInfo(file)
     {
-        UseShellExecute = false, RedirectStandardOutput = true,
-        RedirectStandardInput = true, RedirectStandardError = true,
+        UseShellExecute = false,
+        RedirectStandardOutput = true,
+        RedirectStandardInput = true,
+        RedirectStandardError = true,
         WorkingDirectory = dir.FullName
     };
     foreach (var arg in arguments) start.ArgumentList.Add(arg);
@@ -79,7 +81,7 @@ try
     async Task<JsonNode?> Call(string method, JsonObject parameters)
     {
         parameters["channel"] = "ahp-root://";
-        var request = new JsonObject { ["jsonrpc"]="2.0", ["id"]=++id, ["method"]=method, ["params"]=parameters };
+        var request = new JsonObject { ["jsonrpc"] = "2.0", ["id"] = ++id, ["method"] = method, ["params"] = parameters };
         await client.SendAsync(Encoding.UTF8.GetBytes(request.ToJsonString()), WebSocketMessageType.Text, true, ct);
         var bytes = new byte[16384];
         while (true)
@@ -100,8 +102,11 @@ try
             return reply["result"];
         }
     }
-    var hello = await Call("initialize", new() { ["clientId"]=Guid.NewGuid().ToString(),
-        ["protocolVersions"]=new JsonArray("1.2.0", "1.1.0", "1.0.0") });
+    var hello = await Call("initialize", new()
+    {
+        ["clientId"] = Guid.NewGuid().ToString(),
+        ["protocolVersions"] = new JsonArray("1.2.0", "1.1.0", "1.0.0")
+    });
     var version = (string?)hello?["protocolVersion"];
     if (version is not ("1.2.0" or "1.1.0" or "1.0.0")) throw new Exception("Invalid AHP version.");
     Console.WriteLine($"PASS initialize AHP {version}");

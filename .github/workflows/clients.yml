@@ -65,13 +65,14 @@ jobs:
           path: dist/remote-ahp-*.vsix
           if-no-files-found: error
           retention-days: 7
-      - name: Compile the separate Mac trial tools without Azure access
+      - name: Check C# formatting and compile the solution and standalone tools
         if: runner.os == 'macOS'
-        working-directory: trial
         run: |
-          dotnet build trial.cs
-          dotnet build relay.cs
-          dotnet build Bridge
+          dotnet build RemoteAHP.slnx
+          dotnet format RemoteAHP.slnx --verify-no-changes --no-restore
+          dotnet build tests/standalone.cs
+          dotnet build trial/trial.cs
+          dotnet build trial/relay.cs
       - name: Windows VDI packages and offline checks
         if: runner.os == 'Windows'
         shell: pwsh

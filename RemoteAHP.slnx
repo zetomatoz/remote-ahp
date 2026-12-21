@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/RemoteAHP/RemoteAHP.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Bridge/Bridge.csproj" />
+  </Folder>
+  <Folder Name="/trial/">
+    <Project Path="trial/Bridge/Bridge.csproj" />
+    <Project Path="trial/Controller/Controller.csproj" />
+    <Project Path="trial/fixture/Sample.csproj" />
+  </Folder>
+</Solution>

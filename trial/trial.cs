@@ -1,6 +1,6 @@
 #:property PublishAot=false
 #:property SelfContained=true
-#:property RuntimeFrameworkVersion=10.0.16
+#:property RuntimeFrameworkVersion=$(RemoteAhpRuntimeVersion)
 #:project ./Controller/Controller.csproj
 
 using RemoteAHP.Trial;

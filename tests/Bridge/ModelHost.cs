@@ -46,7 +46,9 @@ internal static class ModelHost
             var request = await Receive(method);
             var reply = new JsonObject
             {
-                ["jsonrpc"] = "2.0", ["id"] = request["id"]!.DeepClone(), ["result"] = JsonNode.Parse(result)
+                ["jsonrpc"] = "2.0",
+                ["id"] = request["id"]!.DeepClone(),
+                ["result"] = JsonNode.Parse(result)
             };
             var bytes = Encoding.UTF8.GetBytes(reply.ToJsonString());
             await socket.SendAsync(bytes.AsMemory(0, 5), WebSocketMessageType.Text, false, ct);

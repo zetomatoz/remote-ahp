@@ -275,6 +275,22 @@ The published executable includes its runtime. Build on each target OS
 for its own CPU. The app uses .NET 10.0.16 for reproducibility. Revisit
 the pin when upgrading. There is no package manager step for end users.
 
+### Reviewing dependencies
+
+[Directory.Packages.props](../Directory.Packages.props) lists the direct NuGet
+versions for all five projects and the runtime version for self-contained
+builds. Change versions there. Each project references only the packages it
+uses. The optional Azure broker stays out of the default build.
+
+For a single report including the broker and transitive packages, run this
+from the repository root in a POSIX shell. Omit `EnableAzureBroker=true`
+to inspect the default build.
+
+```sh
+mkdir -p dist
+EnableAzureBroker=true dotnet package list --project RemoteAHP.slnx --include-transitive --format json > dist/packages.json
+```
+
 ## Troubleshooting
 
 - **Endpoint failure** — verify private DNS returns only the approved
