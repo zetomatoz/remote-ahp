@@ -2,7 +2,7 @@
   "name": "remote-ahp",
   "displayName": "Remote - AHP",
   "description": "Connect VS Code Agents to remote workspaces on your own infrastructure over AHP. No SSH or separate CLI required.",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "publisher": "zetomatoz",
   "license": "MIT",
   "repository": {
@@ -14,7 +14,9 @@
     "vscode": "^1.151.0"
   },
   "categories": [
-    "Other"
+    "AI",
+    "Other",
+    "Azure"
   ],
   "extensionKind": [
     "ui"
@@ -130,11 +132,20 @@
   "keywords": [
     "AHP",
     "Agent Host Protocol",
+    "remote",
+    "remote agents",
     "remote development",
+    "remote workspace",
     "coding agents",
+    "agentic coding",
+    "AI agents",
     "VS Code Agents",
+    "self-hosted",
+    "enterprise AI",
     "WebSocket",
     "Azure Container Apps",
+    "Azure Container Apps Sandboxes",
+    "ACA Sandboxes",
     "Microsoft Foundry",
     "sandbox"
   ]

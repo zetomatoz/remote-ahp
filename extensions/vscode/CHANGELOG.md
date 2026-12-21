@@ -1,5 +1,10 @@
 # Remote - AHP changelog
 
+## 0.3.1
+
+- Added the AI and Azure Marketplace categories alongside Other.
+- Added search keywords for remote agents, self-hosted workspaces, Azure Container Apps Sandboxes and ACA Sandboxes.
+
 ## 0.3.0
 
 - Improved WebSocket shutdown when a client or remote Agent Host disconnects.
