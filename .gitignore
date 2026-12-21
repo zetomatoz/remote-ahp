@@ -2,6 +2,5 @@ bin/
 obj/
 dist/
 .DS_Store
-/substacks/
 *.key
 *.user
