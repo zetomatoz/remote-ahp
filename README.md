@@ -1,14 +1,16 @@
-# Remote AHP
+# <img src="extensions/vscode/media/icon.png" alt="" width="56" height="56" align="center"> Remote - AHP
 
-**Connect any compatible AHP client to remote coding agents without SSH.**
+**Run coding agents on your own infrastructure from VS Code or any compatible AHP client.**
 
-Use an IDE, a CLI or a custom tool that speaks the
-[Agent Host Protocol (AHP)](https://microsoft.github.io/agent-host-protocol/).
-The remote Agent Host is the AHP server. It exposes one or more coding
-agents. `remote-ahp` handles network access and authentication, so you
-can switch clients without changing how you reach the host.
+Keep the checkout, build tools and access to private services on the remote
+host. Review commands and see results in your local editor. No SSH required.
 
-[Download v0.2.0](https://github.com/zetomatoz/remote-ahp/releases/tag/v0.2.0) ·
+`remote-ahp` handles authentication and connects your client to the remote
+[Agent Host Protocol (AHP)](https://microsoft.github.io/agent-host-protocol/)
+server over a secure WebSocket.
+
+[VS Code extension](extensions/vscode/README.md) ·
+[Download the CLI](https://github.com/zetomatoz/remote-ahp/releases/tag/v0.2.0) ·
 [Connect a client](docs/connect.md) · [Architecture](docs/architecture.md) · [Roadmap](#roadmap)
 
 ```mermaid
@@ -28,10 +30,11 @@ in the same conversation.
 
 ## Connect
 
-In VS Code, install the [Remote - AHP extension](extensions/vscode/README.md)
-and run **Remote-AHP: Connect to Host...**. The platform-specific VSIX
-includes the native bridge and opens a separate Agents window. No separate
-CLI or .NET installation is required.
+[Install the VSIX for your platform](extensions/vscode/SETUP.md#install-from-vsix)
+and run **Remote-AHP: Connect to Host...** from the Command Palette.
+Choose a host, then [open your workspace](extensions/vscode/README.md#connect-to-your-first-host)
+in the new VS Code Agents window. The extension includes the native bridge,
+so you don't need a separate CLI or .NET installation.
 
 ### From the terminal
 

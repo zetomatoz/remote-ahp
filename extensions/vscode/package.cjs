@@ -33,7 +33,10 @@ try {
     run(join(native, name), ['--self-test']);
     mkdirSync(dist, { recursive: true });
     run(process.execPath, [require.resolve('@vscode/vsce/vsce'), 'package',
-        '--no-dependencies', '--target', target, '--out', vsix]);
+        '--no-dependencies', '--target', target,
+        '--baseContentUrl', 'https://github.com/zetomatoz/remote-ahp/blob/main/extensions/vscode/',
+        '--baseImagesUrl', 'https://raw.githubusercontent.com/zetomatoz/remote-ahp/main/extensions/vscode/',
+        '--out', vsix]);
 } finally {
     rmSync(publish, { recursive: true, force: true });
 }

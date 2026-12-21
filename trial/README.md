@@ -94,7 +94,7 @@ networking, DNS, private endpoints and Foundry resources remain in place.
 ## Testing through the VS Code extension
 
 After `up`, use this alternative to the terminal launch in step 1. Install
-the [VSIX](../extensions/vscode/README.md) in a clean local test profile.
+the [VSIX](../extensions/vscode/SETUP.md#install-from-vsix) in a clean local test profile.
 Leave `remoteAhp.executable` empty to test the bundled bridge.
 In that profile's User settings replace the example paths with absolute
 paths, the account with the existing Foundry name and the relay value

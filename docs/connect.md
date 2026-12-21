@@ -7,7 +7,7 @@ with the server and handle sessions, tool approvals and results.
 
 ## Before you connect
 
-For VS Code, install the [Remote - AHP VSIX](../extensions/vscode/README.md#install-from-vsix)
+For VS Code, install the [Remote - AHP VSIX](../extensions/vscode/SETUP.md#install-from-vsix)
 for your desktop and run **Remote-AHP: Connect to Host...**. The extension
 includes its own native bridge. You can skip the standalone installation.
 
