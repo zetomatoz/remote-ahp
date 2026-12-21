@@ -18,8 +18,8 @@ test('direct and Azure hosts use private discovery and separate credentials', ()
         args: ['connect', target, '--stdio', '--auth', 'bearer'], needsSecret: true
     });
     const file = resolve('private file');
-    assert.deepEqual(plan({target: 'trial', sessionsFile: file, credentialFile: file}).args,
-        ['connect', 'trial', '--stdio', '--sessions-file', file]);
+    assert.deepEqual(plan({target: 'demo', sessionsFile: file, credentialFile: file}).args,
+        ['connect', 'demo', '--stdio', '--sessions-file', file]);
     assert.equal(plan({ target }).needsSecret, false);
     assert.equal(plan({ target: 'fix' }).needsSecret, true);
 });

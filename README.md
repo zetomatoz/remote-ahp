@@ -46,9 +46,16 @@ To connect to a running Agent Host, open the Command Palette and run
 secure WebSocket URL. In the new Agents window, select **Remote - AHP**
 and [open your workspace](extensions/vscode/README.md#connect-to-your-first-host).
 
+### Try a demo
+
+The [default VS Code demo](demos/vscode-aca/) uses public ACA Sandboxes and
+Foundry endpoints with Entra authentication and managed identity. Live
+validation is pending. The [private networking demo](demos/vscode-aca/private-networking/)
+uses an ACI relay. Both run from source with a separate demo executable.
+
 ### From the terminal
 
-The default setup pairs **VS Code Agents** with a private **Azure Container
+The packaged client pairs **VS Code Agents** with a private **Azure Container
 Apps sandbox**. Once your platform team has supplied the [session map](docs/connect.md#session-map)
 and host token, sign in with an [Azure credential](docs/connect.md#azure-authentication)
 and run this command.
@@ -59,7 +66,7 @@ remote-ahp connect fix < ~/.config/remote-ahp/fix.key
 
 Run the printed VS Code command in another terminal. The bridge uses
 Microsoft Entra ID for private ingress and a separate token for the host.
-See the [Azure and Foundry example](trial/README.md) for the infrastructure.
+See the [demo catalogue](demos/) for the two network configurations.
 
 ### Bring your own server
 
@@ -95,7 +102,7 @@ options, or [build and test from source](docs/connect.md#native-build).
 
 ## Roadmap
 
-Our next live tests cover a full tool approval from a headless client, a second AHP
-server and private ACA access from a managed Windows desktop without a relay.
+Next, validate the direct public ACA and Foundry demo, then try Docker Sandboxes
+and another agent harness. Private access from a managed Windows desktop remains a separate test.
 
 [Full roadmap](docs/roadmap.md) · [Desktop packages](docs/platforms.md) · [MIT license](LICENSE)

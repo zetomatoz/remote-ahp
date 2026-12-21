@@ -20,11 +20,12 @@ clients keep their own connections. The bridge never replays a turn.
 | --- | --- | --- |
 | Any reachable AHP server with a supported WebSocket handshake | `connect wss://host/path` | Network access to the host and its chosen credential |
 | An Entra-protected port on a private ACA sandbox | `connect NAME` | Private DNS, a route to TCP 443, an allowed Azure identity and a host token |
-| A Mac outside the trial VNet | [Separate trial client](../trial/README.md) | Temporary ACI relay and Azure CLI access for the experiment |
+| Public ACA sandbox in the default demo | [Demo client](../demos/vscode-aca/) | Direct WSS, Azure CLI sign-in and the host token |
+| A Mac outside the demo VNet | [Separate demo client](../demos/vscode-aca/private-networking/README.md) | Temporary ACI relay and Azure CLI access for the experiment |
 
-A machine inside the VNet can skip the relay. The network alone cannot
+For private ingress, a machine inside the VNet can skip the relay. The network alone cannot
 authenticate a developer to an Entra-protected port. A machine signed in
-to the tenant also needs the private DNS zone and a working route.
+to the tenant also needs a route to the endpoint and correct DNS.
 
 ## Supported destinations
 
@@ -44,22 +45,27 @@ listener and forwarding code. Neither route retries through the other.
   `wss://HOST/` on port 443 using an Entra bearer and the host's `tkn`
   query parameter.
 
-## Azure example
+## Azure demos
 
-The [desktop trial](../trial/README.md) uses VS Code Agents as the client,
+The [default demo](../demos/vscode-aca/) uses VS Code Agents as the client,
 a standalone Agent Host with Copilot in the sandbox and Microsoft Foundry
 for inference. The bridge can also connect to a host with its own model
 configuration. Foundry registration is optional.
 
+The [demo session reader](../demos/shared/aca/Bridge/DemoSession.cs) selects
+direct WSS only for a public session marked `"network":"public"`. A private
+session requires the pinned address and a sibling `relay.id`. Neither route
+falls back to the other. The packaged client only accepts private named sessions.
+
 ```mermaid
 flowchart LR
-  client[VS Code Agents] -->|Loopback| app[remote-ahp]
-  app -->|WSS and Entra| port[ACA private ingress]
+  client[VS Code Agents] -->|Loopback| app[RemoteAHP.Demo]
+  app -->|WSS and Entra| port[Public ACA ingress]
   port -->|HTTP upgrade| host[Agent Host]
   host --> agent[Copilot]
   agent --> files["/workspace"]
   agent -->|Responses| proxy[ACA egress]
-  proxy -->|Managed identity| foundry[Private Foundry]
+  proxy -->|Managed identity| foundry[Public Foundry endpoint]
 ```
 
 ## Access boundaries
@@ -67,9 +73,9 @@ flowchart LR
 | Connection | What the client or platform checks |
 | --- | --- |
 | AHP client to bridge | Random token in a private pipe, endpoint file or isolated VS Code profile. The remote token stays out of the profile. |
-| Workstation to ACA | The ACA connector checks the private DNS address and pins TCP to the configured IP. TLS verifies the hostname. The WebSocket handshake carries a bearer for `https://auth.adcproxy.io`. Proxy discovery and redirects are disabled. |
+| Workstation to ACA | The public demo uses DNS directly. The private connector verifies DNS and pins TCP to the configured IP. TLS verifies the hostname. The WebSocket handshake carries a bearer for `https://auth.adcproxy.io`. Proxy discovery and redirects are disabled. |
 | Ingress to Agent Host | WSS terminates at ACA. The host checks the per-task token sent in the request target. Treat access logs as sensitive. |
-| Agent to Foundry | The trial allows a POST on one hostname and path. The egress proxy removes API keys and sets Authorization from the workload identity. Foundry sees that identity. |
+| Agent to Foundry | The demo allows a POST on one hostname and path. The egress proxy removes API keys and sets Authorization from the workload identity. Foundry sees that identity. |
 
 An agent can run commands as its developer account. The adapter checks
 message framing and a 16 MiB limit. It does not authorize individual
@@ -129,7 +135,7 @@ fallback after an ingress rejection.
 
 ![Example layout with two VS Code tasks using separate .NET workspaces in Azure.](workspaces.svg)
 
-The [fixture setup](../trial/setup.sh) creates a Linux developer container
+The [fixture setup](../demos/vscode-aca/setup.sh) creates a Linux developer container
 inside a sandbox and stages a pinned VS Code build. The host runs as
 `acadev`. Files live under the container's `/workspace`, separate from the
 outer sandbox filesystem shown in the portal. Export any work before
@@ -137,7 +143,7 @@ deleting a real workspace. The disposable fixture is safe to discard.
 
 ## Workstations without private routing
 
-The explicit [trial relay](../trial/relay.cs) runs on Azure Container
+The explicit [demo relay](../demos/shared/aca/private-networking/relay.cs) runs on Azure Container
 Instances (ACI) in the VNet. The Mac reaches the public ACI management
 endpoint, which carries a framed TCP stream. The relay verifies private
 DNS and opens only the configured ingress IP on port 443. The Mac still
@@ -145,7 +151,7 @@ negotiates TLS with ACA and supplies its own Entra and host credentials.
 The relay has no assigned Azure identity or host token. Two distinct file
 descriptors separate the terminal stream from runtime console handling.
 
-Only the [trial executable](../trial/Bridge/) includes the ACI stream and
+Only the [demo executable](../demos/shared/aca/Bridge/) includes the ACI stream and
 deliberate authorization failures. The production CLI and bundled extension
 contain neither component. Avoid the relay where public management
 endpoints are forbidden. Software downloads,

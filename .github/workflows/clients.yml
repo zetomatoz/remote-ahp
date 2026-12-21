@@ -29,9 +29,9 @@ jobs:
         run: bash scripts/coverage.sh --collect-only
       - name: Check production coverage
         run: python3 scripts/coverage-report.py TestResults/coverage --scope production
-      - name: Check trial coverage
+      - name: Check demo coverage
         if: ${{ !cancelled() && steps.measure.outcome == 'success' }}
-        run: python3 scripts/coverage-report.py TestResults/coverage --scope trial
+        run: python3 scripts/coverage-report.py TestResults/coverage --scope demo
       - name: Check overall coverage
         if: ${{ !cancelled() && steps.measure.outcome == 'success' }}
         run: python3 scripts/coverage-report.py TestResults/coverage --scope overall
@@ -102,10 +102,10 @@ jobs:
         run: |
           dotnet build RemoteAHP.slnx
           dotnet format RemoteAHP.slnx --verify-no-changes --no-restore
-          bash tests/trial-fixture.sh
-          dotnet build trial/trial.cs -o "$RUNNER_TEMP/trial-check"
-          bash tests/trial-cleanup.sh "$RUNNER_TEMP/trial-check/trial"
-          dotnet build trial/relay.cs
+          bash tests/demo-fixture.sh
+          dotnet build demos/vscode-aca/demo.cs -o "$RUNNER_TEMP/demo-check"
+          bash tests/demo-cleanup.sh "$RUNNER_TEMP/demo-check/demo"
+          dotnet build demos/shared/aca/private-networking/relay.cs
       - name: Windows VDI packages and offline checks
         if: runner.os == 'Windows'
         shell: pwsh

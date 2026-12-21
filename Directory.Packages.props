@@ -12,7 +12,7 @@
     <PackageVersion Include="Azure.Identity.Broker" Version="1.7.0" />
   </ItemGroup>
 
-  <!-- The trial stages this file alongside the standalone TUnit fixture. -->
+  <!-- The demo stages this file alongside the standalone TUnit fixture. -->
   <ItemGroup>
     <PackageVersion Include="Microsoft.AspNetCore.TestHost" Version="8.0.6" />
     <PackageVersion Include="TUnit" Version="1.95.9" />

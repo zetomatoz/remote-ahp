@@ -1,4 +1,4 @@
-// Log Analytics. Set the time picker to include the trial, then replace both placeholders.
+// Log Analytics. Set the time picker to include the demo, then replace both placeholders.
 let accountId = "<foundry-resource-id>";
 let principalId = "<entra-principal-object-id>";
 AzureDiagnostics

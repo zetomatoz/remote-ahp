@@ -20,12 +20,16 @@ internal static class SessionResolver
     public static string DefaultPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config", "remote-ahp", "sessions.json");
 
-    /// <summary>Only accept canonical private IPv4 addresses, including when passed on the CLI.</summary>
-    public static (string Host, IPAddress Ip) Destination(string host, string address)
+    internal static void ValidateHost(string host)
     {
         if (host.Length > 253 || !Regex.IsMatch(host, SandboxHostname, RegexOptions.NonBacktracking))
             throw new InvalidDataException("Invalid ACA hostname.");
+    }
 
+    /// <summary>Only accept canonical private IPv4 addresses, including when passed on the CLI.</summary>
+    public static (string Host, IPAddress Ip) Destination(string host, string address)
+    {
+        ValidateHost(host);
         var ip = IPAddress.Parse(address);
         if (ip.ToString() != address || ip.GetAddressBytes() is not
             ([10, _, _, _] or [172, >= 16 and <= 31, _, _] or [192, 168, _, _]))

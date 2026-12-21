@@ -1,4 +1,4 @@
-"""Report and gate production and trial coverage from one Coverlet run."""
+"""Report and gate production and demo coverage from one Coverlet run."""
 import argparse
 import json
 import os
@@ -9,16 +9,16 @@ from pathlib import Path
 # Minimum line and branch percentages. Compare counts before rounding.
 limits = {
     "production": {"Client": (95, 90)},
-    "trial": {"Trial controller": (85, 0), "Trial transport": (80, 0)},
+    "demo": {"Demo controller": (85, 0), "Demo transport": (80, 0)},
     "overall": {"Overall": (90, 0)},
 }
 production = {"remote-ahp.dll"}
-trial = {"RemoteAHP.Trial.dll", "Controller.dll", "trial.dll", "relay.dll"}
-required = {"production": production, "trial": trial, "overall": production | trial}
+demo = {"RemoteAHP.Demo.dll", "Controller.dll", "demo.dll", "relay.dll"}
+required = {"production": production, "demo": demo, "overall": production | demo}
 
 
 def collect(modules, assemblies):
-    # Count each line and branch once, including TrialCommand shared by two apps.
+    # Count each line and branch once, including DemoCommand shared by two apps.
     files = defaultdict(lambda: ({}, {}))
     for assembly in assemblies:
         for source, classes in modules[assembly].items():
@@ -38,9 +38,9 @@ def collect(modules, assemblies):
 def scope(path):
     if path.startswith("src/"):
         return "Client"
-    if path.startswith("trial/Bridge/") or path == "trial/relay.cs":
-        return "Trial transport"
-    return "Trial controller"
+    if path.startswith("demos/shared/aca/Bridge/") or path == "demos/shared/aca/private-networking/relay.cs":
+        return "Demo transport"
+    return "Demo controller"
 
 
 def ratio(hit, total):
@@ -74,7 +74,7 @@ def report(output, modules, name):
 table{border-collapse:collapse;width:100%}td,th{text-align:left;border-bottom:1px solid #ccd;padding:8px}
 summary{cursor:pointer;padding:6px}pre{overflow:auto;font-size:13px}pre span{display:block}
 .hit{background:#e3f7ee}.miss{background:#ffe5df}.partial{background:#fff0c7}</style>
-<nav><a href="index.html">Overall</a> · <a href="production.html">Production</a> · <a href="trial.html">Trial</a></nav>""",
+<nav><a href="index.html">Overall</a> · <a href="production.html">Production</a> · <a href="demo.html">Demo</a></nav>""",
             f"<h1>Remote AHP · {title}</h1><table><tr><th>Scope</th><th>Lines</th><th>Branches</th>"
             "<th>Required</th><th>Result</th></tr>"]
     passed = True

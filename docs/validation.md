@@ -4,11 +4,18 @@
 connected through the NativeAOT client to a standalone VS Code 1.151.0
 Agent Host in East US 2. Each run used a separate sandbox and a temporary
 ACI management relay. Both used the same private Foundry account.
-[Reproduction and cleanup](../trial/README.md)
+[Reproduction and cleanup](../demos/vscode-aca/private-networking/README.md)
 
-The recorded desktop trials used xUnit. Their commands and exit codes are
-historical. The [current TUnit trial](../trial/README.md) returns exit code 2
+The recorded desktop demos used xUnit. Their commands and exit codes are
+historical. The [current TUnit demo](../demos/vscode-aca/private-networking/README.md) returns exit code 2
 for the same deliberate assertion failure.
+
+The [default public demo](../demos/vscode-aca/) has separate offline checks.
+[Provisioning tests](../tests/RemoteAHP.IntegrationTests/Demo/ProvisioningTests.cs)
+resolve real staged files from the documented directory and simulate Azure for
+both paths. Public mode rejects private networking dependencies, anonymous
+ingress, incorrect principals and unexpected domains. Live results below
+apply to the earlier private setup only.
 
 ## What passed
 
@@ -50,7 +57,7 @@ completed turn and the expected result. The precise cause of the
 disconnect is unresolved. The unrelated GitHub sandbox model picker
 also reported a loading error in the signed-out profile.
 
-The trial used a public first hop. Direct corporate routing, live Linux
+The demo used a public first hop. Direct corporate routing, live Linux
 and Windows sessions, simultaneous users, workstation managed identity,
 automatic token rotation and long-running reliability remain unverified.
 Earlier experiments are archived in Git at `ca1a8b6`.
@@ -59,61 +66,61 @@ Earlier experiments are archived in Git at `ca1a8b6`.
 
 Run these commands from the repository root with the .NET 10 SDK. The first
 runs the offline TUnit suite. The second selects just the CLI cases.
-The third verifies the intentional trial failure in an isolated workspace.
+The third verifies the intentional demo failure in an isolated workspace.
 
 ```sh
 dotnet test --solution RemoteAHP.slnx
 dotnet test --project tests/RemoteAHP.IntegrationTests --treenode-filter '/*/*/CliTests/*'
-bash tests/trial-fixture.sh
+bash tests/demo-fixture.sh
 ```
 
-By default, the solution skips the trial failure and the [standalone Agent
+By default, the solution skips the demo failure and the [standalone Agent
 Host test](#standalone-agent-host). The integration suite uses the client
 built by the project reference. Follow the [native build instructions](connect.md#native-build)
 to test the packaged client instead. The bridge test starts the packaged
 executable and checks a fragmented JSON-RPC round trip. The Foundry
 registration fixture runs locally without inference. The ACI relay and
-live ingress checks now live in the separate [trial client](../trial/Bridge/).
+live ingress checks now live in the separate [demo client](../demos/shared/aca/Bridge/).
 
 On macOS ARM64, the refactored CLI passed 68 checks. The bridge extracted
 from the VSIX passed the external WebSocket round trip and all six extension
 tests. A local VS Code Agent Host negotiated AHP 1.2.0, answered a ping and
-returned three agents with Azure credentials disabled. The trial controller
+returned three agents with Azure credentials disabled. The demo controller
 also completed setup, evidence collection and cleanup with simulated Azure
 CLI responses. These checks did not exercise live ACA or Foundry.
 
-The results below describe earlier builds. New packages omit `--self-test`,
-`--trial-aci` and `--verify-ingress`. Replace the old `trialAci` editor setting
-with the [trial executable override](../trial/README.md#testing-through-the-vs-code-extension)
+The results below describe earlier builds. New packages omit the old
+self-test and relay options. Replace the old ACI setting
+with the [demo executable override](../demos/vscode-aca/private-networking/README.md#testing-through-the-vs-code-extension)
 only for off-network development.
 
 ## Measuring C# coverage
 
 From the repository root run `bash scripts/coverage.sh` with the .NET 10 SDK,
 Python 3.10 or newer and Bash. The script runs the managed unit and integration
-tests plus isolated trial commands. No Azure credentials are needed. Use Linux
+tests plus isolated demo commands. No Azure credentials are needed. Use Linux
 with loopback port 443 available for the full file-descriptor relay scenario.
 The macOS run checks the relay DNS guard and skips the Linux adapter exchange.
 
-GitHub Actions collects coverage once, then checks production, trial and
+GitHub Actions collects coverage once, then checks production, demo and
 overall thresholds in separate steps. Each step reports its own result in
 the job summary, even if another scope falls below its threshold.
 
 Open `TestResults/coverage/production.html` for the client or
-`TestResults/coverage/trial.html` for the trial controller and transport.
+`TestResults/coverage/demo.html` for the demo controller and transport.
 The combined report remains at `TestResults/coverage/index.html`. All three
 reports include annotated source. GitHub Actions publishes them alongside
 the combined Coverlet JSON and Cobertura XML in `remote-ahp-coverage`.
 The report counts a source line or branch once even when the same file is
 compiled into two programs. Raw assembly totals count both copies of
-`TrialCommand.cs`. The intentional failure fixture and test code are excluded.
+`DemoCommand.cs`. The intentional failure fixture and test code are excluded.
 The separate platform jobs exercise the shipped executables.
 
 | Scope | Minimum lines | Minimum branches |
 | --- | ---: | ---: |
 | Client | 95% | 90% |
-| Trial controller, shared commands and trial.cs | 85% | — |
-| Trial bridge and relay.cs | 80% | — |
+| Demo controller, shared commands and demo.cs | 85% | — |
+| Demo bridge and relay.cs | 80% | — |
 | All application code | 90% | — |
 
 Change the floors in [coverage-report.py](../scripts/coverage-report.py) as
@@ -122,15 +129,15 @@ assembly is missing.
 
 ## Local verification
 
-The earlier desktop trial build passed 23 checks in [the native CLI suite](https://github.com/zetomatoz/remote-ahp/blob/3579dfe86f76cdc9d22f4545276b332b23b5615d/tests/check.cs).
+The earlier desktop demo build passed 23 checks in [the native CLI suite](https://github.com/zetomatoz/remote-ahp/blob/3579dfe86f76cdc9d22f4545276b332b23b5615d/tests/check.cs).
 They cover destination rejection, duplicate session entries, incompatible
 identity options, missing credentials, redacted argument errors and the
-local WebSocket self-test. The Azure trial uses Azure CLI on the Mac and
+local WebSocket self-test. The Azure demo uses Azure CLI on the Mac and
 managed identity on sandbox egress.
 
 The Bicep templates compiled locally. The installed Bicep version emitted
 BCP081 for the managed environment and sandbox group API versions in
-`infra/main.bicep`. The trial used existing resources. It did not validate
+`infra/main.bicep`. The demo used existing resources. It did not validate
 a new foundation deployment.
 
 ## Modular client verification
@@ -178,7 +185,7 @@ against each executable before packaging it.
 | [Ubuntu ARM64](https://github.com/zetomatoz/remote-ahp/actions/runs/50653221780/job/156299267242) | NativeAOT | 47 checks passed |
 
 These offline checks exercise credential selection with synthetic input.
-A managed Windows VDI trial still needs to verify corporate sign-in,
+A managed Windows VDI demo still needs to verify corporate sign-in,
 private DNS and routing, and a real agent turn against Foundry.
 
 ## Standalone Agent Host
@@ -215,7 +222,7 @@ The release results above refer to v0.1.0.
 
 The packaged VSIX ran in VS Code 1.151.1 on Apple Silicon with the
 v0.2.0 native bridge. **Remote-AHP: Connect to Host...** selected the
-trial alias. The bridge verified all three ingress denials, registered
+demo alias. The bridge verified all three ingress denials, registered
 the private Foundry model and opened an upstream WebSocket from the
 automatically launched Agents window.
 
@@ -229,7 +236,7 @@ the agent reported `AccessTests.AnonymousGet`, expected 401, actual 200,
 exit 1. Sandbox egress recorded two allowed Foundry Responses POSTs.
 
 The status bar disconnect stopped the bridge and removed the generated
-settings. Cleanup removed the test profiles, sandbox, ACI relay and trial
+settings. Cleanup removed the test profiles, sandbox, ACI relay and demo
 deployment. This run used the public ACI management hop. Direct private
 workstation routing and the Windows and Linux extension UI remain untested.
 
@@ -246,7 +253,7 @@ to negotiate AHP 1.2.0, ping the local VS Code Agent Host and discover
 three agents. This test exercised the packaged bridge without a separate
 CLI installation.
 
-### Live private ACA and Foundry trial
+### Live private ACA and Foundry demo
 
 On December 20, 2026, we installed the Apple Silicon VSIX in a clean
 VS Code profile with no other extensions and no `remoteAhp.executable`
@@ -265,5 +272,5 @@ The 29-second turn reported the intentional failure in
 `AccessTests.AnonymousGet`, expected HTTP 401, actual 200 and exit code 1.
 Sandbox egress recorded two allowed Foundry Responses POSTs. Disconnect
 stopped the bridge and removed the generated settings. Teardown verified
-removal of the relay, sandbox and trial deployment. We deleted both test
-profiles. See the [trial instructions](../trial/README.md#testing-through-the-vs-code-extension).
+removal of the relay, sandbox and demo deployment. We deleted both test
+profiles. See the [demo instructions](../demos/vscode-aca/private-networking/README.md#testing-through-the-vs-code-extension).

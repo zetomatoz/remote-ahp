@@ -6,7 +6,7 @@ param outboundPrefix string = '10.203.4.0/23'
 param model string = 'gpt-5-nano'
 param version string = '2025-08-07'
 param capacity int = 60
-var tag = { acaTaskTrial: accountName }
+var tag = { acaTaskDemo: accountName }
 resource vnet 'Microsoft.Network/virtualNetworks@2024-05-01' existing = { name: vnetName }
 resource subnet 'Microsoft.Network/virtualNetworks/subnets@2024-05-01' = {
   parent: vnet

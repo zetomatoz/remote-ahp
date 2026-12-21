@@ -3,7 +3,7 @@
 set -euo pipefail
 out="$PWD/TestResults/coverage"
 mkdir -p "$out"
-rm -f "$out/coverage.json" "$out/coverage.cobertura.xml" "$out/index.html" "$out/production.html" "$out/trial.html"
+rm -f "$out/coverage.json" "$out/coverage.cobertura.xml" "$out/index.html" "$out/production.html" "$out/demo.html"
 work=$(mktemp -d)
 export COVERAGE_BUILD="$work"
 trap 'rm -rf "$work"' EXIT
@@ -11,15 +11,15 @@ version=$(dotnet msbuild tests/RemoteAHP.UnitTests -getProperty:CoverletConsoleV
 dotnet tool install --tool-path "$work/tools" coverlet.console --version "$version"
 dotnet build tests/RemoteAHP.IntegrationTests -o "$work/integration"
 dotnet build tests/RemoteAHP.UnitTests -o "$work/unit"
-dotnet build trial/trial.cs -o "$work/controller"
-dotnet build trial/relay.cs -o "$work/relay"
+dotnet build demos/vscode-aca/demo.cs -o "$work/controller"
+dotnet build demos/shared/aca/private-networking/relay.cs -o "$work/relay"
 
 # Instrument one copy of each assembly. All test processes use those same counters.
 result=0
 "$work/tools/coverlet" "$work/integration/RemoteAHP.IntegrationTests.dll" \
     --include-directory "$work/controller" --include-directory "$work/relay" \
-    --include '[remote-ahp]*' --include '[Controller]*' --include '[RemoteAHP.Trial]*' \
-    --include '[trial]*' --include '[relay]*' \
+    --include '[remote-ahp]*' --include '[Controller]*' --include '[RemoteAHP.Demo]*' \
+    --include '[demo]*' --include '[relay]*' \
     --target /bin/bash --targetargs "tests/coverage-suite.sh" \
     --format json --format cobertura --output "$out/coverage" || result=$?
 test -f "$out/coverage.json"

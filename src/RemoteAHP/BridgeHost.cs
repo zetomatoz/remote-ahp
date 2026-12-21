@@ -1,6 +1,7 @@
 using System.Net.WebSockets;
 using System.Security.Cryptography;
 using RemoteAHP.Commands;
+using RemoteAHP.Integrations;
 using RemoteAHP.Models;
 using RemoteAHP.Transport;
 
@@ -13,7 +14,10 @@ internal static class BridgeHost
 
     /// <param name="command">Selects client discovery and optional model registration.</param>
     /// <param name="open">Creates a new authenticated upstream for each client or registration.</param>
-    public static async Task<int> Run(ConnectCommand command, Func<CancellationToken, Task<ClientWebSocket>> open)
+    public static Task<int> Run(ConnectCommand command, Func<CancellationToken, Task<ClientWebSocket>> open) =>
+        Run(command.Delivery, (command.Target as AzureTarget)?.FoundryAccount, open);
+
+    internal static async Task<int> Run(EndpointDelivery delivery, string? account, Func<CancellationToken, Task<ClientWebSocket>> open)
     {
         var stage = ListenerStage;
         try
@@ -21,7 +25,6 @@ internal static class BridgeHost
             await using var app = WebSocketBridge.Create();
             var shutdown = app.Lifetime.ApplicationStopping;
             stage = "remote Agent Host connection";
-            var account = (command.Target as AzureTarget)?.FoundryAccount;
             using var socket = account == null ? null : await open(shutdown);
             FoundryRegistration? registration = null;
             if (account != null && socket != null)
@@ -34,8 +37,8 @@ internal static class BridgeHost
             stage = ListenerStage;
             var secret = await StartListener(app, open);
 
-            stage = command.Delivery.Stage;
-            command.Delivery.Publish(WebSocketBridge.LocalAddress(app), secret);
+            stage = delivery.Stage;
+            delivery.Publish(WebSocketBridge.LocalAddress(app), secret);
 
             stage = "bridge lifetime";
             if (registration == null)

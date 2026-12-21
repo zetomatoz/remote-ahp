@@ -19,6 +19,8 @@ Run the bridge on the same machine as the client.
 ### Azure sandbox
 
 Use a workspace name to select private Azure Container Apps (ACA) ingress.
+For the public endpoint experiment, use the [separate demo executable](../demos/vscode-aca/).
+
 Get the hostname, private IPv4 address and Agent Host token from your
 platform team. Verify private DNS, routing and [Azure access](#azure-authentication).
 Configure a [session map](#session-map) and run the default VS Code integration.
@@ -248,13 +250,13 @@ needs validation.
 
 On a fresh host add `--foundry-account ACCOUNT_NAME` before input
 redirection. This registers **ACA private nano** for AHP 1.2.0 for the
-lifetime of a dedicated connection. The trial assumes a deployment named
+lifetime of a dedicated connection. The demo assumes a deployment named
 `gpt-5-nano` and a sandbox egress policy that supplies a managed identity
-to the private Responses endpoint. The flag creates no Azure resources.
+to the Foundry Responses endpoint. The flag creates no Azure resources.
 
 If a model source already exists the client refuses registration. Check
 the existing configuration before connecting without this flag. For a
-repeatable trial use a fresh sandbox. Do not clear a shared host.
+repeatable demo use a fresh sandbox. Do not clear a shared host.
 
 ## Native build
 
@@ -298,7 +300,7 @@ EnableAzureBroker=true dotnet package list --project RemoteAHP.slnx --include-tr
 - **Endpoint failure** — verify private DNS returns only the approved
   address, the machine can reach TCP 443 and the Entra user is allowed.
 - **Host refuses the connection** — check that the credential matches the
-  running host and that ingress uses HTTP port 8080 in the trial.
+  running host and that ingress uses HTTP port 8080 in the demo.
 - **Model unavailable** — check the AHP version, private Foundry DNS,
   identity roles and egress transform. A connected workspace alone
   does not establish inference access.

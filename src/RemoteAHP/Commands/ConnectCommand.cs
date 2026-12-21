@@ -58,7 +58,7 @@ internal sealed record ConnectCommand(ConnectionTarget Target, EndpointDelivery 
         return new(ParseAzure(flags), delivery);
     }
 
-    private static EndpointDelivery ParseDelivery(Dictionary<string, string> flags)
+    internal static EndpointDelivery ParseDelivery(Dictionary<string, string> flags)
     {
         if (flags.Keys.Count(Options.IsOutput) > 1)
             throw new ArgumentException("Conflicting endpoint outputs.");
@@ -75,7 +75,7 @@ internal sealed record ConnectCommand(ConnectionTarget Target, EndpointDelivery 
             : new EndpointDelivery.Profile();
     }
 
-    private static Dictionary<string, string> ReadOptions(string[] args, int start)
+    internal static Dictionary<string, string> ReadOptions(string[] args, int start)
     {
         var flags = new Dictionary<string, string>();
         for (int i = start; i < args.Length; i++)
@@ -101,15 +101,20 @@ internal sealed record ConnectCommand(ConnectionTarget Target, EndpointDelivery 
         return flags;
     }
 
+    internal static string? ParseFoundryAccount(Dictionary<string, string> flags)
+    {
+        var account = flags.GetValueOrDefault(Options.FoundryAccount);
+        if (account != null && !Regex.IsMatch(account, @"\A[a-z][a-z0-9]{2,40}\z"))
+            throw new ArgumentException("Invalid Foundry account.");
+        return account;
+    }
+
     private static AzureTarget ParseAzure(Dictionary<string, string> flags)
     {
         if (flags.ContainsKey(Options.Auth))
             throw new ArgumentException("Direct authentication requires a URL.");
 
-        var account = flags.GetValueOrDefault(Options.FoundryAccount);
-        if (account != null && !Regex.IsMatch(account, @"\A[a-z][a-z0-9]{2,40}\z"))
-            throw new ArgumentException("Invalid Foundry account.");
-
+        var account = ParseFoundryAccount(flags);
         Guid? identity = flags.TryGetValue(Options.Identity, out var clientId)
             ? Guid.ParseExact(clientId, "D")
             : null;

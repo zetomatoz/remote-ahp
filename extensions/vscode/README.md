@@ -57,7 +57,7 @@ alias such as `northwind-dev` instead of a URL. You'll need a session map,
 network access to the private endpoint, an authorized Azure identity and
 the host token. The host can use a private Microsoft Foundry deployment.
 
-[Configure Azure access](https://github.com/zetomatoz/remote-ahp/blob/main/docs/connect.md#azure-sandbox) · [See the tested setup](https://github.com/zetomatoz/remote-ahp/blob/main/docs/validation.md#live-private-aca-and-foundry-trial)
+[Configure Azure access](https://github.com/zetomatoz/remote-ahp/blob/main/docs/connect.md#azure-sandbox) · [See the tested setup](https://github.com/zetomatoz/remote-ahp/blob/main/docs/validation.md#live-private-aca-and-foundry-demo)
 
 ## Troubleshooting
 
