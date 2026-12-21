@@ -1,5 +1,7 @@
 # <img src="extensions/vscode/media/icon.png" alt="" width="56" height="56" align="center"> Remote - AHP
 
+[![Install Remote - AHP from the VS Code Marketplace](https://img.shields.io/badge/VS%20Code%20Marketplace-Install-007ACC)](https://marketplace.visualstudio.com/items?itemName=zetomatoz.remote-ahp)
+
 **Run coding agents on your own infrastructure from VS Code or any compatible AHP client.**
 
 Keep the checkout, build tools and access to private services on the remote
@@ -9,7 +11,7 @@ host. Review commands and see results in your local editor. No SSH required.
 [Agent Host Protocol (AHP)](https://microsoft.github.io/agent-host-protocol/)
 server over a secure WebSocket.
 
-[VS Code extension](extensions/vscode/README.md) ·
+[Install in VS Code](#install-in-vs-code) ·
 [Download the CLI](https://github.com/zetomatoz/remote-ahp/releases/tag/v0.2.0) ·
 [Connect a client](docs/connect.md) · [Architecture](docs/architecture.md) · [Roadmap](#roadmap)
 
@@ -30,11 +32,23 @@ in the same conversation.
 
 ## Connect
 
-[Install the VSIX for your platform](extensions/vscode/SETUP.md#install-from-vsix)
-and run **Remote-AHP: Connect to Host...** from the Command Palette.
-Choose a host, then [open your workspace](extensions/vscode/README.md#connect-to-your-first-host)
-in the new VS Code Agents window. The extension includes the native bridge,
-so you don't need a separate CLI or .NET installation.
+### Install in VS Code
+
+In VS Code desktop 1.151 or later, open **Extensions**, search for
+[Remote - AHP](https://marketplace.visualstudio.com/items?itemName=zetomatoz.remote-ahp) by
+**zetomatoz** and select **Install**. Or run this command from a terminal.
+
+```sh
+code --install-extension zetomatoz.remote-ahp
+```
+
+The extension includes the native bridge. You don't need a separate CLI
+or .NET installation. You can also [install from a VSIX](extensions/vscode/SETUP.md#install-from-vsix).
+
+To connect to a running Agent Host, open the Command Palette and run
+**Remote-AHP: Connect to Host...**. Choose a saved host or enter its
+secure WebSocket URL. In the new Agents window, select **Remote - AHP**
+and [open your workspace](extensions/vscode/README.md#connect-to-your-first-host).
 
 ### From the terminal
 
