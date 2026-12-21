@@ -1,9 +1,8 @@
 # Remote - AHP
 
-Open a remote Agent Host in a separate VS Code Agents window. The extension
-runs the [remote-ahp CLI](https://github.com/zetomatoz/remote-ahp/releases/tag/v0.2.0)
-on your desktop. Install the CLI first. Put it on a trusted PATH or set
-`remoteAhp.executable` to its absolute path in local User settings.
+Open a remote Agent Host in a separate VS Code Agents window. Install the
+VSIX for the machine running VS Code. It includes the native bridge and
+requires no separate CLI installation, .NET runtime or PATH configuration.
 
 1. In a trusted desktop window run **Remote-AHP: Connect to Host...**.
 2. Choose a configured host or enter an Azure session alias or WebSocket
@@ -36,9 +35,30 @@ private single-line file. Never paste a secret into settings or a URL.
 }
 ```
 
+For managed deployments, `remoteAhp.executable` can point to an absolute
+path to an approved remote-ahp v0.2.0 or newer. Clear this setting to
+return to the included version. The extension never searches PATH for
+the bridge.
+
+## Install from VSIX
+
+Use **Extensions: Install from VSIX...** with the matching package.
+A direct server needs its URL and any required credentials. Private
+Azure connections still require network access and an Azure identity.
+
+| Desktop | VSIX target |
+| --- | --- |
+| macOS on Apple Silicon | `darwin-arm64` |
+| Windows x64 | `win32-x64` |
+| Linux x64 (glibc) | `linux-x64` |
+| Linux ARM64 (glibc) | `linux-arm64` |
+
 ## Build from source
 
-From `extensions/vscode`, use Node.js 22 or newer and run `npm ci`,
-`npm test`, then `npm run package`. Install `dist/remote-ahp.vsix`
-from the repository root with **Extensions: Install from VSIX...**.
-The native executable is distributed separately.
+Install Node.js 22 or newer, the .NET 10 SDK and the
+[Native AOT build prerequisites](https://learn.microsoft.com/en-us/dotnet/core/deploying/native-aot/).
+From `extensions/vscode`, run `npm ci --ignore-scripts`, `npm test` and
+`npm run package` on the target platform. The last command publishes and
+self-tests the native executable and writes a versioned VSIX to the
+repository's `dist/` directory. CI extracts each package and runs the
+startup test with an empty PATH.

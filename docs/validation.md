@@ -162,3 +162,38 @@ The status bar disconnect stopped the bridge and removed the generated
 settings. Cleanup removed the test profiles, sandbox, ACI relay and trial
 deployment. This run used the public ACI management hop. Direct private
 workstation routing and the Windows and Linux extension UI remain untested.
+
+## Bundled VSIX 0.2.0
+
+On Apple Silicon, VS Code installed the `darwin-arm64` package in a fresh
+profile. The installed executable retained its execute permission and
+matched the staged NativeAOT binary byte for byte. Its self-test and the
+extension's discovery and shutdown test passed with an empty PATH.
+All six extension tests and 66 native CLI checks passed.
+
+The [standalone test](#standalone-agent-host) used that installed binary
+to negotiate AHP 1.2.0, ping the local VS Code Agent Host and discover
+three agents. This test exercised the packaged bridge without a separate
+CLI installation.
+
+### Live private ACA and Foundry trial
+
+On December 20, 2026, we installed the Apple Silicon VSIX in a clean
+VS Code profile with no other extensions and no `remoteAhp.executable`
+override. The log confirmed startup of the bundled bridge, the three
+ingress denials (401, 401, 403), private model registration and an
+upstream WebSocket from the extension-launched Agents window.
+
+Desktop automation could control only the first VS Code process. We
+copied the generated connection settings into the disposable controller
+profile and opened a second Agents window there. It used the same bridge
+and temporary ACI management relay. We verified the two fixture files
+under `/workspace`, Copilot, **ACA private nano** and manual permissions.
+
+One **Allow Once** approval ran `dotnet test --no-restore --filter AnonymousGet`.
+The 29-second turn reported the intentional failure in
+`AccessTests.AnonymousGet`, expected HTTP 401, actual 200 and exit code 1.
+Sandbox egress recorded two allowed Foundry Responses POSTs. Disconnect
+stopped the bridge and removed the generated settings. Teardown verified
+removal of the relay, sandbox and trial deployment. We deleted both test
+profiles. See the [trial instructions](../trial/README.md#testing-through-the-vs-code-extension).

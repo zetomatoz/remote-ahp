@@ -7,7 +7,11 @@ with the server and handle sessions, tool approvals and results.
 
 ## Before you connect
 
-[Download v0.2.0](https://github.com/zetomatoz/remote-ahp/releases/tag/v0.2.0)
+For VS Code, install the [Remote - AHP VSIX](../extensions/vscode/README.md#install-from-vsix)
+for your desktop and run **Remote-AHP: Connect to Host...**. The extension
+includes its own native bridge. You can skip the standalone installation.
+
+For other clients or terminal use, [download v0.2.0](https://github.com/zetomatoz/remote-ahp/releases/tag/v0.2.0)
 or [build the bridge](#native-build) and put it on your PATH.
 The v0.1.0 packages predate direct URLs and need an explicit output flag.
 Run the bridge on the same machine as the client.

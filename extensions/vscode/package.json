@@ -2,7 +2,7 @@
   "name": "remote-ahp",
   "displayName": "Remote - AHP",
   "description": "Open a remote Agent Host in an isolated VS Code Agents window.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "zetomatoz",
   "license": "MIT",
   "repository": {
@@ -53,7 +53,7 @@
           "type": "string",
           "scope": "machine",
           "default": "",
-          "description": "Absolute path to remote-ahp v0.2.0 or newer. Defaults to the system PATH."
+          "description": "Optional absolute path to a managed remote-ahp v0.2.0 or newer. Leave empty to use the included native bridge."
         },
         "remoteAhp.hosts": {
           "type": "array",
@@ -105,13 +105,14 @@
     "build": "tsc",
     "test": "npm run build && node --test test/*.test.cjs",
     "vscode:prepublish": "npm run build",
-    "package": "vsce package --no-dependencies --out ../../dist/remote-ahp.vsix",
-    "prepackage": "node -e \"require('node:fs').mkdirSync('../../dist',{recursive:true})\""
+    "package": "node package.cjs"
   },
   "files": [
     "out/*.js",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "out/native/remote-ahp*",
+    "out/native/NOTICE"
   ],
   "devDependencies": {
     "@types/node": "^22.0.0",

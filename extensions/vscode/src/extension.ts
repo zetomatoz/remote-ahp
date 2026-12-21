@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Host, launch, plan } from './bridge';
+import { Host, executable, launch, plan } from './bridge';
 
 async function choose(hosts: Host[]): Promise<Host | undefined> {
     const pick = await vscode.window.showQuickPick([
@@ -49,6 +49,16 @@ export function activate(context: vscode.ExtensionContext) {
         busy = true;
         try {
             const config = vscode.workspace.getConfiguration('remoteAhp');
+            const override = config.get<string>('executable', '');
+            let exe: string;
+            try {
+                exe = executable(context.extensionPath, override);
+            } catch {
+                void vscode.window.showErrorMessage(override
+                    ? 'Cannot run remoteAhp.executable. Clear the setting to use the bundled bridge.'
+                    : 'The bundled bridge is missing or cannot run. Reinstall Remote - AHP for this platform.');
+                return;
+            }
             const host = await choose(config.get<Host[]>('hosts', []));
             if (!host) return;
             const { args, needsSecret } = plan(host);
@@ -56,8 +66,8 @@ export function activate(context: vscode.ExtensionContext) {
                 readFileSync(host.credentialFile, 'utf8').trimEnd() :
                 await vscode.window.showInputBox({ password: true, prompt: 'Enter the credential for this connection' });
             if (needsSecret && !secret) return;
-            log('Starting the local bridge.');
-            const { child, ready } = launch(config.get<string>('executable', ''), args, secret ?? '', log);
+            log(override ? 'Starting the configured bridge.' : 'Starting the bundled bridge.');
+            const { child, ready } = launch(exe, args, secret ?? '', log);
             let file: string | undefined;
             const disconnect = () => {
                 if (stop !== disconnect) return;

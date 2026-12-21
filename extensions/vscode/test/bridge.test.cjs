@@ -2,7 +2,15 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { resolve } = require('node:path');
 const { once } = require('node:events');
-const { plan, profile, launch } = require('../out/bridge');
+const root = process.env.REMOTE_AHP_EXTENSION || resolve(__dirname, '..');
+const { plan, profile, launch, executable } = require(resolve(root, 'out/bridge'));
+
+test('only explicit absolute overrides replace the bundled bridge', () => {
+    assert.equal(executable(root, process.execPath), process.execPath);
+    assert.throws(() => executable(root, 'remote-ahp'));
+    assert.throws(() => executable(resolve('missing-extension'), ''));
+    assert.throws(() => launch('', [], '', () => {}));
+});
 
 test('direct and Azure hosts use private discovery and separate credentials', () => {
     const target = 'wss://host.example/ahp';
@@ -39,9 +47,15 @@ test('child startup failure rejects discovery', async () => {
     await assert.rejects(bridge.ready);
 });
 
-test('native bridge discovery and stop', {skip: !process.env.REMOTE_AHP_EXE}, async () => {
+test('native bridge discovery and stop', {skip: !process.env.REMOTE_AHP_EXTENSION && !process.env.REMOTE_AHP_EXE}, async () => {
     const {args} = plan({target: 'ws://127.0.0.1:8080'});
-    const {child, ready} = launch(process.env.REMOTE_AHP_EXE, args, '', () => {});
+    const exe = executable(root, process.env.REMOTE_AHP_EXTENSION ? '' : process.env.REMOTE_AHP_EXE);
+    const oldPath = process.env.PATH;
+    process.env.PATH = '';
+    let bridge;
+    try { bridge = launch(exe, args, '', () => {}); }
+    finally { process.env.PATH = oldPath; }
+    const {child, ready} = bridge;
     const closed = once(child, 'close');
     try { assert.match((await ready)['chat.remoteAgentHosts'][0].address, /^ws:\/\/127\.0\.0\.1:/); }
     finally { child.kill(); await closed; }

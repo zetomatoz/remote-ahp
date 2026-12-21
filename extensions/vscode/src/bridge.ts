@@ -1,5 +1,14 @@
 import { spawn, ChildProcessWithoutNullStreams } from 'node:child_process';
-import { isAbsolute } from 'node:path';
+import { isAbsolute, join } from 'node:path';
+import { accessSync, constants } from 'node:fs';
+
+export function executable(extensionPath: string, override: string): string {
+    const name = process.platform === 'win32' ? 'remote-ahp.exe' : 'remote-ahp';
+    const path = override || join(extensionPath, 'out', 'native', name);
+    if (!isAbsolute(path)) throw Error();
+    accessSync(path, constants.X_OK);
+    return path;
+}
 
 export interface Host {
     target: string;
@@ -52,8 +61,8 @@ export function profile(line: string) {
 }
 
 export function launch(exe: string, args: string[], secret: string, log: (s: string) => void) {
-    if (exe && !isAbsolute(exe)) throw Error();
-    const child = spawn(exe || 'remote-ahp', args, {
+    if (!isAbsolute(exe)) throw Error();
+    const child = spawn(exe, args, {
         windowsHide: true, env: args.includes('--trial-aci')
             ? { ...process.env, AZURE_TOKEN_CREDENTIALS: 'AzureCliCredential' } : process.env
     });

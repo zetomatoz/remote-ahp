@@ -95,13 +95,13 @@ networking, DNS, private endpoints and Foundry resources remain in place.
 
 After `up`, use this alternative to the terminal launch in step 1. Install
 the [VSIX](../extensions/vscode/README.md) in a clean local test profile.
+Leave `remoteAhp.executable` empty to test the bundled bridge.
 In that profile's User settings replace the example paths with absolute
 paths, the account with the existing Foundry name and the relay value
 with the contents of `relay.id`. Keep the credential itself out of settings.
 
 ```json
 {
-  "remoteAhp.executable": "/absolute/path/to/remote-ahp",
   "remoteAhp.hosts": [{
     "target": "trial",
     "sessionsFile": "/trial/directory/sessions.json",

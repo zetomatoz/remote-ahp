@@ -29,8 +29,9 @@ in the same conversation.
 ## Connect
 
 In VS Code, install the [Remote - AHP extension](extensions/vscode/README.md)
-and run **Remote-AHP: Connect to Host...**. It uses the same native CLI
-as other clients and opens a separate Agents window.
+and run **Remote-AHP: Connect to Host...**. The platform-specific VSIX
+includes the native bridge and opens a separate Agents window. No separate
+CLI or .NET installation is required.
 
 ### From the terminal
 
@@ -75,7 +76,7 @@ the WebSocket.
 
 ## Installation
 
-[Choose a package](docs/platforms.md) for Windows, macOS or Linux.
+For standalone clients, [choose a package](docs/platforms.md) for Windows, macOS or Linux.
 Run `remote-ahp --self-test` before connecting. The packages include
 the runtime. You can also [build from source](docs/connect.md#native-build).
 
