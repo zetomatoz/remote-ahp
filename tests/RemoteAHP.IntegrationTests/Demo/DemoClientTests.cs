@@ -6,6 +6,9 @@ public class DemoClientTests
 {
     [Test]
     [Arguments("other.example.org", "public")]
+    [Arguments("sandbox.eastus2.adcproxy.io.example.org", "public")]
+    [Arguments("sandbox.westus.adcproxy.io", "public")]
+    [Arguments("test.env.azurecontainerapps.io", "public")]
     [Arguments("test.env.azurecontainerapps.io", "unknown")]
     [Arguments("test.env.azurecontainerapps.io/redirect", "public")]
     public async Task RejectsUntrustedPublicSession(string host, string network)

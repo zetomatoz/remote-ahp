@@ -6,6 +6,7 @@ internal static class DemoAzure
     public const string Region = "eastus2";
     public const string ResourceApi = "2026-07-01";
     public const string PrivateEndpoint = "acawss-pe";
+    public const string PublicDomain = Region + ".adcproxy.io";
     public const string SandboxDomain = "." + Region + ".azurecontainerapps.io";
 
     // The ACA control plane manages port permissions. Its audience differs from the

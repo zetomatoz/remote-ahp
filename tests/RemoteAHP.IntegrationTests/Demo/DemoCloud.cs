@@ -95,6 +95,8 @@ internal sealed class DemoCloud : IDisposable
                 return Json(new { properties = new { outputs } });
             case ["resource", "show", "--ids", ..]:
                 return Json(new { properties = new { publicNetworkAccess = "Disabled", environmentMode = "Express" } });
+            case ["resource", "show", ..] when Public && Failure != "linked":
+                return Json(new { location = "eastus2", properties = new { provisioningState = "Succeeded" } });
             case ["resource", "show", ..]:
                 return Json(new
                 {
@@ -116,7 +118,7 @@ internal sealed class DemoCloud : IDisposable
                 return Sub;
             case ["rest", ..] when Flag("-m") == "post":
                 port = JsonNode.Parse(Flag("--body"))!;
-                port["url"] = "https://sandbox." + Domain;
+                port["url"] = "https://sandbox." + (Public ? "eastus2.adcproxy.io" : Domain);
                 if (Failure == "anonymous") port["auth"]!["anonymous"] = true;
                 if (Failure == "principal") port["auth"]!["entraId"]!["objectIds"] = new JsonArray("other");
                 if (Failure == "domain") port["url"] = "https://unexpected.example.org";

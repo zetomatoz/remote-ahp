@@ -6,7 +6,7 @@ a predictable way. The demo executable lives outside the shipped client.
 
 | Demo | Ingress | Inference | Evidence |
 | --- | --- | --- | --- |
-| [Default](vscode-aca/) | Direct WSS to a public ACA endpoint with Entra and a host token | Public Foundry endpoint with managed identity | Simulated Azure, live run pending |
+| [Default](vscode-aca/) | Direct WSS to a public ACA endpoint with Entra and a host token | Public Foundry endpoint with managed identity | [Live public ingress and inference](../docs/validation.md#public-endpoints) |
 | [Private networking](vscode-aca/private-networking/) | ACI relay into the VNet, then private ACA ingress | Private Foundry endpoint with managed identity | [Earlier desktop runs](../docs/validation.md), simulated regression tests |
 
 Use a dedicated environment. Neither variant changes the network access

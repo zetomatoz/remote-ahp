@@ -49,8 +49,8 @@ and [open your workspace](extensions/vscode/README.md#connect-to-your-first-host
 ### Try a demo
 
 The [default VS Code demo](demos/vscode-aca/) uses public ACA Sandboxes and
-Foundry endpoints with Entra authentication and managed identity. Live
-validation is pending. The [private networking demo](demos/vscode-aca/private-networking/)
+Foundry endpoints with Entra authentication and managed identity. See
+[public endpoint validation](docs/validation.md#public-endpoints). The [private networking demo](demos/vscode-aca/private-networking/)
 uses an ACI relay. Both run from source with a separate demo executable.
 
 ### From the terminal
@@ -102,7 +102,7 @@ options, or [build and test from source](docs/connect.md#native-build).
 
 ## Roadmap
 
-Next, validate the direct public ACA and Foundry demo, then try Docker Sandboxes
+Next, verify tool approval over public ACA and try Docker Sandboxes
 and another agent harness. Private access from a managed Windows desktop remains a separate test.
 
 [Full roadmap](docs/roadmap.md) · [Desktop packages](docs/platforms.md) · [MIT license](LICENSE)

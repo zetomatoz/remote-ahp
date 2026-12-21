@@ -28,7 +28,7 @@ public class ProvisioningTests
         var file = Path.Combine(cloud.DirectoryPath, "sessions.json");
         var session = RemoteAHP.Demo.DemoSession.Read(file);
         await Assert.That(session.UsesRelay).IsFalse();
-        await Assert.That(session.Host).IsEqualTo("sandbox.test.eastus2.azurecontainerapps.io");
+        await Assert.That(session.Host).IsEqualTo("sandbox.eastus2.adcproxy.io");
         using var handler = session.Handler();
         await Assert.That(handler.ConnectCallback == null).IsTrue();
         await Assert.That(handler.AllowAutoRedirect || handler.UseProxy).IsFalse();
@@ -40,6 +40,7 @@ public class ProvisioningTests
     }
 
     [Test]
+    [Arguments("linked")]
     [Arguments("private-model")]
     [Arguments("keys")]
     [Arguments("anonymous")]
@@ -51,7 +52,7 @@ public class ProvisioningTests
         using var cloud = new DemoCloud { Public = true, Failure = failure };
         await Assert.That(cloud.Controller().Execute("up")).IsEqualTo(1);
         await Assert.That(File.Exists(Path.Combine(cloud.DirectoryPath, "sessions.json"))).IsFalse();
-        await Assert.That(cloud.Deleted.Count).IsEqualTo(failure is "private-model" or "keys" ? 0 : 1);
+        await Assert.That(cloud.Deleted.Count).IsEqualTo(failure is "linked" or "private-model" or "keys" ? 0 : 1);
     }
 
     [Test]

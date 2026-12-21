@@ -35,7 +35,7 @@ cat > "$work/az" <<'FAKE'
 #!/bin/bash
 case "$1 $2" in
   "account show") echo "{\"id\":\"$SUBSCRIPTION\",\"environmentName\":\"AzureCloud\",\"tenantId\":\"offline\"}" ;;
-  "resource show") echo '{"location":"eastus2","properties":{"publicNetworkAccess":"Enabled","defaultDomain":"test.eastus2.azurecontainerapps.io"}}' ;;
+  "resource show") echo '{"location":"eastus2","properties":{"provisioningState":"Succeeded"}}' ;;
   "cognitiveservices account") echo '{"properties":{"publicNetworkAccess":"Enabled","disableLocalAuth":true},"tags":{"acaTaskDemo":"offline"}}' ;;
   "identity show") echo '{"id":"identity","tags":{"acaTaskDemo":"offline"}}' ;;
   "ad signed-in-user") echo "$SUBSCRIPTION" ;;

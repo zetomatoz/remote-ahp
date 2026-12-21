@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using RemoteAHP.Sessions;
 using RemoteAHP.Transport;
 
@@ -20,7 +21,9 @@ internal sealed record DemoSession(string Host, Func<SocketsHttpHandler> Handler
                 throw new InvalidDataException();
             _ = entry.GetProperty("sandbox_id").GetGuid();
             var host = entry.GetProperty("host").GetString()!;
-            SessionResolver.ValidateHost(host);
+            if (!Regex.IsMatch(host, @"\A[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\." +
+                Regex.Escape(DemoAzure.PublicDomain) + @"\z"))
+                throw new InvalidDataException("Invalid public sandbox host.");
             return new(host, () => WebSocketTransport.CreateHandler(), false);
         }
 

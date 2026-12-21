@@ -10,20 +10,20 @@ out of the [WebSocket forwarding path](architecture.md#supported-destinations).
 | Scope | What works | What remains open |
 | --- | --- | --- |
 | [CLI 0.2.0](https://github.com/zetomatoz/remote-ahp/releases/tag/v0.2.0) and [VS Code extension](https://marketplace.visualstudio.com/items?itemName=zetomatoz.remote-ahp) | Named ACA workspaces and direct WebSocket URLs. The extension bundles the native bridge. | A full turn against an independently implemented AHP server. |
-| [Default public demo](../demos/vscode-aca/) | Offline provisioning and transport checks. | Validate direct public endpoints with a live turn. |
+| [Default public demo](../demos/vscode-aca/) | [Public ingress, model registration and direct inference](validation.md#public-endpoints). | Verify an approved Copilot tool turn and caller attribution. |
 | [Private ACA and Foundry demo](validation.md#live-private-aca-and-foundry-demo) | VS Code approved a command and received the expected test failure. Foundry attributed inference to the sandbox identity. | The Mac used a temporary ACI relay. Direct access from a corporate network still needs a live test. |
 | [Source tree](validation.md#running-checks-from-this-checkout) | The packaged bridge runs without the self-test server or ACI relay code. Tests and demo tools have separate entry points. | Release the cleanup after package and live validation. |
 
-## Validate the default demo on public endpoints
+## Complete the public demo
 
 The [VS Code and ACA demo](../demos/vscode-aca/) defaults to direct public
 ingress and public Foundry inference. The [private networking variant](../demos/vscode-aca/private-networking/)
 keeps the ACI hop for machines outside the VNet. Both use the same
 [ACA controller](../demos/shared/aca/Controller/) and [fixture](../demos/shared/fixture/).
 
-1. Create a fresh public sandbox group, Foundry deployment and identity.
-   Verify the group metadata, Entra port policy and identity binding against
-   Azure. Automate this foundation separately from the private Bicep templates.
+1. Automate the public sandbox group, Foundry deployment and identity
+   separately from the private Bicep templates. Use an unlinked sandbox
+   group with the default regional ingress domain.
 2. Run a complete turn without ACI, private DNS or a VNet connection.
    Verify the missing and invalid credential checks. After one approval,
    `dotnet run --no-build -- --treenode-filter '/*/*/*/AnonymousGet'` must

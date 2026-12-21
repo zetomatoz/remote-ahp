@@ -53,7 +53,10 @@ for inference. The bridge can also connect to a host with its own model
 configuration. Foundry registration is optional.
 
 The [demo session reader](../demos/shared/aca/Bridge/DemoSession.cs) selects
-direct WSS only for a public session marked `"network":"public"`. A private
+direct WSS only for a public session marked `"network":"public"`. It accepts
+a single DNS label under `eastus2.adcproxy.io`. An [unlinked sandbox group](https://sandboxes.azure.com/docs/sandboxes/private-endpoints)
+uses this regional domain and can omit the environment ID, default domain
+and public access fields. A private
 session requires the pinned address and a sibling `relay.id`. Neither route
 falls back to the other. The packaged client only accepts private named sessions.
 

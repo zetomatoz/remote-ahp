@@ -11,6 +11,7 @@
   <ItemGroup>
     <ProjectReference Include="../../../../src/RemoteAHP/RemoteAHP.csproj" />
     <InternalsVisibleTo Include="RemoteAHP.IntegrationTests" />
+    <Compile Include="../Controller/DemoAzure.cs" />
     <Compile Include="../../DemoCommand.cs" />
   </ItemGroup>
 </Project>

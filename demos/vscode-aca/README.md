@@ -4,15 +4,18 @@ The default demo connects directly to public ACA and Foundry endpoints.
 The workstation opens WSS to ACA. The agent calls Foundry from the sandbox.
 There is no ACI relay, private endpoint or customer VNet connection.
 
-**Status** — Offline tests simulate Azure. A live public run is pending.
+**Status** — [Live public ingress and direct inference verified](../../docs/validation.md#public-endpoints).
+A full Copilot tool turn remains a separate check.
 For a private environment, use the [private networking demo](private-networking/).
 
 ## Prerequisites
 
-Use a dedicated East US 2 sandbox group and Foundry account with public
-network access enabled. Keep local key authentication disabled on Foundry.
+Use a dedicated East US 2 sandbox group with no linked environment and
+a Foundry account with public network access enabled. The group uses the
+default `*.eastus2.adcproxy.io` ingress domain. Keep local key authentication disabled on Foundry.
 Use a deployment named `gpt-5-nano` and a user-assigned identity named
-after the account, available to the sandbox group and authorized for inference.
+after the account. Assign it to the sandbox group and grant it
+`Cognitive Services OpenAI User` on the dedicated Foundry account.
 Set the `acaTaskDemo` tag on the account and identity to the account name.
 The controller expects all three resources in the same resource group.
 It does not provision this foundation or change roles.

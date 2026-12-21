@@ -1,4 +1,26 @@
-# Desktop validation · December 20, 2026
+# Desktop validation
+
+## Public endpoints
+
+On December 21, 2026 the [default demo](../demos/vscode-aca/) connected a
+signed-out VS Code Agents profile on macOS to a fresh East US 2 sandbox.
+The group had no linked environment. The public port used the regional
+`adcproxy.io` domain. Both the workstation and the sandbox resolved the
+Foundry endpoint to public IPs. The account had key authentication disabled
+and no private endpoints. No customer VNet connection or ACI relay was used.
+
+- Missing and invalid Entra bearers returned 401. A valid bearer without
+  the Agent Host token returned 403. The bridge registered `gpt-5-nano`
+  over AHP 1.2.0. VS Code showed the connected remote environment and model.
+- The remote workspace contained the TUnit fixture and central package versions.
+  Two synthetic HTTPS POSTs from the workspace container exercised the managed
+  identity egress rule. The first returned HTTP 200. The second completed
+  with the requested text `OK` and reported 28 total tokens.
+- These two POSTs were direct probes. They do not establish Copilot tool
+  approval or caller attribution in Foundry logs. Collect the egress count
+  before and after an agent turn if probing the same sandbox.
+
+## Private networking · December 20, 2026
 
 **Two completed desktop turns on macOS arm64.** VS Code Agents 1.151.1
 connected through the NativeAOT client to a standalone VS Code 1.151.0

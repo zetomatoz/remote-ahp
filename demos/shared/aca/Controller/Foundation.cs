@@ -27,11 +27,20 @@ public sealed partial class SandboxDemo
         var resource = Az("resource", "show", "-g", rg, "-n", group,
             "--resource-type", "Microsoft.App/sandboxGroups", "--api-version", DemoAzure.ResourceApi);
         var props = resource["properties"]!;
-        var suffix = props["defaultDomain"]!.ToString();
-
-        Check(resource["location"]!.ToString() == DemoAzure.Region &&
-            props["publicNetworkAccess"]!.ToString() == access &&
-            suffix.EndsWith(DemoAzure.SandboxDomain, StringComparison.Ordinal));
+        Check(resource["location"]!.ToString() == DemoAzure.Region);
+        var suffix = DemoAzure.PublicDomain;
+        if (privateNetworking)
+        {
+            suffix = props["defaultDomain"]!.ToString();
+            Check(props["publicNetworkAccess"]!.ToString() == "Disabled" &&
+                suffix.EndsWith(DemoAzure.SandboxDomain, StringComparison.Ordinal));
+        }
+        else
+        {
+            // Unlinked groups use regional public ingress and omit environment-specific fields.
+            Check(props["environmentId"] == null && props["defaultDomain"] == null &&
+                props["publicNetworkAccess"]?.ToString() is null or "Enabled");
+        }
 
         Phase("Verifying Foundry and managed identity");
         var foundry = Az("cognitiveservices", "account", "show", "-g", rg, "-n", account);
