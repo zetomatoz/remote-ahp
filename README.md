@@ -2,10 +2,7 @@
 
 [![Install Remote - AHP from the VS Code Marketplace](https://img.shields.io/badge/VS%20Code%20Marketplace-Install-007ACC)](https://marketplace.visualstudio.com/items?itemName=zetomatoz.remote-ahp)
 
-**Run coding agents on your own remote infrastructure from VS Code or any compatible AHP client.**
-
-Keep the checkout, build tools and access to private services on the remote
-host. Review commands and see results in your local editor. **No SSH required**.
+**Run any compatible AHP agents on your own remote infrastructure from any compatible AHP client.** **No SSH required!**.
 
 `remote-ahp` handles authentication and connects your client to the remote
 [Agent Host Protocol (AHP)](https://microsoft.github.io/agent-host-protocol/)
