@@ -23,7 +23,7 @@ out of the [WebSocket forwarding path](architecture.md#supported-destinations).
 - The [registration client](../src/RemoteAHP/Transport/JsonRpcClient.cs) correlates
   replies. [Foundry registration](../src/RemoteAHP/Models/FoundryRegistration.cs)
   holds a separate socket so the model stays available across editor connections.
-- [Bridge checks](../tests/Bridge/) and [CLI checks](../tests/check.cs)
+- [Bridge checks](../tests/RemoteAHP.IntegrationTests/Bridge/) and [CLI checks](../tests/RemoteAHP.IntegrationTests/Cli/CliTests.cs)
   run outside the shipped executable. The [trial tools](../trial/README.md)
   share their own process runner and stay outside the shipped client.
 
@@ -72,8 +72,8 @@ flowchart LR
 ```
 
 Use the existing fixture as the acceptance test. After one approval,
-`dotnet test --no-restore --filter AnonymousGet` must run once. The agent
-should report expected HTTP 401, actual HTTP 200 and exit code 1. Confirm
+`dotnet run --no-build -- --treenode-filter '/*/*/*/AnonymousGet'` must run once. The agent
+should report expected HTTP 401, actual HTTP 200 and exit code 2. Confirm
 the sandbox identity in Foundry logs and verify removal of temporary
 resources and credentials.
 

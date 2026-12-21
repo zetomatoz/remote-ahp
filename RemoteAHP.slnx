@@ -3,7 +3,9 @@
     <Project Path="src/RemoteAHP/RemoteAHP.csproj" />
   </Folder>
   <Folder Name="/tests/">
-    <Project Path="tests/Bridge/Bridge.csproj" />
+    <Project Path="tests/RemoteAHP.UnitTests/RemoteAHP.UnitTests.csproj" />
+    <Project Path="tests/RemoteAHP.IntegrationTests/RemoteAHP.IntegrationTests.csproj" />
+    <Project Path="tests/RemoteAHP.EndToEndTests/RemoteAHP.EndToEndTests.csproj" />
   </Folder>
   <Folder Name="/trial/">
     <Project Path="trial/Bridge/Bridge.csproj" />

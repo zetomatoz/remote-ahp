@@ -49,13 +49,20 @@ try {
     $client = Join-Path $bundle $exe
     if (!(Test-Path -LiteralPath $client -PathType Leaf)) { throw "Missing $exe." }
     if ($Rid -eq $hostRid) {
-        dotnet run --project (Join-Path $root 'tests/Bridge') -- $client
-        if ($LASTEXITCODE) { throw "Bridge checks failed for $Rid." }
+        dotnet test --project (Join-Path $root 'tests/RemoteAHP.UnitTests')
+        if ($LASTEXITCODE) { throw "Unit tests failed for $Rid." }
 
-        $checks = @($client)
-        if ($Broker) { $checks += '--broker' }
-        dotnet run --file (Join-Path $root 'tests/check.cs') -- @checks
-        if ($LASTEXITCODE) { throw "Offline checks failed for $Rid." }
+        $originalClient = $env:REMOTE_AHP_EXE
+        $originalBroker = $env:REMOTE_AHP_BROKER
+        try {
+            $env:REMOTE_AHP_EXE = $client
+            $env:REMOTE_AHP_BROKER = if ($Broker) { '1' } else { '0' }
+            dotnet test --project (Join-Path $root 'tests/RemoteAHP.IntegrationTests')
+            if ($LASTEXITCODE) { throw "Integration tests failed for $Rid." }
+        } finally {
+            $env:REMOTE_AHP_EXE = $originalClient
+            $env:REMOTE_AHP_BROKER = $originalBroker
+        }
     } else {
         Write-Warning "Cross-published on $hostRid. Run the offline checks on $Rid before distributing."
     }

@@ -45,8 +45,10 @@ dotnet run --file trial.cs -- up
 Record the 12-character run ID and the absolute directory printed by
 `up`. A successful setup leaves the trial running. The controller stages
 the fixture, checks private Foundry DNS, limits ingress to the current
-Entra user and starts a temporary ACI relay. The sample xUnit project
-under `fixture/` is the remote workload.
+Entra user and starts a temporary ACI relay. The sandbox prebuilds the TUnit project
+under `fixture/` and sets `REMOTE_AHP_TRIAL=1` to enable its deliberate failure.
+From the repository root, `bash tests/trial-fixture.sh` verifies the same
+failure locally without Azure.
 
 The file-based [entry point](trial.cs) delegates provisioning, policy
 and teardown to the [controller](Controller/). The [trial client](Bridge/)
@@ -67,12 +69,12 @@ D='<absolute directory printed by up>'
    Agents window select **Remote - AHP**, open `/workspace` and verify that
    `AccessTests.cs`, `Sample.csproj` and `Directory.Packages.props` are present.
 3. Select Copilot, **ACA private nano** and manual permissions. Ask it to
-   run `dotnet test --no-restore --filter AnonymousGet` exactly once,
+   run `dotnet run --no-build -- --treenode-filter '/*/*/*/AnonymousGet'` exactly once,
    without edits, retries or other tools. Ask for the test name, expected
    and actual HTTP status codes and exit code.
 4. Inspect the exact command before choosing **Allow Once**. The expected
    result is a failed assertion in `AccessTests.AnonymousGet`, expected
-   401, actual 200, exit 1. Verify the agent's answer.
+   401, actual 200, exit 2. Verify the agent's answer.
 5. Close the isolated editor and stop the trial client with Ctrl+C.
    From the same trial directory, collect evidence and then clean up,
    even if verification failed.

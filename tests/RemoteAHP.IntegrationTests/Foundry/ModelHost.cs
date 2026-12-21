@@ -1,53 +1,13 @@
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json.Nodes;
-using RemoteAHP.Commands;
-using RemoteAHP.Models;
-using RemoteAHP.Transport;
+using Microsoft.AspNetCore.Http;
 
-namespace RemoteAHP.Checks;
+namespace RemoteAHP.IntegrationTests.Foundry;
 
 /// <summary>Serve a single registration handshake without contacting a model or Azure.</summary>
 internal static class ModelHost
 {
-    public static async Task CheckRegistration(string address)
-    {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        var ct = timeout.Token;
-        foreach (var path in new[] { "/busy", "/malformed", "/bad-snapshot" })
-        {
-            var target = DirectServer.Parse(address + "/model" + path, null);
-            using var socket = await target.Open(null, ct);
-            try
-            {
-                await new FoundryRegistration(socket).Register("example", ct);
-                throw new InvalidOperationException($"Registered against {path} model sources.");
-            }
-            catch (InvalidDataException) { }
-        }
-
-        var fresh = DirectServer.Parse(address + "/model/omitted", null);
-        using (var socket = await fresh.Open(null, ct))
-            await new FoundryRegistration(socket).Register("example", ct);
-
-        // Registration succeeds, then the contributing connection closes. The host must exit.
-        var dir = Directory.CreateTempSubdirectory("registration-");
-        try
-        {
-            var endpoint = Path.Combine(dir.FullName, "endpoint.json");
-            var command = ConnectCommand.Parse(["--host", "test.env.azurecontainerapps.io", "--ip", "10.0.0.1",
-                "--foundry-account", "example", "--endpoint-file", endpoint]);
-            var model = DirectServer.Parse(address + "/model", null);
-            var exit = await BridgeHost.Run(command, token => model.Open(null, token)).WaitAsync(ct);
-            if (exit != 1 || !File.Exists(endpoint))
-                throw new InvalidOperationException("Expected registration loss after endpoint publication.");
-        }
-        finally
-        {
-            dir.Delete(true);
-        }
-    }
-
     public static async Task Respond(HttpContext context)
     {
         using var socket = await context.WebSockets.AcceptWebSocketAsync();

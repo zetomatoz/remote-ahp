@@ -30,7 +30,10 @@ try {
     mkdirSync(native, { recursive: true });
     copyFileSync(join(publish, name), join(native, name));
     copyFileSync(resolve(__dirname, '../../NOTICE'), join(native, 'NOTICE'));
-    run('dotnet', ['run', '--project', '../../tests/Bridge', '--', join(native, name)]);
+    execFileSync('dotnet', ['test', '--project', '../../tests/RemoteAHP.IntegrationTests'], {
+        cwd: __dirname, stdio: 'inherit',
+        env: { ...process.env, REMOTE_AHP_EXE: join(native, name), REMOTE_AHP_BROKER: '0' }
+    });
     mkdirSync(dist, { recursive: true });
     run(process.execPath, [require.resolve('@vscode/vsce/vsce'), 'package',
         '--no-dependencies', '--target', target,

@@ -19,7 +19,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <InternalsVisibleTo Include="RemoteAHP.Checks" />
+    <InternalsVisibleTo Include="RemoteAHP.UnitTests" />
+    <InternalsVisibleTo Include="RemoteAHP.IntegrationTests" />
     <InternalsVisibleTo Include="RemoteAHP.Trial" />
     <PackageReference Include="Azure.Identity" />
     <PackageReference Include="Azure.Identity.Broker" Condition="'$(EnableAzureBroker)' == 'true'" />

@@ -216,7 +216,8 @@ Check `remote-ahp --help` for the build variant.
 
 ```sh
 dotnet publish src/RemoteAHP -c Release -r osx-arm64 -p:EnableAzureBroker=true -o dist/osx-arm64-broker
-dotnet run --file tests/check.cs -- dist/osx-arm64-broker/remote-ahp --broker
+REMOTE_AHP_BROKER=1 REMOTE_AHP_EXE="$PWD/dist/osx-arm64-broker/remote-ahp" \
+  dotnet test --project tests/RemoteAHP.IntegrationTests
 ```
 
 Broker availability depends on the OS and installed sign-in tools.
@@ -262,12 +263,13 @@ On Apple Silicon, run from the repository root
 
 ```sh
 dotnet publish src/RemoteAHP -c Release -r osx-arm64 -o dist/osx-arm64
-dotnet run --project tests/Bridge -- "$PWD/dist/osx-arm64/remote-ahp"
-dotnet run --file tests/check.cs -- dist/osx-arm64/remote-ahp
+dotnet test --project tests/RemoteAHP.UnitTests
+REMOTE_AHP_EXE="$PWD/dist/osx-arm64/remote-ahp" \
+  dotnet test --project tests/RemoteAHP.IntegrationTests
 ```
 
-The external [bridge checks](../tests/Bridge/) use synthetic credentials and
-exercise the built executable over loopback. [CLI checks](../tests/check.cs)
+The external [bridge checks](../tests/RemoteAHP.IntegrationTests/Bridge/) use synthetic credentials and
+exercise the built executable over loopback. [CLI checks](../tests/RemoteAHP.IntegrationTests/Cli/CliTests.cs)
 cover argument parsing, session maps and authentication selection. Neither
 suite needs Azure access. The tests run outside the production executable.
 
@@ -278,7 +280,7 @@ the pin when upgrading. There is no package manager step for end users.
 ### Reviewing dependencies
 
 [Directory.Packages.props](../Directory.Packages.props) lists the direct NuGet
-versions for all five projects and the runtime version for self-contained
+versions for all projects and the runtime version for self-contained
 builds. Change versions there. Each project references only the packages it
 uses. The optional Azure broker stays out of the default build.
 

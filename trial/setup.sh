@@ -4,7 +4,7 @@ set -euo pipefail
 image=mcr.microsoft.com/devcontainers/dotnet@sha256:86b40dd4bb6d4b58e9cee1f997203ca084e8447aa5a29df50c70c7bf9f1ffcc9
 docker pull "$image" >/dev/null
 docker run --name acawss-dotnet -d --pull=never --security-opt=no-new-privileges \
-  -w / -p 8080:8080 --user root "$image" sleep 3600
+  -e REMOTE_AHP_TRIAL=1 -w / -p 8080:8080 --user root "$image" sleep 3600
 docker cp /usr/local/share/ca-certificates/adc-proxy-ca.crt acawss-dotnet:/tmp/aca.crt
 docker exec acawss-dotnet sh -ec '
   install -m644 /tmp/aca.crt /usr/local/share/ca-certificates/adc-proxy-ca.crt

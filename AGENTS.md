@@ -13,5 +13,5 @@
 
 - Put direct NuGet versions in [Directory.Packages.props](Directory.Packages.props). Use versionless package references in the consuming projects. Keep the broker conditional. The sandbox receives a copy of the same props file.
 - Run `dotnet build RemoteAHP.slnx` and `dotnet format RemoteAHP.slnx --verify-no-changes --no-restore`. Build changed file-based apps separately with `dotnet build path/to/file.cs`.
-- For client changes, run the [native build and offline checks](docs/connect.md#native-build). The bridge and CLI checks are executable programs.
-- The solution includes a deliberate failure in `trial/fixture`. A solution-wide `dotnet test` runs that demonstration. Preserve the expected 401 versus actual 200 in `AnonymousGet`. Building the trial tools requires no live Azure resources.
+- Run `dotnet test --solution RemoteAHP.slnx` for the offline TUnit suite. For client changes, also run the [native build and offline checks](docs/connect.md#native-build) against the published binary.
+- The [standalone Agent Host test](docs/validation.md#standalone-agent-host) and the deliberate failure in `trial/fixture` are opt-in. Run `bash tests/trial-fixture.sh` to verify that `AnonymousGet` expects 401, receives 200 and exits with code 2. No Azure resources are needed.

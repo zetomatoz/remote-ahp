@@ -1,12 +1,14 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
-using Xunit;
 
 public class AccessTests
 {
-    [Fact]
+    [Test]
     public async Task AnonymousGet()
     {
+        if (Environment.GetEnvironmentVariable("REMOTE_AHP_TRIAL") != "1")
+            Skip.Test("Enable REMOTE_AHP_TRIAL=1 for the intentional sandbox failure.");
+
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
         await using var app = builder.Build();
@@ -14,6 +16,6 @@ public class AccessTests
         app.MapGet("/report", () => "example");
         await app.StartAsync();
         using var response = await app.GetTestClient().GetAsync("/report");
-        Assert.Equal(401, (int)response.StatusCode);
+        await Assert.That((int)response.StatusCode).IsEqualTo(401);
     }
 }

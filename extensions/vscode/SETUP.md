@@ -49,7 +49,7 @@ Install Node.js 22 or newer, the .NET 10 SDK and the
 [Native AOT build prerequisites](https://learn.microsoft.com/en-us/dotnet/core/deploying/native-aot/).
 From `extensions/vscode`, run `npm ci --ignore-scripts`, `npm test` and
 `npm run package` on the target platform. The last command publishes and
-tests the native executable with the external [bridge harness](../../tests/Bridge/)
+tests the native executable with the [TUnit integration suite](../../tests/RemoteAHP.IntegrationTests/)
 and writes a versioned VSIX to the
 repository's `dist/` directory. CI extracts each package and runs the
 startup test with an empty PATH.

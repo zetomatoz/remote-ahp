@@ -1,19 +1,23 @@
 using System.Net.WebSockets;
 using System.Threading.Channels;
+using Microsoft.AspNetCore.Builder;
 using RemoteAHP.Transport;
 
-namespace RemoteAHP.Checks;
+namespace RemoteAHP.IntegrationTests.Bridge;
 
 // Exercise real loopback sockets. Each upstream is handed to the test in connection order.
-internal static class RelayChecks
+[Timeout(45_000)]
+public class RelayTests
 {
-    public static async Task Run()
+    private readonly Channel<WebSocket> peers = Channel.CreateUnbounded<WebSocket>();
+    private readonly TaskCompletionSource release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private WebApplication host = null!;
+    private DirectServer target = null!;
+
+    [Before(Test)]
+    public async Task StartPeer(CancellationToken ct)
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
-        var ct = timeout.Token;
-        var peers = Channel.CreateUnbounded<WebSocket>();
-        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        await using var host = WebSocketBridge.Create();
+        host = WebSocketBridge.Create();
         host.Run(async context =>
         {
             using var peer = await context.WebSockets.AcceptWebSocketAsync();
@@ -21,17 +25,25 @@ internal static class RelayChecks
             await release.Task.WaitAsync(ct);
         });
         await host.StartAsync(ct);
-        var target = DirectServer.Parse(WebSocketBridge.LocalAddress(host), null);
+        target = DirectServer.Parse(WebSocketBridge.LocalAddress(host), null);
+    }
 
+    [After(Test)]
+    public async Task StopPeer(CancellationToken ct)
+    {
+        release.TrySetResult();
+        await host.StopAsync(ct);
+        await host.DisposeAsync();
+    }
+
+    [Test]
+    public async Task ClientAndUpstreamCloseIndependently(CancellationToken ct)
+    {
         await using var bridge = WebSocketBridge.Create();
         WebSocketBridge.Map(bridge, "test", token => target.Open(null, token));
         await bridge.StartAsync(ct);
         try
         {
-            using var sender = await target.Open(null, ct);
-            await CheckLimit(sender, await peers.Reader.ReadAsync(ct), ct);
-            await CheckPendingConnection(ct);
-
             using var first = await Connect(bridge, ct);
             var firstHost = await peers.Reader.ReadAsync(ct);
             using var second = await Connect(bridge, ct);
@@ -50,9 +62,7 @@ internal static class RelayChecks
         }
         finally
         {
-            release.TrySetResult();
             await bridge.StopAsync(ct);
-            await host.StopAsync(ct);
         }
     }
 
@@ -76,7 +86,8 @@ internal static class RelayChecks
             throw new InvalidDataException("Expected a clean close without forwarding peer diagnostics.");
     }
 
-    static async Task CheckPendingConnection(CancellationToken ct)
+    [Test]
+    public async Task ShutdownCancelsPendingConnection(CancellationToken ct)
     {
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -95,31 +106,28 @@ internal static class RelayChecks
         await cancelled.Task.WaitAsync(ct);
     }
 
-    static async Task CheckLimit(WebSocket sender, WebSocket receiver, CancellationToken ct)
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task EnforcesMessageLimit(bool extra, CancellationToken ct)
     {
+        using var sender = await target.Open(null, ct);
+        var receiver = await peers.Reader.ReadAsync(ct);
         const int limit = 16 * 1024 * 1024;
         var chunk = new byte[16 * 1024];
         using var data = new MemoryStream();
-        foreach (var extra in new[] { false, true })
+        var read = JsonRpc.Receive(receiver, data, new byte[chunk.Length], ct);
+        for (int sent = 0; sent < limit; sent += chunk.Length)
+            await sender.SendAsync(chunk.AsMemory(), WebSocketMessageType.Text, !extra && sent + chunk.Length == limit, ct);
+
+        if (!extra)
         {
-            var read = JsonRpc.Receive(receiver, data, new byte[chunk.Length], ct);
-            for (int sent = 0; sent < limit; sent += chunk.Length)
-                await sender.SendAsync(chunk.AsMemory(), WebSocketMessageType.Text, !extra && sent + chunk.Length == limit, ct);
-
-            if (!extra)
-            {
-                if (!await read || data.Length != limit)
-                    throw new InvalidDataException("Rejected an exact-limit message.");
-                continue;
-            }
-
-            await sender.SendAsync(chunk.AsMemory(0, 1), WebSocketMessageType.Text, true, ct);
-            try
-            {
-                await read;
-                throw new InvalidOperationException("Accepted a message one byte over the limit.");
-            }
-            catch (InvalidDataException) { }
+            if (!await read || data.Length != limit)
+                throw new InvalidDataException("Rejected an exact-limit message.");
+            return;
         }
+
+        await sender.SendAsync(chunk.AsMemory(0, 1), WebSocketMessageType.Text, true, ct);
+        await Assert.That(() => read).Throws<InvalidDataException>();
     }
 }

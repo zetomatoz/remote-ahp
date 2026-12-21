@@ -6,6 +6,10 @@ Agent Host in East US 2. Each run used a separate sandbox and a temporary
 ACI management relay. Both used the same private Foundry account.
 [Reproduction and cleanup](../trial/README.md)
 
+The recorded desktop trials used xUnit. Their commands and exit codes are
+historical. The [current TUnit trial](../trial/README.md) returns exit code 2
+for the same deliberate assertion failure.
+
 ## What passed
 
 | Check | Observed result |
@@ -53,8 +57,20 @@ Earlier experiments are archived in Git at `ca1a8b6`.
 
 ## Running checks from this checkout
 
-Follow the [native build instructions](connect.md#native-build) to run the
-external bridge harness and CLI suite. The harness starts the packaged
+Run these commands from the repository root with the .NET 10 SDK. The first
+runs the offline TUnit suite. The second selects just the 68 CLI cases.
+The third verifies the intentional trial failure in an isolated workspace.
+
+```sh
+dotnet test --solution RemoteAHP.slnx
+dotnet test --project tests/RemoteAHP.IntegrationTests --treenode-filter '/*/*/CliTests/*'
+bash tests/trial-fixture.sh
+```
+
+By default, the solution skips the trial failure and the [standalone Agent
+Host test](#standalone-agent-host). The integration suite uses the client
+built by the project reference. Follow the [native build instructions](connect.md#native-build)
+to test the packaged client instead. The bridge test starts the packaged
 executable and checks a fragmented JSON-RPC round trip. The Foundry
 registration fixture runs locally without inference. The ACI relay and
 live ingress checks now live in the separate [trial client](../trial/Bridge/).
@@ -73,7 +89,7 @@ only for off-network development.
 
 ## Local verification
 
-The earlier desktop trial build passed 23 checks in [the native CLI suite](../tests/check.cs).
+The earlier desktop trial build passed 23 checks in [the native CLI suite](https://github.com/zetomatoz/remote-ahp/blob/3579dfe86f76cdc9d22f4545276b332b23b5615d/tests/check.cs).
 They cover destination rejection, duplicate session entries, incompatible
 identity options, missing credentials, redacted argument errors and the
 local WebSocket self-test. The Azure trial uses Azure CLI on the Mac and
@@ -86,7 +102,7 @@ a new foundation deployment.
 
 ## Modular client verification
 
-Both macOS arm64 NativeAOT variants passed the [47 CLI checks](../tests/check.cs)
+Both macOS arm64 NativeAOT variants passed the [47 CLI checks](https://github.com/zetomatoz/remote-ahp/blob/3579dfe86f76cdc9d22f4545276b332b23b5615d/tests/check.cs)
 and the loopback self-test. The default variant ships as a single executable.
 The broker variant includes an MSAL library. See the [build commands](connect.md#native-build).
 
@@ -135,14 +151,15 @@ private DNS and routing, and a real agent turn against Foundry.
 ## Standalone Agent Host
 
 On Apple Silicon with .NET 10 and VS Code installed, [build the native
-bridge](connect.md#native-build) from this checkout. The [headless test](../tests/standalone.cs)
+bridge](connect.md#native-build) from this checkout. The [headless test](../tests/RemoteAHP.EndToEndTests/)
 uses the VS Code CLI to start a separate Agent Host bound to loopback.
 The CLI may download a matching server on first use. No tunnel, IDE window,
 Azure session or model credentials are required.
 
 ```sh
-dotnet run --file tests/standalone.cs -- dist/osx-arm64/remote-ahp \
-  "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code-tunnel"
+REMOTE_AHP_EXE="$PWD/dist/osx-arm64/remote-ahp" \
+  REMOTE_AHP_AGENT_HOST="/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code-tunnel" \
+  dotnet test --project tests/RemoteAHP.EndToEndTests
 ```
 
 The test starts a new host with a temporary token, launches the bridge
