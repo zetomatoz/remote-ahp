@@ -10,5 +10,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/RemoteAHP/RemoteAHP.csproj" />
+    <Compile Include="../TrialCommand.cs" />
   </ItemGroup>
 </Project>

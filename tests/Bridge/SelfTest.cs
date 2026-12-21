@@ -30,6 +30,7 @@ internal static class SelfTest
             SessionChecks.CheckFiles(address);
             await CheckDirect(address);
             await ModelHost.CheckRegistration(address);
+            await RelayChecks.Run();
             await CheckExecutable(Path.GetFullPath(executable), address);
         }
         finally
@@ -37,7 +38,7 @@ internal static class SelfTest
             await server.StopAsync();
         }
 
-        Console.WriteLine("PASS credentials, sessions, private files, registration and packaged WebSocket round trip");
+        Console.WriteLine("PASS credentials, sessions, private files, registration loss, relay limits, cancellation and packaged WebSocket close");
     }
 
     static async Task CheckHandshake(HttpContext context)
@@ -68,7 +69,10 @@ internal static class SelfTest
             {
                 var part = await echo.ReceiveAsync(buffer.AsMemory(), ct);
                 if (part.MessageType == WebSocketMessageType.Close)
+                {
+                    await echo.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "", ct);
                     return;
+                }
 
                 await echo.SendAsync(buffer.AsMemory(0, part.Count), part.MessageType, part.EndOfMessage, ct);
             }
@@ -153,6 +157,8 @@ internal static class SelfTest
         if (!data.AsSpan().SequenceEqual(reply.AsSpan(0, offset)))
             throw new InvalidDataException("The bridge changed the JSON-RPC payload.");
 
-        await client.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "", ct);
+        await client.CloseAsync(WebSocketCloseStatus.NormalClosure, "", ct);
+        if (client.CloseStatus != WebSocketCloseStatus.NormalClosure)
+            throw new InvalidDataException("Packaged bridge did not acknowledge a clean close.");
     }
 }

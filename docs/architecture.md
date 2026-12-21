@@ -9,7 +9,10 @@ The [native bridge](../src/RemoteAHP/Program.cs) runs beside the client.
 It opens a random IPv4 loopback port and issues a fresh local token.
 After the client connects, the [WebSocket bridge](../src/RemoteAHP/Transport/WebSocketBridge.cs)
 forwards JSON-RPC 2.0 text messages unchanged in both directions. Each
-socket pair ends together. The bridge never replays a turn.
+socket pair ends together. On a normal close, the bridge forwards the status
+without exposing the peer's reason and waits up to five seconds for the
+acknowledgement. A fault cancels the other direction immediately. Other
+clients keep their own connections. The bridge never replays a turn.
 
 ## Which connection path do I need?
 

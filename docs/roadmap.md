@@ -13,28 +13,19 @@ out of the [WebSocket forwarding path](architecture.md#supported-destinations).
 | [ACA and Foundry trial](validation.md#live-private-aca-and-foundry-trial) | VS Code approved a command and received the expected test failure. Foundry attributed inference to the sandbox identity. | The Mac used a temporary ACI relay. Direct access from a corporate network still needs a live test. |
 | [Source tree](validation.md#running-checks-from-this-checkout) | The packaged bridge runs without the self-test server or ACI relay code. Tests and trial tools have separate entry points. | Release the cleanup after package and live validation. |
 
-## Next up · C# maintainability
+## C# maintenance
 
-Keep the CLI syntax, endpoint JSON and WebSocket behavior stable. Each
-change below should be small enough to review and test independently.
-
-- **Make invalid connection choices impossible.** [ConnectCommand](../src/RemoteAHP/Commands/ConnectCommand.cs)
-  currently pairs two nullable destinations with a path and a boolean.
-  Represent one destination and one output choice explicitly. Preserve
-  rejection of conflicting options before reading credentials.
-- **Clarify ownership of connections.** Trace startup and shutdown through
-  [BridgeHost](../src/RemoteAHP/BridgeHost.cs) and
-  [WebSocketBridge](../src/RemoteAHP/Transport/WebSocketBridge.cs).
-  Cover cancellation, upstream disconnects and loss of the optional
-  Foundry registration socket. Check that both ends close without replay.
-- **Make protocol code easier to review.** Separate message construction,
-  response parsing and the lifetime of [Foundry registration](../src/RemoteAHP/Models/FoundryRegistration.cs).
-  Keep shared wire names and limits in one place. Document why the host
-  needs a persistent registration socket.
-- **Keep tests outside production.** Extend the [external checks](../tests/Bridge/)
-  and [CLI suite](../tests/check.cs) for each change. Keep the
-  [trial bridge](../trial/Bridge/) opt-in. Verify native packages and
-  extracted VSIX files on macOS ARM64, Windows x64 and both Linux targets.
+- [ConnectCommand](../src/RemoteAHP/Commands/ConnectCommand.cs) selects one
+  destination and one endpoint delivery method before reading credentials.
+- [BridgeHost](../src/RemoteAHP/BridgeHost.cs) owns the local listener and
+  optional model registration. [WebSocketBridge](../src/RemoteAHP/Transport/WebSocketBridge.cs)
+  handles each client independently and allows the peer to acknowledge a close.
+- The [registration client](../src/RemoteAHP/Transport/JsonRpcClient.cs) correlates
+  replies. [Foundry registration](../src/RemoteAHP/Models/FoundryRegistration.cs)
+  holds a separate socket so the model stays available across editor connections.
+- [Bridge checks](../tests/Bridge/) and [CLI checks](../tests/check.cs)
+  run outside the shipped executable. The [trial tools](../trial/README.md)
+  share their own process runner and stay outside the shipped client.
 
 ## Prove interoperability
 

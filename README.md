@@ -99,8 +99,7 @@ options, or [build and test from source](docs/connect.md#native-build).
 
 ## Roadmap
 
-The next C# changes will simplify connection setup and shutdown. Our next
-live tests cover a full tool approval from a headless client, a second AHP
+Our next live tests cover a full tool approval from a headless client, a second AHP
 server and private ACA access from a managed Windows desktop without a relay.
 
 [Full roadmap](docs/roadmap.md) · [Desktop packages](docs/platforms.md) · [MIT license](LICENSE)

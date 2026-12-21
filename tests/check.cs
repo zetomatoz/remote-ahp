@@ -39,9 +39,13 @@ async Task Check(int expected, string message, params string[] options)
     var stderr = process.StandardError.ReadToEndAsync();
     try { await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(20)); }
     finally { if (!process.HasExited) process.Kill(true); }
-    var result = await stdout + await stderr;
-    if (process.ExitCode != expected || !result.Contains(message) || result.Contains(marker))
-        throw new Exception($"Case {count + 1} failed, exit {process.ExitCode}");
+    var output = await stdout;
+    var diagnostics = await stderr;
+    var correctStream = expected == 0
+        ? output.Contains(message) && diagnostics.Length == 0
+        : diagnostics.Contains(message) && output.Length == 0;
+    if (process.ExitCode != expected || !correctStream || output.Contains(marker) || diagnostics.Contains(marker))
+        throw new Exception($"Case {count + 1} expected {message}, exit {process.ExitCode}");
     count++;
 }
 

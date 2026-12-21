@@ -56,11 +56,7 @@ internal static class WebSocketBridge
                 using var upstream = await connect(stop.Token);
                 Console.Error.WriteLine("Connected client to remote Agent Host.");
 
-                var send = Pump(local, upstream, stop.Token);
-                var receive = Pump(upstream, local, stop.Token);
-                await Task.WhenAny(send, receive);
-                stop.Cancel();
-                await Task.WhenAll(send, receive);
+                await Relay(local, upstream, stop);
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested)
             {
@@ -73,14 +69,30 @@ internal static class WebSocketBridge
         });
     }
 
-    /// <summary>Forward the original bytes after validation, preserving unknown fields and JSON formatting.</summary>
-    private static async Task Pump(WebSocket from, WebSocket to, CancellationToken ct)
+    private static async Task Relay(WebSocket local, WebSocket upstream, CancellationTokenSource pair)
     {
+        var outgoing = Pump(local, upstream, pair);
+        var incoming = Pump(upstream, local, pair);
+        var first = await Task.WhenAny(outgoing, incoming);
+        if (!first.IsCompletedSuccessfully)
+            pair.Cancel();
+
+        // A normal close leaves the reverse pump alive to carry the acknowledgement.
+        await Task.WhenAll(outgoing, incoming);
+    }
+
+    /// <summary>Forward the original bytes after validation, preserving unknown fields and JSON formatting.</summary>
+    private static async Task Pump(WebSocket from, WebSocket to, CancellationTokenSource pair)
+    {
+        var ct = pair.Token;
         var chunk = new byte[JsonRpc.ChunkBytes];
         using var buffer = new MemoryStream();
 
         while (await JsonRpc.Receive(from, buffer, chunk, ct))
         {
+            if (to.State == WebSocketState.CloseReceived)
+                continue; // Only drain in-flight data until the peer acknowledges close.
+
             var message = buffer.GetBuffer().AsMemory(0, (int)buffer.Length);
             using (var json = JsonDocument.Parse(message))
             {
@@ -90,5 +102,12 @@ internal static class WebSocketBridge
 
             await to.SendAsync(message, WebSocketMessageType.Text, true, ct);
         }
+
+        // Only this pump writes to "to". Bound both the close send and the peer's reply.
+        // Peer-supplied reasons can contain private diagnostics.
+        pair.CancelAfter(TimeSpan.FromSeconds(5));
+        var status = from.CloseStatus is null or WebSocketCloseStatus.Empty
+            ? WebSocketCloseStatus.NormalClosure : from.CloseStatus.Value;
+        await to.CloseOutputAsync(status, null, ct);
     }
 }

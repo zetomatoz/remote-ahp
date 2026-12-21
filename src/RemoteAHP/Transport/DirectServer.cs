@@ -12,7 +12,7 @@ internal enum DirectAuth { None, Token, Bearer }
 /// </summary>
 /// <param name="Endpoint">Server URL including its path, without user information or query.</param>
 /// <param name="Auth">Use the host token query parameter, an HTTP bearer, or neither.</param>
-internal sealed record DirectServer(Uri Endpoint, DirectAuth Auth)
+internal sealed record DirectServer(Uri Endpoint, DirectAuth Auth) : ConnectionTarget
 {
     public static DirectServer Parse(string address, string? auth)
     {
@@ -49,8 +49,7 @@ internal sealed record DirectServer(Uri Endpoint, DirectAuth Auth)
         if (Auth != DirectAuth.None && string.IsNullOrEmpty(credential))
             throw new InvalidOperationException("Missing server credential.");
 
-        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        deadline.CancelAfter(WebSocketTransport.ConnectTimeout);
+        using var deadline = WebSocketTransport.Deadline(ct);
 
         var uri = Auth == DirectAuth.Token ? WebSocketTransport.WithToken(Endpoint, credential!) : Endpoint;
         var bearer = Auth == DirectAuth.Bearer ? credential : null;

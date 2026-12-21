@@ -17,14 +17,13 @@ try
     stage = "Agent Host credential on standard input";
     Func<CancellationToken, Task<ClientWebSocket>> open;
 
-    if (command.Direct is { } direct)
+    if (command.Target is DirectServer direct)
     {
         var credential = direct.Auth == DirectAuth.None ? null : await CredentialInput.ReadDirectCredential();
         open = ct => direct.Open(credential, ct);
     }
-    else
+    else if (command.Target is AzureTarget azure)
     {
-        var azure = command.Azure!;
         var hostToken = await CredentialInput.ReadHostToken();
         stage = "Azure credential configuration (check AZURE_TOKEN_CREDENTIALS and --identity)";
         AzureIdentityProvider tokens;
@@ -39,6 +38,10 @@ try
         }
 
         open = new PrivateIngress(azure.Host, azure.Ip, hostToken, tokens).Open;
+    }
+    else
+    {
+        throw new InvalidOperationException("Unknown destination.");
     }
 
     return await BridgeHost.Run(command, open);

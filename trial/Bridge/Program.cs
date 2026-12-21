@@ -11,7 +11,7 @@ try
         throw new ArgumentException("Expected the trial session and explicit session map.");
 
     var command = ConnectCommand.Parse(args);
-    if (command.Azure is not { Identity: null } target)
+    if (command.Target is not AzureTarget { Identity: null } target)
         throw new ArgumentException("Expected an Azure CLI session.");
 
     var file = args[Array.IndexOf(args, Options.SessionsFile) + 1];

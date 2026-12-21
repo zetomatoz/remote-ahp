@@ -1,7 +1,6 @@
 using System.Net;
 using System.Net.WebSockets;
 using RemoteAHP.Authentication;
-using RemoteAHP.Commands;
 using RemoteAHP.Transport;
 
 namespace RemoteAHP.Trial;
@@ -15,17 +14,12 @@ internal sealed class TrialIngress(
 {
     private readonly Uri endpoint = AzureEndpoints.SandboxUrl(target.Host);
 
-    private SocketsHttpHandler CreateHandler()
-    {
-        var handler = WebSocketTransport.CreateHandler();
-        handler.ConnectCallback = async (_, ct) => await TrialStream.Open(relayId, target.Host, target.Ip, ct);
-        return handler;
-    }
+    private SocketsHttpHandler CreateHandler() =>
+        WebSocketTransport.CreateHandler(async (_, ct) => await TrialStream.Open(relayId, target.Host, target.Ip, ct));
 
     public async Task<ClientWebSocket> Open(CancellationToken ct)
     {
-        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        deadline.CancelAfter(WebSocketTransport.ConnectTimeout);
+        using var deadline = WebSocketTransport.Deadline(ct);
         var bearer = await tokens.GetTokenAsync(deadline.Token);
         var uri = WebSocketTransport.WithToken(endpoint, hostToken);
         return await WebSocketTransport.Open(uri, bearer.Value, CreateHandler(), deadline.Token);
@@ -36,7 +30,7 @@ internal sealed class TrialIngress(
         await ExpectDenial(null, HttpStatusCode.Unauthorized);
         await ExpectDenial("invalid", HttpStatusCode.Unauthorized);
 
-        using var deadline = new CancellationTokenSource(WebSocketTransport.ConnectTimeout);
+        using var deadline = WebSocketTransport.Deadline();
         var valid = await tokens.GetTokenAsync(deadline.Token);
         await ExpectDenial(valid.Value, HttpStatusCode.Forbidden);
         Console.Error.WriteLine("PASS missing and invalid Entra bearer 401/401, missing host token 403");
@@ -45,7 +39,7 @@ internal sealed class TrialIngress(
     // None of these requests carries the host key. Only the valid bearer should reach the host.
     private async Task ExpectDenial(string? bearer, HttpStatusCode expected)
     {
-        using var deadline = new CancellationTokenSource(WebSocketTransport.ConnectTimeout);
+        using var deadline = WebSocketTransport.Deadline();
         using var http = new HttpMessageInvoker(CreateHandler());
         using var socket = new ClientWebSocket();
         socket.Options.CollectHttpResponseDetails = true;

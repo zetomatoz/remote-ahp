@@ -40,7 +40,7 @@ internal static class SessionResolver
         using var map = JsonDocument.Parse(data, new JsonDocumentOptions { AllowDuplicateProperties = false });
         var hosts = new HashSet<string>();
         var ids = new HashSet<Guid>();
-        var targets = new Dictionary<string, (string, IPAddress)>();
+        (string Host, IPAddress Ip)? selected = null;
 
         foreach (var row in map.RootElement.EnumerateObject())
         {
@@ -54,9 +54,11 @@ internal static class SessionResolver
             if (!hosts.Add(target.Host))
                 throw new InvalidDataException("Duplicate session host.");
 
-            targets.Add(row.Name, target);
+            // Keep validating the remaining entries even after finding the requested alias.
+            if (row.Name == name)
+                selected = target;
         }
 
-        return targets[name];
+        return selected ?? throw new KeyNotFoundException("Unknown session.");
     }
 }

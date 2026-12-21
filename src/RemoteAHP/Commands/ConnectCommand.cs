@@ -1,24 +1,12 @@
-using System.Net;
 using System.Text.RegularExpressions;
+using RemoteAHP.Integrations;
 using RemoteAHP.Sessions;
 using RemoteAHP.Transport;
 
 namespace RemoteAHP.Commands;
 
-/// <summary>A private sandbox destination resolved before any credential is read.</summary>
-/// <param name="Host">DNS name used for TLS and HTTP routing.</param>
-/// <param name="Ip">Approved private endpoint address to pin after checking DNS.</param>
-/// <param name="Identity">Optional client ID of a specific user-assigned managed identity.</param>
-/// <param name="FoundryAccount">Optional account for a fresh host with no model source.</param>
-internal sealed record AzureTarget(string Host, IPAddress Ip, Guid? Identity, string? FoundryAccount);
-
 /// <summary>One upstream route and one way to deliver the local endpoint to the client.</summary>
-/// <param name="Azure">Set for a named session or an explicit ACA host/IP pair.</param>
-/// <param name="Direct">Set for a WebSocket URL, independent of any cloud provider.</param>
-/// <param name="EndpointPath">New private file to create instead of a VS Code profile.</param>
-/// <param name="Stdio">Deliver the local URL over a redirected pipe instead.</param>
-internal sealed record ConnectCommand(
-    AzureTarget? Azure, DirectServer? Direct, string? EndpointPath, bool Stdio)
+internal sealed record ConnectCommand(ConnectionTarget Target, EndpointDelivery Delivery)
 {
 #if AZURE_BROKER
     const string BrokerStatus = "enabled";
@@ -50,11 +38,7 @@ internal sealed record ConnectCommand(
             throw new ArgumentException("Missing destination.");
 
         var flags = ReadOptions(args, connect ? 2 : 0);
-        var file = flags.GetValueOrDefault(Options.EndpointFile);
-        var stdio = flags.ContainsKey(Options.Stdio);
-
-        if (flags.Keys.Count(Options.IsOutput) > 1 || (stdio && !Console.IsOutputRedirected))
-            throw new ArgumentException("Invalid endpoint output.");
+        var delivery = ParseDelivery(flags);
 
         if (connect && args[1].Contains("://"))
         {
@@ -62,7 +46,7 @@ internal sealed record ConnectCommand(
                 throw new ArgumentException("Azure options require an ACA destination.");
 
             var direct = DirectServer.Parse(args[1], flags.GetValueOrDefault(Options.Auth));
-            return new(null, direct, file, stdio);
+            return new(direct, delivery);
         }
 
         if (connect)
@@ -71,7 +55,24 @@ internal sealed record ConnectCommand(
             flags.TryAdd(Options.SessionsFile, SessionResolver.DefaultPath);
         }
 
-        return new(ParseAzure(flags), null, file, stdio);
+        return new(ParseAzure(flags), delivery);
+    }
+
+    private static EndpointDelivery ParseDelivery(Dictionary<string, string> flags)
+    {
+        if (flags.Keys.Count(Options.IsOutput) > 1)
+            throw new ArgumentException("Conflicting endpoint outputs.");
+
+        if (flags.ContainsKey(Options.Stdio))
+        {
+            if (!Console.IsOutputRedirected)
+                throw new ArgumentException("Endpoint pipe requires redirected output.");
+            return new EndpointDelivery.Pipe();
+        }
+
+        return flags.TryGetValue(Options.EndpointFile, out var path)
+            ? new EndpointDelivery.File(path)
+            : new EndpointDelivery.Profile();
     }
 
     private static Dictionary<string, string> ReadOptions(string[] args, int start)

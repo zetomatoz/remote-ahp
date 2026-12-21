@@ -1,7 +1,6 @@
 using System.Net.WebSockets;
 using System.Security.Cryptography;
 using RemoteAHP.Commands;
-using RemoteAHP.Integrations;
 using RemoteAHP.Models;
 using RemoteAHP.Transport;
 
@@ -21,30 +20,28 @@ internal static class BridgeHost
         {
             await using var app = WebSocketBridge.Create();
             var shutdown = app.Lifetime.ApplicationStopping;
-            var account = command.Azure?.FoundryAccount;
-
-            // Only a model source needs a socket before the first local client arrives.
             stage = "remote Agent Host connection";
-            using var registration = account == null ? null : await open(shutdown);
-            var foundry = registration == null ? null : new FoundryRegistration(registration);
-            stage = "Foundry registration";
-            if (foundry != null)
-                await foundry.Register(account!, shutdown);
+            var account = (command.Target as AzureTarget)?.FoundryAccount;
+            using var socket = account == null ? null : await open(shutdown);
+            FoundryRegistration? registration = null;
+            if (account != null && socket != null)
+            {
+                stage = "Foundry registration";
+                registration = new FoundryRegistration(socket);
+                await registration.Register(account, shutdown);
+            }
 
             stage = ListenerStage;
-            var secret = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-            WebSocketBridge.Map(app, secret, open);
-            await app.StartAsync();
+            var secret = await StartListener(app, open);
 
-            stage = command.Stdio ? "local endpoint pipe"
-                : command.EndpointPath != null ? "local endpoint file" : "VS Code profile";
-            DeliverEndpoint(command, WebSocketBridge.LocalAddress(app), secret);
+            stage = command.Delivery.Stage;
+            command.Delivery.Publish(WebSocketBridge.LocalAddress(app), secret);
 
             stage = "bridge lifetime";
-            if (foundry == null)
+            if (registration == null)
                 await app.WaitForShutdownAsync();
             else
-                await KeepRegistrationAlive(app, foundry, shutdown);
+                await KeepRegistrationAlive(app, registration, shutdown);
 
             return 0;
         }
@@ -54,24 +51,12 @@ internal static class BridgeHost
         }
     }
 
-    private static void DeliverEndpoint(ConnectCommand command, string address, string secret)
+    private static async Task<string> StartListener(WebApplication app, Func<CancellationToken, Task<ClientWebSocket>> open)
     {
-        if (command.Stdio)
-        {
-            using var output = Console.OpenStandardOutput();
-            EndpointFile.Write(output, address, secret);
-            output.WriteByte((byte)'\n');
-            output.Flush();
-        }
-        else if (command.EndpointPath is string path)
-        {
-            EndpointFile.Create(path, address, secret);
-            Console.Error.WriteLine("Local WebSocket endpoint ready. Keep the endpoint file private.");
-        }
-        else
-        {
-            VSCodeProfile.LaunchInstructions(address, secret);
-        }
+        var secret = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+        WebSocketBridge.Map(app, secret, open);
+        await app.StartAsync();
+        return secret;
     }
 
     private static async Task KeepRegistrationAlive(

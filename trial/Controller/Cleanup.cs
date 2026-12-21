@@ -11,7 +11,7 @@ public sealed partial class SandboxTrial
     private JsonArray Deployments() =>
         Az("deployment", "group", "list", "-g", rg, "--query", $"[?name=='{deployment}'].name").AsArray();
 
-    private void Cleanup()
+    private bool Cleanup()
     {
         var errors = new List<string>();
 
@@ -32,12 +32,23 @@ public sealed partial class SandboxTrial
         Attempt("trial sandbox", RemoveSandbox);
         Attempt("trial deployment", RemoveDeployment);
 
-        if (errors.Count > 0)
-            throw new InvalidOperationException("Inspect: " + string.Join(", ", errors));
+        if (errors.Count == 0)
+        {
+            Attempt("local host key", () =>
+            {
+                if (Directory.Exists(dir) && new DirectoryInfo(dir).LinkTarget == null)
+                    File.Delete(Path.Combine(dir, "host.key"));
+            });
+        }
 
-        if (Directory.Exists(dir) && new DirectoryInfo(dir).LinkTarget == null)
-            File.Delete(Path.Combine(dir, "host.key"));
+        if (errors.Count > 0)
+        {
+            Console.Error.WriteLine($"Cleanup incomplete for {run}. Inspect: {string.Join(", ", errors)}.");
+            return false;
+        }
+
         Console.WriteLine($"PASS cleanup {run}");
+        return true;
     }
 
     private void RemoveClient()

@@ -1,6 +1,4 @@
-using System.Diagnostics;
 using System.Text.Json.Nodes;
-using System.Text.RegularExpressions;
 
 namespace RemoteAHP.Trial;
 
@@ -28,33 +26,14 @@ public sealed partial class SandboxTrial
 
     private static string Run(string file, params string[] words)
     {
-        var start = new ProcessStartInfo(file)
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(7));
+        try
         {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false
-        };
-        foreach (var word in words)
-            start.ArgumentList.Add(word);
-
-        start.Environment["AZURE_LOGGING_ENABLE_LOG_FILE"] = "false";
-        using var process = Process.Start(start)!;
-        var stdout = process.StandardOutput.ReadToEndAsync();
-        var stderr = process.StandardError.ReadToEndAsync();
-
-        if (!process.WaitForExit(TimeSpan.FromMinutes(7)))
-        {
-            process.Kill(true);
-            throw new TimeoutException();
+            return TrialCommand.RunAsync(file, timeout.Token, words).GetAwaiter().GetResult().Trim();
         }
-
-        if (process.ExitCode != 0)
+        catch (OperationCanceledException error) when (timeout.IsCancellationRequested)
         {
-            var code = Regex.Match(stderr.Result, @"\b(?:[A-Z][A-Za-z]+(?:Failed|Error|Forbidden|NotFound)|AADSTS\d+)\b");
-            Console.Error.WriteLine($"{file} {words[0]} exit {process.ExitCode} {code.Value}");
-            throw new IOException();
+            throw new TimeoutException("Trial command timed out.", error);
         }
-
-        return stdout.Result.Trim();
     }
 }

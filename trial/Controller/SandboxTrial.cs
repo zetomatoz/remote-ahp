@@ -42,8 +42,7 @@ public sealed partial class SandboxTrial
             switch (command)
             {
                 case "down":
-                    Cleanup();
-                    return 0;
+                    return Cleanup() ? 0 : 1;
                 case "evidence":
                     return CountFoundryRequests() >= 2 ? 0 : 1;
                 case "check":

@@ -71,7 +71,8 @@ jobs:
           dotnet build RemoteAHP.slnx
           dotnet format RemoteAHP.slnx --verify-no-changes --no-restore
           dotnet build tests/standalone.cs
-          dotnet build trial/trial.cs
+          dotnet build trial/trial.cs -o "$RUNNER_TEMP/trial-check"
+          bash tests/trial-cleanup.sh "$RUNNER_TEMP/trial-check/trial"
           dotnet build trial/relay.cs
       - name: Windows VDI packages and offline checks
         if: runner.os == 'Windows'

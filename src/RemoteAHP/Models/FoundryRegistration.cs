@@ -1,5 +1,4 @@
 using System.Net.WebSockets;
-using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using RemoteAHP.Transport;
@@ -17,7 +16,7 @@ internal sealed class FoundryRegistration(ClientWebSocket socket)
     private const string Channel = "channel";
     private const string Sources = "modelSources";
 
-    private int requestId;
+    private readonly JsonRpcClient rpc = new(socket);
 
     /// <summary>Only register on an empty host. Never replace an existing model configuration.</summary>
     public async Task Register(string account, CancellationToken ct)
@@ -26,7 +25,7 @@ internal sealed class FoundryRegistration(ClientWebSocket socket)
         timeout.CancelAfter(TimeSpan.FromSeconds(45));
         var cancel = timeout.Token;
 
-        var hello = await Request("initialize", new()
+        var hello = await rpc.Request("initialize", new()
         {
             [Channel] = Root,
             ["clientId"] = Guid.NewGuid().ToString(),
@@ -36,15 +35,15 @@ internal sealed class FoundryRegistration(ClientWebSocket socket)
         if ((string?)hello["protocolVersion"] != Protocol)
             throw new InvalidDataException("Unsupported registration protocol.");
 
-        if ((await State(cancel))[Sources] is JsonArray { Count: > 0 })
+        if (ModelSources(await State(cancel)) is { Count: > 0 })
             throw new InvalidDataException("The host already has a model source.");
 
-        await Send("dispatchAction", new()
+        await rpc.Notify("dispatchAction", new()
         {
             [Channel] = Root,
             ["clientSeq"] = 1,
             ["action"] = FoundryModel.RegistrationAction(account)
-        }, cancel, request: false);
+        }, cancel);
 
         while (!await Ready(cancel))
             await Task.Delay(TimeSpan.FromMilliseconds(500), cancel);
@@ -52,10 +51,19 @@ internal sealed class FoundryRegistration(ClientWebSocket socket)
         Console.Error.WriteLine($"Foundry model registered: {FoundryModel.Deployment} (AHP {Protocol}).");
     }
 
+    private static JsonArray? ModelSources(JsonObject state)
+    {
+        // A fresh host can omit this optional field. A malformed field is not an empty host.
+        if (!state.TryGetPropertyValue(Sources, out var sources))
+            return null;
+
+        return sources as JsonArray ?? throw new InvalidDataException("Invalid model sources.");
+    }
+
     private async Task<bool> Ready(CancellationToken ct)
     {
         var state = await State(ct);
-        if (state[Sources] is not JsonArray { Count: 1 } sources || (string?)sources[0]?["id"] != FoundryModel.Source)
+        if (ModelSources(state) is not { Count: 1 } sources || (string?)sources[0]?["id"] != FoundryModel.Source)
             return false;
 
         var models = (state["agents"]?.AsArray() ?? [])
@@ -66,47 +74,16 @@ internal sealed class FoundryRegistration(ClientWebSocket socket)
             (string?)model?["id"] ?? "", $"^modelsource~[a-f0-9]+/{Regex.Escape(FoundryModel.Deployment)}$")) == 1;
     }
 
-    private async Task<JsonNode> State(CancellationToken ct)
+    private async Task<JsonObject> State(CancellationToken ct)
     {
-        var result = await Request("subscribe", new() { [Channel] = Root }, ct);
-        return result["snapshot"]?["state"] ?? result["state"] ?? result;
-    }
+        var result = await rpc.Request("subscribe", new() { [Channel] = Root }, ct);
+        if (result.TryGetPropertyValue("snapshot", out var snapshot))
+            return snapshot?["state"] as JsonObject ?? throw new InvalidDataException("Invalid root snapshot.");
 
-    private async Task Send(string method, JsonObject parameters, CancellationToken ct, bool request = true)
-    {
-        var message = new JsonObject
-        {
-            [JsonRpc.VersionField] = JsonRpc.Version,
-            [JsonRpc.Method] = method,
-            [JsonRpc.Params] = parameters
-        };
-        if (request)
-            message[JsonRpc.Id] = ++requestId;
+        if (result.TryGetPropertyValue("state", out var state))
+            return state as JsonObject ?? throw new InvalidDataException("Invalid root state.");
 
-        var bytes = Encoding.UTF8.GetBytes(message.ToJsonString());
-        await socket.SendAsync(bytes.AsMemory(), WebSocketMessageType.Text, true, ct);
-    }
-
-    // Only one request is outstanding. Ignore unrelated notifications and responses.
-    private async Task<JsonNode> Request(string method, JsonObject parameters, CancellationToken ct)
-    {
-        await Send(method, parameters, ct);
-        var chunk = new byte[JsonRpc.ChunkBytes];
-        using var data = new MemoryStream();
-
-        while (await JsonRpc.Receive(socket, data, chunk, ct))
-        {
-            var message = JsonNode.Parse(data.GetBuffer().AsSpan(0, (int)data.Length))!;
-            if (message[JsonRpc.Method] != null || message[JsonRpc.Id]?.ToString() != requestId.ToString())
-                continue;
-
-            if ((string?)message[JsonRpc.VersionField] != JsonRpc.Version || message[JsonRpc.Error] != null)
-                throw new InvalidDataException("Model registration request failed.");
-
-            return message[JsonRpc.Result]!;
-        }
-
-        throw new EndOfStreamException();
+        return result;
     }
 
     /// <summary>Drain notifications until shutdown or loss of the contributing session.</summary>

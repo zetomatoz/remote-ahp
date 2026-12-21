@@ -35,8 +35,21 @@ internal static class SessionChecks
         var selected = SessionResolver.Resolve(Encoding.UTF8.GetBytes(map), "fix");
         if (!selected.Ip.Equals(IPAddress.Parse("10.203.1.4"))) throw new InvalidOperationException();
 
-        foreach (var invalid in new[] { map.Replace("10.203.1.4", "127.0.0.1"),
-            map.Replace("azurecontainerapps.io", "example.org"), "{\"fix\":" + row + ",\"other\":" + row + "}" })
+        var differentHost = row.Replace("fix--", "other--");
+        var differentId = row.Replace("aaaaaaaa", "bbbbbbbb");
+        string WithOther(string other) => "{\"fix\":" + row + ",\"other\":" + other + "}";
+        var valid = WithOther(differentHost.Replace("aaaaaaaa", "bbbbbbbb"));
+        var other = SessionResolver.Resolve(Encoding.UTF8.GetBytes(valid), "other");
+        if (other.Host != "other--8080.env.eastus2.azurecontainerapps.io")
+            throw new InvalidOperationException("Selected the wrong session.");
+
+        foreach (var invalid in new[]
+        {
+            map.Replace("10.203.1.4", "127.0.0.1"),
+            map.Replace("azurecontainerapps.io", "example.org"),
+            WithOther(differentHost), // Duplicate ID alone, after the requested alias.
+            WithOther(differentId)    // Duplicate host alone.
+        })
         {
             try
             {

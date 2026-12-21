@@ -17,8 +17,7 @@ internal sealed class PrivateIngress(string host, IPAddress ip, string key, IAcc
 {
     public async Task<ClientWebSocket> Open(CancellationToken ct)
     {
-        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        deadline.CancelAfter(WebSocketTransport.ConnectTimeout);
+        using var deadline = WebSocketTransport.Deadline(ct);
 
         var answers = await Dns.GetHostAddressesAsync(host, deadline.Token);
         if (answers.Length == 0 || answers.Any(address => !address.Equals(ip)))
@@ -26,8 +25,7 @@ internal sealed class PrivateIngress(string host, IPAddress ip, string key, IAcc
 
         var bearer = await tokens.GetTokenAsync(deadline.Token);
         var endpoint = WebSocketTransport.WithToken(AzureEndpoints.SandboxUrl(host), key);
-        var handler = WebSocketTransport.CreateHandler();
-        handler.ConnectCallback = ConnectPrivateEndpoint;
+        var handler = WebSocketTransport.CreateHandler(ConnectPrivateEndpoint);
         return await WebSocketTransport.Open(endpoint, bearer.Value, handler, deadline.Token);
     }
 
