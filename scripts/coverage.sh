@@ -3,7 +3,7 @@
 set -euo pipefail
 out="$PWD/TestResults/coverage"
 mkdir -p "$out"
-rm -f "$out/coverage.json" "$out/coverage.cobertura.xml" "$out/index.html"
+rm -f "$out/coverage.json" "$out/coverage.cobertura.xml" "$out/index.html" "$out/production.html" "$out/trial.html"
 work=$(mktemp -d)
 export COVERAGE_BUILD="$work"
 trap 'rm -rf "$work"' EXIT
@@ -23,5 +23,8 @@ result=0
     --target /bin/bash --targetargs "tests/coverage-suite.sh" \
     --format json --format cobertura --output "$out/coverage" || result=$?
 test -f "$out/coverage.json"
-python3 scripts/coverage-report.py "$out"
+# CI checks each scope separately. Still publish diagnostics if the suite failed.
+if [[ ${1:-} != --collect-only || $result != 0 ]]; then
+    python3 scripts/coverage-report.py "$out"
+fi
 exit "$result"

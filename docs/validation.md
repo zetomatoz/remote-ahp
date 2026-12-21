@@ -95,8 +95,15 @@ tests plus isolated trial commands. No Azure credentials are needed. Use Linux
 with loopback port 443 available for the full file-descriptor relay scenario.
 The macOS run checks the relay DNS guard and skips the Linux adapter exchange.
 
-Open `TestResults/coverage/index.html` for annotated source. GitHub Actions
-publishes it with Coverlet JSON and Cobertura XML as `remote-ahp-coverage`.
+GitHub Actions collects coverage once, then checks production, trial and
+overall thresholds in separate steps. Each step reports its own result in
+the job summary, even if another scope falls below its threshold.
+
+Open `TestResults/coverage/production.html` for the client or
+`TestResults/coverage/trial.html` for the trial controller and transport.
+The combined report remains at `TestResults/coverage/index.html`. All three
+reports include annotated source. GitHub Actions publishes them alongside
+the combined Coverlet JSON and Cobertura XML in `remote-ahp-coverage`.
 The report counts a source line or branch once even when the same file is
 compiled into two programs. Raw assembly totals count both copies of
 `TrialCommand.cs`. The intentional failure fixture and test code are excluded.

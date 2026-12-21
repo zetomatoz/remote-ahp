@@ -24,8 +24,17 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '10.0.x'
-      - name: Measure managed C# coverage and enforce thresholds
-        run: bash scripts/coverage.sh
+      - name: Measure managed C# coverage
+        id: measure
+        run: bash scripts/coverage.sh --collect-only
+      - name: Check production coverage
+        run: python3 scripts/coverage-report.py TestResults/coverage --scope production
+      - name: Check trial coverage
+        if: ${{ !cancelled() && steps.measure.outcome == 'success' }}
+        run: python3 scripts/coverage-report.py TestResults/coverage --scope trial
+      - name: Check overall coverage
+        if: ${{ !cancelled() && steps.measure.outcome == 'success' }}
+        run: python3 scripts/coverage-report.py TestResults/coverage --scope overall
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
