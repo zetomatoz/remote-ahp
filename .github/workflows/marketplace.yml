@@ -1,0 +1,74 @@
+name: VS Code Marketplace
+
+on:
+  push:
+    tags: ['vscode-v*']
+  # Manual runs exercise the entire pipeline except the actual upload.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: remote-ahp-marketplace
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.repository == 'zetomatoz/remote-ahp' && (github.event_name == 'push' || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check release version and history
+        run: |
+          git merge-base --is-ancestor HEAD origin/main
+          version=$(jq -er '.version' extensions/vscode/package.json)
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" != "refs/tags/vscode-v$version" ]]; then
+            echo "::error::Expected tag vscode-v$version for this commit"
+            exit 1
+          fi
+
+  build:
+    needs: check
+    uses: ./.github/workflows/clients.yml
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: marketplace
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: extensions/vscode
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: remote-ahp-vscode-*
+          path: dist/marketplace
+      - name: Verify all four VSIX packages
+        run: node verify-release.cjs ../../dist/marketplace
+      - name: Test trusted publishing without an upload
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          node --input-type=module <<'NODE'
+          import { getOIDCCredential } from '@vscode/vsce/out/oidc.js';
+          await getOIDCCredential('zetomatoz');
+          console.log('Marketplace accepted the GitHub identity. No packages uploaded.');
+          NODE
+      - name: Publish tested packages
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/vscode-v')
+        run: ./node_modules/.bin/vsce publish --oidc --skip-duplicate --packagePath ../../dist/marketplace/*/*.vsix

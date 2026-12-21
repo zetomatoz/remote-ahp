@@ -118,7 +118,7 @@
   "devDependencies": {
     "@types/node": "^22.0.0",
     "@types/vscode": "1.100.0",
-    "@vscode/vsce": "^3.6.0",
+    "@vscode/vsce": "4.1.1",
     "typescript": "^5.9.3"
   },
   "icon": "media/icon.png",
