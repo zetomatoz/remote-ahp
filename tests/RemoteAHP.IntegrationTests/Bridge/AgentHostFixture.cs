@@ -9,6 +9,7 @@ namespace RemoteAHP.IntegrationTests.Bridge;
 // TUnit creates one fixture per case, with a fresh loopback port.
 public abstract class AgentHostFixture
 {
+    private protected ModelHost Model { get; } = new();
     private WebApplication server = null!;
     protected string Address => WebSocketBridge.LocalAddress(server);
 
@@ -18,7 +19,7 @@ public abstract class AgentHostFixture
         server = WebSocketBridge.Create();
         server.Map("/direct", branch => branch.Run(CheckHandshake));
         server.Map("/echo", branch => branch.Run(Echo));
-        server.Map("/model", branch => branch.Run(ModelHost.Respond));
+        server.Map("/model", branch => branch.Run(Model.Respond));
         await server.StartAsync(ct);
     }
 

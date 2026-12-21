@@ -24,7 +24,9 @@ public sealed partial class SandboxTrial
     private JsonNode Output(string name) =>
         Az("deployment", "group", "show", "-g", rg, "-n", name)["properties"]!["outputs"]!;
 
-    private static string Run(string file, params string[] words)
+    private string Run(string file, params string[] words) => execute(file, words);
+
+    private static string RunProcess(string file, string[] words)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(7));
         try

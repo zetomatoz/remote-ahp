@@ -39,4 +39,37 @@ public class SessionResolverTests
         var map = Encoding.UTF8.GetBytes("{\"fix\":" + Row.Replace(oldValue, newValue) + "}");
         await Assert.That(() => SessionResolver.Resolve(map, "fix")).Throws<InvalidDataException>();
     }
+
+    [Test]
+    [Arguments("172.16.0.0")]
+    [Arguments("172.31.255.255")]
+    [Arguments("192.168.0.1")]
+    [Arguments("10.255.255.255")]
+    public async Task AcceptsPrivateRangeBoundaries(string ip)
+    {
+        var target = SessionResolver.Destination("demo.env.azurecontainerapps.io", ip);
+        await Assert.That(target.Ip.ToString()).IsEqualTo(ip);
+    }
+
+    [Test]
+    [Arguments("172.15.255.255")]
+    [Arguments("192.169.0.0")]
+    [Arguments("192.167.255.255")]
+    public async Task RejectsAddressesJustOutsidePrivateRanges(string ip)
+    {
+        await Assert.That(() => SessionResolver.Destination("demo.env.azurecontainerapps.io", ip)).Throws<InvalidDataException>();
+    }
+
+    [Test]
+    public async Task RejectsOverlongNamesAndExtraFields()
+    {
+        var host = string.Concat(Enumerable.Repeat(new string('a', 60) + ".", 4)) + "azurecontainerapps.io";
+        await Assert.That(() => SessionResolver.Destination(host, "10.0.0.1")).Throws<InvalidDataException>();
+        var entry = Row.Insert(1, "\"unused\":true,");
+        var extra = Encoding.UTF8.GetBytes("{\"fix\":" + entry + "}");
+        await Assert.That(() => SessionResolver.Resolve(extra, "fix")).Throws<InvalidDataException>();
+        var alias = new string('a', 64);
+        var map = Encoding.UTF8.GetBytes("{\"" + alias + "\":" + Row + "}");
+        await Assert.That(() => SessionResolver.Resolve(map, alias)).Throws<InvalidDataException>();
+    }
 }

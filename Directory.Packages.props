@@ -2,6 +2,7 @@
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
     <CentralPackageVersionOverrideEnabled>false</CentralPackageVersionOverrideEnabled>
+    <CoverletConsoleVersion>10.1.1</CoverletConsoleVersion>
     <RemoteAhpRuntimeVersion>10.0.16</RemoteAhpRuntimeVersion>
   </PropertyGroup>
 

@@ -130,4 +130,78 @@ public class RelayTests
         await sender.SendAsync(chunk.AsMemory(0, 1), WebSocketMessageType.Text, true, ct);
         await Assert.That(() => read).Throws<InvalidDataException>();
     }
+
+    [Test]
+    [Arguments("binary", true)]
+    [Arguments("malformed", false)]
+    [Arguments("version", true)]
+    [Arguments("version", false)]
+    public async Task InvalidFrameEndsBothPumpsWithoutForwarding(string problem, bool outbound, CancellationToken ct)
+    {
+        await using var bridge = WebSocketBridge.Create();
+        WebSocketBridge.Map(bridge, "test", token => target.Open(null, token));
+        await bridge.StartAsync(ct);
+        try
+        {
+            using var client = await Connect(bridge, ct);
+            var peer = await peers.Reader.ReadAsync(ct);
+            var from = outbound ? (WebSocket)client : peer;
+            var to = outbound ? peer : client;
+            var payload = problem == "malformed" ? "{"u8.ToArray() : """{"jsonrpc":"1.0"}"""u8.ToArray();
+            var kind = problem == "binary" ? WebSocketMessageType.Binary : WebSocketMessageType.Text;
+            await from.SendAsync(payload.AsMemory(), kind, true, ct);
+            await ExpectDisconnect(to, ct);
+            await ExpectDisconnect(from, ct);
+        }
+        finally { await bridge.StopAsync(ct); }
+    }
+
+    [Test, Timeout(15000)]
+    public async Task MissingCloseAcknowledgementIsBounded(CancellationToken ct)
+    {
+        await using var bridge = WebSocketBridge.Create();
+        WebSocketBridge.Map(bridge, "test", token => target.Open(null, token));
+        await bridge.StartAsync(ct);
+        try
+        {
+            using var client = await Connect(bridge, ct);
+            var peer = await peers.Reader.ReadAsync(ct);
+            await client.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "sensitive", ct);
+            await ExpectClose(peer, ct);
+            await peer.SendAsync("""{"jsonrpc":"2.0"}"""u8.ToArray().AsMemory(), WebSocketMessageType.Text, true, ct);
+            await ExpectDisconnect(client, ct);
+        }
+        finally { await bridge.StopAsync(ct); }
+    }
+
+    [Test]
+    public async Task OrdinaryHttpRequestCannotStartUpstream(CancellationToken ct)
+    {
+        using var http = new HttpClient(new SocketsHttpHandler { UseProxy = false });
+        await using var bridge = WebSocketBridge.Create();
+        var attempts = 0;
+        WebSocketBridge.Map(bridge, "test", token =>
+        {
+            attempts++;
+            return target.Open(null, token);
+        });
+        await bridge.StartAsync(ct);
+        try
+        {
+            using var response = await http.GetAsync(bridge.Urls.Single() + "/?tkn=test", ct);
+            await Assert.That((int)response.StatusCode).IsEqualTo(403);
+            await Assert.That(attempts).IsEqualTo(0);
+        }
+        finally { await bridge.StopAsync(ct); }
+    }
+
+    private static async Task ExpectDisconnect(WebSocket socket, CancellationToken ct)
+    {
+        try
+        {
+            var frame = await socket.ReceiveAsync(new byte[128].AsMemory(), ct);
+            await Assert.That(frame.MessageType).IsEqualTo(WebSocketMessageType.Close);
+        }
+        catch (WebSocketException) when (!ct.IsCancellationRequested) { }
+    }
 }

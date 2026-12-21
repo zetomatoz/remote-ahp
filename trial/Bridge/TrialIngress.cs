@@ -10,19 +10,19 @@ namespace RemoteAHP.Trial;
 /// TLS still terminates at ACA ingress. Only this trial client sends deliberate denials.
 /// </summary>
 internal sealed class TrialIngress(
-    AzureTarget target, string relayId, string hostToken, IAccessTokenProvider tokens)
+    Uri endpoint, string hostToken, IAccessTokenProvider tokens, Func<SocketsHttpHandler> createHandler)
 {
-    private readonly Uri endpoint = AzureEndpoints.SandboxUrl(target.Host);
-
-    private SocketsHttpHandler CreateHandler() =>
-        WebSocketTransport.CreateHandler(async (_, ct) => await TrialStream.Open(relayId, target.Host, target.Ip, ct));
+    public TrialIngress(AzureTarget target, string relayId, string hostToken, IAccessTokenProvider tokens)
+        : this(AzureEndpoints.SandboxUrl(target.Host), hostToken, tokens, () =>
+            WebSocketTransport.CreateHandler(async (_, ct) => await TrialStream.Open(relayId, target.Host, target.Ip, ct)))
+    { }
 
     public async Task<ClientWebSocket> Open(CancellationToken ct)
     {
         using var deadline = WebSocketTransport.Deadline(ct);
         var bearer = await tokens.GetTokenAsync(deadline.Token);
         var uri = WebSocketTransport.WithToken(endpoint, hostToken);
-        return await WebSocketTransport.Open(uri, bearer.Value, CreateHandler(), deadline.Token);
+        return await WebSocketTransport.Open(uri, bearer.Value, createHandler(), deadline.Token);
     }
 
     public async Task VerifyDenials()
@@ -40,7 +40,7 @@ internal sealed class TrialIngress(
     private async Task ExpectDenial(string? bearer, HttpStatusCode expected)
     {
         using var deadline = WebSocketTransport.Deadline();
-        using var http = new HttpMessageInvoker(CreateHandler());
+        using var http = new HttpMessageInvoker(createHandler());
         using var socket = new ClientWebSocket();
         socket.Options.CollectHttpResponseDetails = true;
 

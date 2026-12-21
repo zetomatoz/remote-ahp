@@ -11,6 +11,29 @@ permissions:
   contents: read
 
 jobs:
+  coverage:
+    name: C# coverage
+    runs-on: ubuntu-24.04
+    # Isolate the adapter's loopback port 443 and Linux file descriptors.
+    container: python:3.12-bookworm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+      - name: Measure managed C# coverage and enforce thresholds
+        run: bash scripts/coverage.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: remote-ahp-coverage
+          path: TestResults/coverage/
+          if-no-files-found: error
+          retention-days: 14
+
   package:
     name: Test and package ${{ matrix.rid }}
     runs-on: ${{ matrix.runner }}

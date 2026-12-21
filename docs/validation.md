@@ -58,7 +58,7 @@ Earlier experiments are archived in Git at `ca1a8b6`.
 ## Running checks from this checkout
 
 Run these commands from the repository root with the .NET 10 SDK. The first
-runs the offline TUnit suite. The second selects just the 68 CLI cases.
+runs the offline TUnit suite. The second selects just the CLI cases.
 The third verifies the intentional trial failure in an isolated workspace.
 
 ```sh
@@ -86,6 +86,32 @@ The results below describe earlier builds. New packages omit `--self-test`,
 `--trial-aci` and `--verify-ingress`. Replace the old `trialAci` editor setting
 with the [trial executable override](../trial/README.md#testing-through-the-vs-code-extension)
 only for off-network development.
+
+## Measuring C# coverage
+
+From the repository root run `bash scripts/coverage.sh` with the .NET 10 SDK,
+Python 3.10 or newer and Bash. The script runs the managed unit and integration
+tests plus isolated trial commands. No Azure credentials are needed. Use Linux
+with loopback port 443 available for the full file-descriptor relay scenario.
+The macOS run checks the relay DNS guard and skips the Linux adapter exchange.
+
+Open `TestResults/coverage/index.html` for annotated source. GitHub Actions
+publishes it with Coverlet JSON and Cobertura XML as `remote-ahp-coverage`.
+The report counts a source line or branch once even when the same file is
+compiled into two programs. Raw assembly totals count both copies of
+`TrialCommand.cs`. The intentional failure fixture and test code are excluded.
+The separate platform jobs exercise the shipped executables.
+
+| Scope | Minimum lines | Minimum branches |
+| --- | ---: | ---: |
+| Client | 95% | 90% |
+| Trial controller, shared commands and trial.cs | 85% | — |
+| Trial bridge and relay.cs | 80% | — |
+| All application code | 90% | — |
+
+Change the floors in [coverage-report.py](../scripts/coverage-report.py) as
+coverage improves. The job checks unrounded results and fails if an application
+assembly is missing.
 
 ## Local verification
 

@@ -19,6 +19,11 @@ internal sealed class TrialStream(ClientWebSocket socket) : Stream
     public static async Task<TrialStream> Open(string id, string host, IPAddress ip, CancellationToken ct)
     {
         var client = await RelayTerminal.Open(id, ct);
+        return await Accept(client, host, ip, ct);
+    }
+
+    internal static async Task<TrialStream> Accept(ClientWebSocket client, string host, IPAddress ip, CancellationToken ct)
+    {
         try
         {
             var stream = new TrialStream(client);
@@ -41,13 +46,13 @@ internal sealed class TrialStream(ClientWebSocket socket) : Stream
         {
             var line = pending.ToString();
             int index = line.IndexOf('\n');
+            if ((index < 0 ? line.Length : index) > LineLimit) throw new IOException();
             if (index >= 0)
             {
                 pending.Remove(0, index + 1);
                 return line[..index];
             }
 
-            if (line.Length > LineLimit) throw new IOException();
             var frame = await socket.ReceiveAsync(chunk.AsMemory(), ct);
             if (frame.MessageType == WebSocketMessageType.Close) return null;
             pending.Append(Encoding.ASCII.GetString(chunk, 0, frame.Count));

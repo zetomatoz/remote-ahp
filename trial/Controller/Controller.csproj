@@ -5,6 +5,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="RemoteAHP.IntegrationTests" />
     <Compile Include="../TrialCommand.cs" />
   </ItemGroup>
 </Project>

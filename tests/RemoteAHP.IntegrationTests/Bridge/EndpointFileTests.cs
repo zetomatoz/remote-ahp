@@ -8,7 +8,7 @@ namespace RemoteAHP.IntegrationTests.Bridge;
 
 public class EndpointFileTests
 {
-    static void CheckPrivateFile(string path)
+    internal static void CheckPrivateFile(string path)
     {
         if (OperatingSystem.IsWindows())
         {

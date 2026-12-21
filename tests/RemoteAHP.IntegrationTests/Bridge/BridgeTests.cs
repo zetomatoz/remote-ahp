@@ -41,10 +41,7 @@ public class BridgeTests : AgentHostFixture
         }
         finally
         {
-            if (!process.HasExited)
-                process.Kill(entireProcessTree: true);
-
-            await process.WaitForExitAsync();
+            await ClientShutdown.Stop(process);
             if ((await errors).Contains("tkn="))
                 throw new InvalidOperationException("Credential leaked to stderr.");
         }

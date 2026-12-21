@@ -10,6 +10,9 @@
   <ItemGroup>
     <PackageReference Include="TUnit" />
     <ProjectReference Include="../../src/RemoteAHP/RemoteAHP.csproj" />
+    <ProjectReference Include="../../trial/Controller/Controller.csproj" />
+    <ProjectReference Include="../../trial/Bridge/Bridge.csproj" />
+    <None Include="../../trial/sandbox.yaml" Link="sandbox.yaml" CopyToOutputDirectory="PreserveNewest" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 </Project>

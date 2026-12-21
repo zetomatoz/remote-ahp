@@ -6,10 +6,10 @@ namespace RemoteAHP.Trial;
 // One invocation owns one labelled sandbox, its local files and a disposable relay.
 public sealed partial class SandboxTrial
 {
-    private readonly string sub = Guid.Parse(Env("SUBSCRIPTION")).ToString();
-    private readonly string group = Env("GROUP");
-    private readonly string rg = Env("RG");
-    private readonly string account = Env("FOUNDRY");
+    private readonly string sub, group, rg, account;
+    private readonly Func<string, string[], string> execute;
+    internal Action<TimeSpan> Delay { get; init; } = Thread.Sleep;
+    internal string ManifestPath { get; init; } = "sandbox.yaml";
     private readonly string run;
     private readonly string dir;
     private readonly string client;
@@ -21,12 +21,19 @@ public sealed partial class SandboxTrial
     private string? sid;
     private bool created;
 
-    public SandboxTrial(string? runId)
+    public SandboxTrial(string? runId) : this(runId, Env, Path.GetTempPath(), RunProcess) { }
+
+    internal SandboxTrial(string? runId, Func<string, string> env, string root, Func<string, string[], string> execute)
     {
+        this.execute = execute;
+        sub = Guid.Parse(env("SUBSCRIPTION")).ToString();
+        group = env("GROUP");
+        rg = env("RG");
+        account = env("FOUNDRY");
         run = runId ?? Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(6));
         client = "acawss-pair-" + run;
         deployment = "ahp-" + run;
-        dir = Path.Combine(Path.GetTempPath(), deployment);
+        dir = Path.Combine(root, deployment);
         label = run + "-ahp";
         domain = account + TrialAzure.FoundrySuffix;
     }

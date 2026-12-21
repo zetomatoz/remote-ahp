@@ -9,7 +9,7 @@ public sealed partial class SandboxTrial
     private void CreateSandbox()
     {
         Phase("Starting isolated sandbox");
-        var manifest = File.ReadAllText("sandbox.yaml") +
+        var manifest = File.ReadAllText(ManifestPath) +
             $"\nlabels:\n  trial: \"{label}\"\ncustomerVnetConnectionName: \"{account}\"\n";
         File.WriteAllText(Local("manifest.yaml"), manifest);
 
@@ -50,7 +50,7 @@ public sealed partial class SandboxTrial
         Remote("cd /opt/acawss && (nohup bash -c 'bash setup.sh; echo $? >status' >setup.log 2>&1 </dev/null & echo started)");
         for (int attempt = 0; attempt < 75; attempt++)
         {
-            Thread.Sleep(TimeSpan.FromSeconds(4));
+            Delay(TimeSpan.FromSeconds(4));
             var status = Remote("cd /opt/acawss; cat status 2>/dev/null || echo waiting");
             if (status == "waiting")
                 continue;
@@ -92,7 +92,7 @@ public sealed partial class SandboxTrial
 
         File.WriteAllText(Local("policy.json"), policy.ToJsonString());
         Sandbox("egress", "apply", "--id", sid!, "--file", Local("policy.json"));
-        Thread.Sleep(TimeSpan.FromSeconds(5));
+        Delay(TimeSpan.FromSeconds(5));
 
         var resolutions = Remote("docker exec acawss-dotnet getent ahostsv4 " + domain).Split('\n');
         Check(resolutions.All(row => row.Split(' ')[0] == modelIp));

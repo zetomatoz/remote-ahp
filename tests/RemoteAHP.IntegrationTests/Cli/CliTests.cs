@@ -6,7 +6,7 @@ namespace RemoteAHP.IntegrationTests.Cli;
 
 // Each case launches a separate process. Bound resource use on smaller CI runners.
 [ParallelLimiter<CliTests.ProcessLimit>]
-public class CliTests
+public partial class CliTests
 {
     public class ProcessLimit : TUnit.Core.Interfaces.IParallelLimit
     {
@@ -41,6 +41,8 @@ public class CliTests
     public Task HelpDocumentsUsage(string text) => Check(0, text, "--help");
 
     [Test]
+    [Arguments("--sessions-file")]
+    [Arguments("--host", "--ip")]
     [Arguments("--self-test")]
     [Arguments("--host", Host, "--ip", Ip, "--trial-aci", "test")]
     [Arguments("--host", Host, "--ip", Ip, "--verify-ingress")]
@@ -217,7 +219,7 @@ public class CliTests
                 if (document.RootElement.EnumerateObject().Count() != 1 ||
                     !Regex.IsMatch(url, @"\Aws://127\.0\.0\.1:[0-9]+/\?tkn=[0-9A-F]{64}\z"))
                     throw new Exception("Unexpected endpoint format.");
-                process.Kill();
+                await ClientShutdown.Stop(process);
             }
             await process.WaitForExitAsync(timeout.Token);
             var diagnostics = await errors;

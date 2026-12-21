@@ -6,9 +6,12 @@ using Microsoft.AspNetCore.Http;
 namespace RemoteAHP.IntegrationTests.Foundry;
 
 /// <summary>Serve a single registration handshake without contacting a model or Azure.</summary>
-internal static class ModelHost
+internal sealed class ModelHost
 {
-    public static async Task Respond(HttpContext context)
+    public TaskCompletionSource Polled { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public async Task Respond(HttpContext context)
     {
         using var socket = await context.WebSockets.AcceptWebSocketAsync();
         var ct = context.RequestAborted;
@@ -46,14 +49,34 @@ internal static class ModelHost
             await socket.SendAsync(bytes.AsMemory(5), WebSocketMessageType.Text, true, ct);
         }
 
+        var scenario = context.Request.Path.Value;
+        string? invalid = scenario switch
+        {
+            "/rpc-error" => """{"jsonrpc":"2.0","id":1,"error":{"code":-1}}""",
+            "/rpc-version" => """{"jsonrpc":"1.0","id":1,"result":{}}""",
+            "/rpc-result" => """{"jsonrpc":"2.0","id":1,"result":[]}""",
+            "/rpc-array" => "[]",
+            _ => null
+        };
+        if (invalid != null || scenario == "/closed")
+        {
+            await Receive("initialize");
+            if (invalid != null)
+                await socket.SendAsync(Encoding.UTF8.GetBytes(invalid).AsMemory(), WebSocketMessageType.Text, true, ct);
+            await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "", ct);
+            return;
+        }
+
         // An unrelated response and a notification must not complete a pending request.
         await socket.SendAsync("""{"jsonrpc":"2.0","id":99,"result":{}}"""u8.ToArray().AsMemory(),
             WebSocketMessageType.Text, true, ct);
         await socket.SendAsync("""{"jsonrpc":"2.0","method":"event"}"""u8.ToArray().AsMemory(),
             WebSocketMessageType.Text, true, ct);
-        await Reply("initialize", """{"protocolVersion":"1.2.0"}""");
+        await Reply("initialize", scenario == "/unsupported" ? """{"protocolVersion":"0.1"}""" : """{"protocolVersion":"1.2.0"}""");
+        if (scenario == "/unsupported") return;
         var state = context.Request.Path.Value switch
         {
+            "/bad-state" => """{"state":[]}""",
             "/omitted" => """{"state":{}}""",
             "/bad-snapshot" => """{"snapshot":{}}""",
             "/busy" => """{"state":{"modelSources":[{"id":"existing"}]}}""",
@@ -62,6 +85,7 @@ internal static class ModelHost
         };
         await Reply("subscribe", state);
 
+        if (scenario is "/busy" or "/bad-state" or "/malformed" or "/bad-snapshot") return;
         var dispatch = await Receive("dispatchAction");
         if (dispatch.AsObject().ContainsKey("id"))
             throw new InvalidDataException("Expected a notification without a request ID.");
@@ -74,6 +98,15 @@ internal static class ModelHost
             (string?)model["endpoint"]?["baseUrl"] != "https://example.services.ai.azure.com/openai/v1")
             throw new InvalidDataException("Foundry registration changed.");
 
+        if (scenario is "/delayed" or "/duplicates")
+        {
+            await Reply("subscribe", scenario == "/delayed" ? "{}" : """
+                {"state":{"modelSources":[{"id":"vscode.byok/copilotcli/customendpoint/ACA%20Foundry"}],
+                "agents":[{"provider":"copilotcli","models":[{"id":"modelsource~abc/gpt-5-nano"},{"id":"modelsource~def/gpt-5-nano"}]}]}}
+                """);
+            Polled.TrySetResult();
+            await Release.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
+        }
         await Reply("subscribe", """
             {"snapshot":{"state":{
                 "modelSources":[{"id":"vscode.byok/copilotcli/customendpoint/ACA%20Foundry"}],
