@@ -28,7 +28,9 @@ test('rejects mixed modes, unsafe targets and embedded credentials', () => {
     for (const target of ['ws://example.com','wss://user:pass@example.com','wss://example.com/?tkn=x','--help']) {
         assert.throws(() => plan({ target }));
     }
-    assert.throws(() => plan({ target: 'wss://example.com', trialAci: 'x' }));
+    assert.throws(() => plan({ target: 'wss://example.com', sessionsFile: resolve('sessions.json') }));
+    assert.throws(() => plan({ target: 'wss://example.com', auth: 'unknown' }));
+    assert.throws(() => plan({ target: 'wss://example.com', foundryAccount: 'example' }));
     assert.throws(() => plan({ target: 'alias', auth: 'none' }));
 });
 

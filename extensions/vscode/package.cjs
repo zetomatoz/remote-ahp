@@ -30,7 +30,7 @@ try {
     mkdirSync(native, { recursive: true });
     copyFileSync(join(publish, name), join(native, name));
     copyFileSync(resolve(__dirname, '../../NOTICE'), join(native, 'NOTICE'));
-    run(join(native, name), ['--self-test']);
+    run('dotnet', ['run', '--project', '../../tests/Bridge', '--', join(native, name)]);
     mkdirSync(dist, { recursive: true });
     run(process.execPath, [require.resolve('@vscode/vsce/vsce'), 'package',
         '--no-dependencies', '--target', target,

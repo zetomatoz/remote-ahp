@@ -43,11 +43,11 @@ if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $expected) {
 }
 Expand-Archive -LiteralPath $zip -DestinationPath ".\$name"
 Set-Location -LiteralPath ".\$name"
-.\remote-ahp.exe --self-test
+.\remote-ahp.exe --help
 ```
 
-The self-test stays on the machine. It uses synthetic credentials and
-checks the file permissions, local WebSocket and JSON-RPC round trip.
+The help output identifies the broker build. Developers can run the
+[offline checks](connect.md#native-build) from a source checkout.
 The broker ZIP also contains `msalruntime.dll`. Leave it beside the executable.
 
 For a live connection, get the [session map and host token](connect.md#session-map)
@@ -88,7 +88,7 @@ and replace `shasum -a 256 -c` with `sha256sum -c`.
 name=remote-ahp-osx-arm64
 shasum -a 256 -c "$name.tar.gz.sha256"
 tar -xzf "$name.tar.gz"
-"./$name/remote-ahp" --self-test
+"./$name/remote-ahp" --help
 ```
 
 With an authorized [Azure identity](connect.md#azure-authentication)

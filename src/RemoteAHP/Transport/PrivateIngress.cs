@@ -2,71 +2,48 @@ using System.Net;
 using System.Net.Sockets;
 using System.Net.WebSockets;
 using RemoteAHP.Authentication;
-using RemoteAHP.Trial;
 
 namespace RemoteAHP.Transport;
 
-// The normal path connects directly. The trial path carries the same TLS stream
-// through an explicitly selected disposable ACI on a private VNet.
-internal sealed class PrivateIngress(
-    string host, IPAddress ip, string key, string? relayId, IAccessTokenProvider tokens)
+/// <summary>
+/// Connects a privately routed workstation to an Entra-protected ACA sandbox port.
+/// The network route, port permission and Agent Host credential are independent checks.
+/// </summary>
+/// <param name="host">ACA ingress name retained for certificate validation and routing.</param>
+/// <param name="ip">Expected private endpoint from the trusted session map.</param>
+/// <param name="key">Per-host connection token, distinct from the Entra access token.</param>
+/// <param name="tokens">Obtains a current ACA bearer for each upgrade.</param>
+internal sealed class PrivateIngress(string host, IPAddress ip, string key, IAccessTokenProvider tokens)
 {
-    public async Task<ClientWebSocket> Open(CancellationToken ct, int negative = 0)
+    public async Task<ClientWebSocket> Open(CancellationToken ct)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        deadline.CancelAfter(TimeSpan.FromSeconds(75));
-        var cancel = deadline.Token;
-        if (relayId is null)
-        {
-            var answers = await Dns.GetHostAddressesAsync(host, cancel);
-            if (answers.Length == 0 || answers.Any(a => !a.Equals(ip))) throw new InvalidDataException("DNS");
-        }
-        var socket = new ClientWebSocket();
-        socket.Options.CollectHttpResponseDetails = true;
-        socket.Options.KeepAliveInterval = TimeSpan.FromSeconds(7);
-        var handler = new SocketsHttpHandler
-        {
-            UseProxy = false,
-            UseCookies = false,
-            AllowAutoRedirect = false,
-            ConnectCallback = async (_, token) =>
-            {
-                if (relayId != null)
-                    return await TrialStream.Open(relayId, host, ip, token);
-                var tcp = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
-                try { await tcp.ConnectAsync(ip, 443, token); return new NetworkStream(tcp, true); }
-                catch { tcp.Dispose(); throw; }
-            }
-        };
-        using var http = new HttpMessageInvoker(handler);
+        deadline.CancelAfter(WebSocketTransport.ConnectTimeout);
+
+        var answers = await Dns.GetHostAddressesAsync(host, deadline.Token);
+        if (answers.Length == 0 || answers.Any(address => !address.Equals(ip)))
+            throw new InvalidDataException("Private DNS does not match the approved endpoint.");
+
+        var bearer = await tokens.GetTokenAsync(deadline.Token);
+        var endpoint = WebSocketTransport.WithToken(AzureEndpoints.SandboxUrl(host), key);
+        var handler = WebSocketTransport.CreateHandler();
+        handler.ConnectCallback = ConnectPrivateEndpoint;
+        return await WebSocketTransport.Open(endpoint, bearer.Value, handler, deadline.Token);
+    }
+
+    // Pin TCP to the checked address so the HTTP stack cannot resolve a different IP later.
+    private async ValueTask<Stream> ConnectPrivateEndpoint(SocketsHttpConnectionContext _, CancellationToken ct)
+    {
+        var tcp = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
         try
         {
-            if (negative != 1)
-            {
-                var bearer = negative == 2 ? "invalid" : (await tokens.GetTokenAsync(cancel)).Value;
-                socket.Options.SetRequestHeader("Authorization", "Bearer " + bearer);
-            }
-            var uri = new Uri($"wss://{host}/" + (negative == 0 ? "?tkn=" + key : ""));
-            await socket.ConnectAsync(uri, http, cancel);
-            return socket;
+            await tcp.ConnectAsync(ip, AzureEndpoints.SandboxPort, ct);
+            return new NetworkStream(tcp, ownsSocket: true);
         }
-        catch (WebSocketException) when (negative != 0 && (int)socket.HttpStatusCode == (negative == 3 ? 403 : 401))
+        catch
         {
-            socket.Dispose();
-            throw new ExpectedDenial();
+            tcp.Dispose();
+            throw;
         }
-        catch { socket.Dispose(); throw; }
     }
-
-    public async Task VerifyDenials(CancellationToken ct)
-    {
-        for (int n = 1; n <= 3; n++)
-        {
-            try { using var unexpected = await Open(ct, n); throw new InvalidOperationException(); }
-            catch (ExpectedDenial) { }
-        }
-        Console.Error.WriteLine("PASS missing and invalid Entra bearer 401/401, missing host token 403");
-    }
-
-    sealed class ExpectedDenial : Exception;
 }

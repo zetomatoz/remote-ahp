@@ -51,6 +51,26 @@ and Windows sessions, simultaneous users, workstation managed identity,
 automatic token rotation and long-running reliability remain unverified.
 Earlier experiments are archived in Git at `ca1a8b6`.
 
+## Running checks from this checkout
+
+Follow the [native build instructions](connect.md#native-build) to run the
+external bridge harness and CLI suite. The harness starts the packaged
+executable and checks a fragmented JSON-RPC round trip. The Foundry
+registration fixture runs locally without inference. The ACI relay and
+live ingress checks now live in the separate [trial client](../trial/Bridge/).
+
+On macOS ARM64, the refactored CLI passed 68 checks. The bridge extracted
+from the VSIX passed the external WebSocket round trip and all six extension
+tests. A local VS Code Agent Host negotiated AHP 1.2.0, answered a ping and
+returned three agents with Azure credentials disabled. The trial controller
+also completed setup, evidence collection and cleanup with simulated Azure
+CLI responses. These checks did not exercise live ACA or Foundry.
+
+The results below describe earlier builds. New packages omit `--self-test`,
+`--trial-aci` and `--verify-ingress`. Replace the old `trialAci` editor setting
+with the [trial executable override](../trial/README.md#testing-through-the-vs-code-extension)
+only for off-network development.
+
 ## Local verification
 
 The earlier desktop trial build passed 23 checks in [the native CLI suite](../tests/check.cs).
@@ -137,7 +157,7 @@ The agent count depends on the host. This covers protocol interoperability
 through discovery. No model turn, tool approval or remote TLS deployment
 was exercised.
 
-The current native build also passed 66 offline CLI checks. The self-test
+The v0.2.0 native build also passed 66 offline CLI checks. Its self-test
 checks anonymous, bearer and URL-encoded host-token handshakes on loopback.
 The release results above refer to v0.1.0.
 

@@ -7,8 +7,14 @@ using Microsoft.AspNetCore.Http.Features;
 
 namespace RemoteAHP.Transport;
 
+/// <summary>
+/// A loopback WebSocket endpoint shared by all AHP clients and upstream providers.
+/// Each authenticated client gets one upstream. Either socket closing ends both directions.
+/// The bridge checks JSON-RPC framing but leaves AHP semantics and tool approval to the peers.
+/// </summary>
 internal static class WebSocketBridge
 {
+    /// <summary>Bind an ephemeral IPv4 port. Suppress access logs containing connection tokens.</summary>
     public static WebApplication Create()
     {
         var builder = WebApplication.CreateEmptyBuilder(new WebApplicationOptions());
@@ -18,59 +24,71 @@ internal static class WebSocketBridge
             options.Listen(IPAddress.Loopback, 0);
         });
         builder.Logging.ClearProviders();
+
         var app = builder.Build();
-        app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(7) });
+        app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = WebSocketTransport.KeepAliveInterval });
         return app;
     }
 
-    public static string LocalAddress(WebApplication app) => app.Urls.Single().Replace("http://", "ws://");
+    /// <summary>Read the assigned port after Kestrel starts, without exposing the secret.</summary>
+    public static string LocalAddress(WebApplication app) =>
+        new UriBuilder(app.Urls.Single()) { Scheme = Uri.UriSchemeWs }.Uri.GetLeftPart(UriPartial.Authority);
 
+    /// <summary>Require the exact local token before opening any remote connection.</summary>
     public static void Map(WebApplication app, string secret, Func<CancellationToken, Task<ClientWebSocket>> connect)
     {
+        var expected = Encoding.UTF8.GetBytes(WebSocketTransport.LocalTarget(secret));
         app.Run(async context =>
         {
-            var ct = context.RequestAborted;
-            var target = context.Features.Get<IHttpRequestFeature>()?.RawTarget ?? "";
-            if (!context.WebSockets.IsWebSocketRequest || !CryptographicOperations.FixedTimeEquals(
-                Encoding.UTF8.GetBytes(target), Encoding.UTF8.GetBytes("/?tkn=" + secret)))
+            var target = context.Features.Get<IHttpRequestFeature>()?.RawTarget ?? string.Empty;
+            if (!context.WebSockets.IsWebSocketRequest ||
+                !CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(target), expected))
             {
-                context.Response.StatusCode = 403;
+                context.Response.StatusCode = StatusCodes.Status403Forbidden;
                 return;
             }
 
             using var local = await context.WebSockets.AcceptWebSocketAsync();
+            using var stop = CancellationTokenSource.CreateLinkedTokenSource(
+                context.RequestAborted, app.Lifetime.ApplicationStopping);
             try
             {
-                using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct, app.Lifetime.ApplicationStopping);
                 using var upstream = await connect(stop.Token);
+                Console.Error.WriteLine("Connected client to remote Agent Host.");
+
                 var send = Pump(local, upstream, stop.Token);
                 var receive = Pump(upstream, local, stop.Token);
                 await Task.WhenAny(send, receive);
                 stop.Cancel();
-                try { await Task.WhenAll(send, receive); } catch (OperationCanceledException) { }
+                await Task.WhenAll(send, receive);
             }
-            catch (Exception ex) { Console.Error.WriteLine($"remote-ahp: AHP relay ended ({ex.GetBaseException().GetType().Name})"); }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested)
+            {
+                // The other direction closed or the application stopped.
+            }
+            catch (Exception error)
+            {
+                Console.Error.WriteLine($"remote-ahp: AHP relay ended ({error.GetBaseException().GetType().Name})");
+            }
         });
     }
 
-    internal static async Task Pump(WebSocket from, WebSocket to, CancellationToken ct)
+    /// <summary>Forward the original bytes after validation, preserving unknown fields and JSON formatting.</summary>
+    private static async Task Pump(WebSocket from, WebSocket to, CancellationToken ct)
     {
-        const int limit = 16 * 1024 * 1024;
-        var chunk = new byte[16384];
+        var chunk = new byte[JsonRpc.ChunkBytes];
         using var buffer = new MemoryStream();
-        while (true)
+
+        while (await JsonRpc.Receive(from, buffer, chunk, ct))
         {
-            var part = await from.ReceiveAsync(chunk.AsMemory(), ct);
-            if (part.MessageType == WebSocketMessageType.Close) return;
-            if (part.MessageType != WebSocketMessageType.Text || buffer.Length + part.Count > limit)
-                throw new InvalidDataException();
-            buffer.Write(chunk, 0, part.Count);
-            if (!part.EndOfMessage) continue;
             var message = buffer.GetBuffer().AsMemory(0, (int)buffer.Length);
             using (var json = JsonDocument.Parse(message))
-                if (json.RootElement.GetProperty("jsonrpc").GetString() != "2.0") throw new FormatException();
+            {
+                if (json.RootElement.GetProperty(JsonRpc.VersionField).GetString() != JsonRpc.Version)
+                    throw new FormatException("Expected JSON-RPC 2.0.");
+            }
+
             await to.SendAsync(message, WebSocketMessageType.Text, true, ct);
-            buffer.SetLength(0);
         }
     }
 }

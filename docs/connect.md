@@ -7,7 +7,7 @@ with the server and handle sessions, tool approvals and results.
 
 ## Before you connect
 
-For VS Code, install the [Remote - AHP VSIX](../extensions/vscode/SETUP.md#install-from-vsix)
+For VS Code, install the [Remote - AHP extension](https://marketplace.visualstudio.com/items?itemName=zetomatoz.remote-ahp)
 for your desktop and run **Remote-AHP: Connect to Host...**. The extension
 includes its own native bridge. You can skip the standalone installation.
 
@@ -240,8 +240,7 @@ disables fallback to a developer identity. Unset `AZURE_TOKEN_CREDENTIALS`
 or select `ManagedIdentityCredential` or `prod` when using this flag.
 For a system-assigned identity, pin `ManagedIdentityCredential` and omit
 `--identity` and any user-assigned identity setting.
-The explicit flag is incompatible with `--trial-aci`. Foundry continues
-to use the sandbox's separate egress identity. Live VM sign-in still
+Foundry continues to use the sandbox's separate egress identity. Live VM sign-in still
 needs validation.
 
 ## Foundry
@@ -263,9 +262,14 @@ On Apple Silicon, run from the repository root
 
 ```sh
 dotnet publish src/RemoteAHP -c Release -r osx-arm64 -o dist/osx-arm64
-dist/osx-arm64/remote-ahp --self-test
+dotnet run --project tests/Bridge -- "$PWD/dist/osx-arm64/remote-ahp"
 dotnet run --file tests/check.cs -- dist/osx-arm64/remote-ahp
 ```
+
+The external [bridge checks](../tests/Bridge/) use synthetic credentials and
+exercise the built executable over loopback. [CLI checks](../tests/check.cs)
+cover argument parsing, session maps and authentication selection. Neither
+suite needs Azure access. The tests run outside the production executable.
 
 The published executable includes its runtime. Build on each target OS
 for its own CPU. The app uses .NET 10.0.16 for reproducibility. Revisit

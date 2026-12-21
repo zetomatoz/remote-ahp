@@ -3,6 +3,7 @@ using System.Security.Principal;
 
 namespace RemoteAHP.Integrations;
 
+/// <summary>Creates user-only files for endpoint and editor credentials on Unix and Windows.</summary>
 internal static class PrivateFile
 {
     // Apply permissions when creating the file, before any connection token is written.

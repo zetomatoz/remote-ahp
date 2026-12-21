@@ -89,8 +89,14 @@ try
     const string bad = "arguments or session map failed";
     const string host = "test--8080.env.eastus2.azurecontainerapps.io";
     const string ip = "10.203.1.4";
+
+    // Release builds must reject all historical test entry points.
     await Check(0, "--session", "--help");
-    await Check(0, "PASS session validation", "--self-test");
+    await Check(1, bad, "--self-test");
+    await Check(1, bad, "--host", host, "--ip", ip, "--trial-aci", "test");
+    await Check(1, bad, "--host", host, "--ip", ip, "--verify-ingress");
+
+    // Explicit ACA destinations and identity selection.
     await Check(1, bad, "--token", marker);
     await Check(1, bad, "--host", host, "--ip", ip, "--identity", "invalid");
     await Check(1, bad, "--host", host, "--ip", ip, "--identity", Guid.NewGuid().ToString(), "--trial-aci", "test");
@@ -102,6 +108,8 @@ try
     foreach (var invalid in new[] { "127.0.0.1", "8.8.8.8", "172.32.1.1", "169.254.169.254", "::1", "10.1" })
         await Check(1, bad, "--host", host, "--ip", invalid);
     await Check(1, "Agent Host credential", "--host", host, "--ip", ip);
+
+    // Session maps are validated in full before reading a secret.
     const string entry = """
         {"sandbox_id":"aaaaaaaa-1111-4111-8111-111111111111","host":"test.env.azurecontainerapps.io","ip":"10.203.1.4"}
         """;
@@ -117,6 +125,8 @@ try
     await Check(0, "Remote - AHP", "--help");
     await Check(1, bad, "connect");
     await Check(1, "Agent Host credential", "connect", "fix", "--sessions-file", map);
+
+    // Direct hosts accept no Azure options or embedded credentials.
     const string direct = "wss://agent.example.org/v1/ahp";
     foreach (var invalid in new[] { "https://agent.example.org", "ws://agent.example.org",
         "ws://localhost.example.org", "ws://10.1.2.3", "wss://user@agent.example.org",
@@ -128,12 +138,16 @@ try
     await Check(1, bad, "connect", "fix", "--sessions-file", map, "--auth", "none");
     await Check(1, "Agent Host credential", "connect", direct, "--auth", "bearer");
     await Check(1, "Agent Host credential", "connect", "ws://[::1]:8080/", "--auth", "token");
+
+    // Output modes cannot be combined.
     await Check(1, bad, "connect", "fix", "--sessions-file", map, "--vscode", "--endpoint-file", marker);
     await Check(1, "Agent Host credential", "connect", "fix", "--sessions-file", map, "--vscode");
     await Check(1, "Agent Host credential", "connect", "fix", "--sessions-file", map, "--endpoint-file", marker);
     await Check(1, bad, "connect", "fix", "--sessions-file", map, "--vscode", "--stdio");
     await Check(1, bad, "connect", "fix", "--sessions-file", map, "--endpoint-file", marker, "--stdio");
     await Check(1, "Agent Host credential", "connect", "fix", "--sessions-file", map, "--stdio");
+
+    // Credential construction should not attempt a live Azure connection.
     foreach (var selector in new string?[] { null, "AzureCliCredential", "EnvironmentCredential",
         "ManagedIdentityCredential", "WorkloadIdentityCredential", "VisualStudioCredential",
         "AzureDeveloperCliCredential", "AzurePowerShellCredential", "InteractiveBrowserCredential" })

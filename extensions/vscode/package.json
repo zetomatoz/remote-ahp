@@ -90,10 +90,6 @@
               "credentialFile": {
                 "type": "string",
                 "description": "Absolute path to a private host credential file."
-              },
-              "trialAci": {
-                "type": "string",
-                "description": "Temporary ACI relay resource ID for the Azure trial only. Enables ingress checks."
               }
             }
           }

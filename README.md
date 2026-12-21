@@ -94,13 +94,13 @@ the WebSocket.
 ## Installation
 
 For standalone clients, [choose a package](docs/platforms.md) for Windows, macOS or Linux.
-Run `remote-ahp --self-test` before connecting. The packages include
-the runtime. You can also [build from source](docs/connect.md#native-build).
+The packages include the runtime. Run `remote-ahp --help` to see the available
+options, or [build and test from source](docs/connect.md#native-build).
 
 ## Roadmap
 
-The [standalone test](docs/validation.md#standalone-agent-host) uses a
-headless .NET client. Next steps include a second Agent Host implementation,
-a full CLI tool approval and direct access from a managed Windows desktop.
+The next C# changes will simplify connection setup and shutdown. Our next
+live tests cover a full tool approval from a headless client, a second AHP
+server and private ACA access from a managed Windows desktop without a relay.
 
 [Full roadmap](docs/roadmap.md) · [Desktop packages](docs/platforms.md) · [MIT license](LICENSE)

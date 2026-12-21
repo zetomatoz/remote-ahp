@@ -1,96 +1,89 @@
-# Remote AHP roadmap
+# Remote - AHP roadmap
 
-**Connect any AHP client to the coding agents exposed by any compatible
-Agent Host.** A developer should be able to switch from an IDE to a CLI,
-change the agent or move the host without rewriting the client integration.
+A developer should be able to change editors, agents or sandbox providers
+without changing how the client connects. Keep the bridge small enough to
+ship as one native executable and keep provider-specific authentication
+out of the [WebSocket forwarding path](architecture.md#supported-destinations).
 
-Keep the default bridge a single native executable. Use AHP for sessions
-and tool approvals. Keep client-specific setup, hosting infrastructure,
-identity and model registration separate from message forwarding.
+## Where we are
 
-[Version 0.2.0](https://github.com/zetomatoz/remote-ahp/releases/tag/v0.2.0)
-supports both [direct WebSocket servers](connect.md#direct-server) and
-private Azure Container Apps sandboxes. Both routes offer the same
-[client integrations](connect.md#client-integration). See the
-[validation record](validation.md) for the scope of the live tests.
+| Scope | What works | What remains open |
+| --- | --- | --- |
+| [CLI 0.2.0](https://github.com/zetomatoz/remote-ahp/releases/tag/v0.2.0) and [VS Code extension](https://marketplace.visualstudio.com/items?itemName=zetomatoz.remote-ahp) | Named ACA workspaces and direct WebSocket URLs. The extension bundles the native bridge. | A full turn against an independently implemented AHP server. |
+| [ACA and Foundry trial](validation.md#live-private-aca-and-foundry-trial) | VS Code approved a command and received the expected test failure. Foundry attributed inference to the sandbox identity. | The Mac used a temporary ACI relay. Direct access from a corporate network still needs a live test. |
+| [Source tree](validation.md#running-checks-from-this-checkout) | The packaged bridge runs without the self-test server or ACI relay code. Tests and trial tools have separate entry points. | Release the cleanup after package and live validation. |
 
-## 1. Verify the direct connection
+## Next up · C# maintainability
 
-The [.NET 10 client](../src/RemoteAHP/) separates session lookup,
-authentication, WebSocket forwarding and client setup. A client can use
-the same bridge with or without a VS Code profile.
+Keep the CLI syntax, endpoint JSON and WebSocket behavior stable. Each
+change below should be small enough to review and test independently.
 
-```mermaid
-flowchart TB
-    CLI["remote-ahp connect"] --> Config["Session map"]
-    CLI --> Local["Local endpoint"]
-    CLI --> Bridge["AHP bridge"]
-    Local --> File["Endpoint file or pipe"]
-    Local -.-> Profile["Optional VS Code profile"]
-    Bridge --> Direct["Direct AHP server"]
-    Bridge --> Ingress["ACA private ingress"]
-    CLI -.-> Registration["Optional Foundry registration"]
-    Registration --> Ingress
-    Ingress --> Auth["Access token provider"]
-    Auth --> Azure["Azure Identity"]
-```
+- **Make invalid connection choices impossible.** [ConnectCommand](../src/RemoteAHP/Commands/ConnectCommand.cs)
+  currently pairs two nullable destinations with a path and a boolean.
+  Represent one destination and one output choice explicitly. Preserve
+  rejection of conflicting options before reading credentials.
+- **Clarify ownership of connections.** Trace startup and shutdown through
+  [BridgeHost](../src/RemoteAHP/BridgeHost.cs) and
+  [WebSocketBridge](../src/RemoteAHP/Transport/WebSocketBridge.cs).
+  Cover cancellation, upstream disconnects and loss of the optional
+  Foundry registration socket. Check that both ends close without replay.
+- **Make protocol code easier to review.** Separate message construction,
+  response parsing and the lifetime of [Foundry registration](../src/RemoteAHP/Models/FoundryRegistration.cs).
+  Keep shared wire names and limits in one place. Document why the host
+  needs a persistent registration socket.
+- **Keep tests outside production.** Extend the [external checks](../tests/Bridge/)
+  and [CLI suite](../tests/check.cs) for each change. Keep the
+  [trial bridge](../trial/Bridge/) opt-in. Verify native packages and
+  extracted VSIX files on macOS ARM64, Windows x64 and both Linux targets.
 
-- Repeat the live trial with the released [Azure Identity integration](connect.md#azure-authentication).
-  From a [managed Windows VDI](platforms.md#windows-vdi), verify corporate
-  sign-in, private DNS and a full agent turn over TCP 443 without a public relay.
+## Prove interoperability
+
+The [standalone test](validation.md#standalone-agent-host) negotiates AHP,
+pings a local VS Code Agent Host and discovers its agents without Azure
+credentials. The next milestone is a complete tool approval.
+
+1. Run a headless client against a host with a configured model. Discover
+   the bridge first through a [private pipe](connect.md#private-pipe), then
+   through an [endpoint file](connect.md#endpoint-file). Approve one command
+   and verify the result without an installed IDE or Foundry registration.
+2. Repeat against an independent server over WSS on another sandbox
+   platform. Record the authentication method, AHP version, capabilities
+   and tool result. Document any gateway requirements for
+   [other identity providers](architecture.md#other-identity-providers).
+3. Compare the IDE and headless client on the same host. Change the
+   agent and model provider separately so failures can be isolated.
+
+## Verify private Azure access
+
+- From a [managed Windows desktop](platforms.md#windows-vdi), verify
+  corporate sign-in, private DNS and a full turn over TCP 443 without ACI.
 - Repeat from a [privately routed Azure VM](connect.md#direct-managed-identity-on-an-azure-vm)
-  with a managed identity. Check rejection of missing or invalid credentials
-  at both ingress and the Agent Host.
-- Run a headless AHP client from the command line against a host with
-  a preconfigured model. Discover the WebSocket over a [private pipe](connect.md#private-pipe),
-  negotiate AHP, approve a test command and check the result. Repeat
-  using an [endpoint file](connect.md#endpoint-file). Both runs should work
-  without an installed IDE or Foundry registration.
+  with managed identity. Confirm that ingress and the Agent Host each
+  reject missing or invalid credentials.
+- Run two sessions with separate checkouts. Swap their host tokens and
+  verify rejection. Revoke access during a live session and record when
+  it takes effect. Exercise reconnects and token expiry during a long turn.
 
-Supporting [another OIDC issuer](architecture.md#other-identity-providers)
-such as IdentityServer requires a gateway that trusts it. The direct
-Azure Container Apps route uses Microsoft Entra ID.
+## Publish a reproducible Azure example
 
-## 2. Make the Azure example reproducible
-
-Move the [current trial](../trial/README.md) into `examples/dotnet-foundry/`.
-Publish a versioned OCI image with the .NET SDK and Agent Host. Keep the
-optional Azure Container Instances relay and negative authentication
-probes in the test harness. The target deployment uses this direct route.
+Extract a direct, relay-free example from the [trial](../trial/README.md)
+into `examples/dotnet-foundry/`. Publish a versioned OCI image with the
+.NET SDK and Agent Host. Automate provisioning, evidence collection and
+cleanup on a fresh deployment.
 
 ```mermaid
 flowchart LR
-    Client["AHP client"] -->|Loopback| Adapter["remote-ahp"]
-    Adapter -->|WSS and Entra| Ingress["ACA private ingress"]
+    Client["AHP client"] -->|Loopback| Bridge["remote-ahp"]
+    Bridge -->|WSS and Entra| Ingress["ACA private ingress"]
     Ingress --> Host["Agent Host"]
     Host --> Workspace[".NET workspace"]
     Host -->|Managed identity via ACA egress| Foundry["Private Foundry"]
 ```
 
-Automate provisioning, evidence collection and cleanup. Ask the agent to
-run `dotnet test --no-restore --filter AnonymousGet` once, with explicit
-user approval. The fixture deliberately returns HTTP 200 where the test
-expects 401. The test must exit with code 1. The harness passes only if
-the agent reports the correct failure, the model request is attributed
-to the sandbox identity and cleanup removes the temporary resources.
-
-## 3. Verify isolation and portability
-
-- Run two tasks at once with distinct checkouts. Swap their host tokens
-  and confirm both hosts reject the wrong credential. Revoke access while
-  a socket is open and record when the change takes effect.
-- Run the same task with the IDE and CLI against one host. Then keep
-  the client fixed and change the agent and model provider one at a time.
-  Record the negotiated version, required capabilities and tool results.
-- Keep SSH over wstunnel as a proposed, separately installed compatibility
-  tool. An AHP failure must never trigger an automatic switch to SSH.
-
-## 4. Support more AHP servers
-
-The [standalone test](validation.md#standalone-agent-host) now verifies
-a headless client and the direct route through initialization, ping and
-agent discovery. Next, repeat it against an independently implemented
-server over WSS and exercise a full tool approval. Keep provider-specific
-authentication separate from the AHP message stream.
+Use the existing fixture as the acceptance test. After one approval,
+`dotnet test --no-restore --filter AnonymousGet` must run once. The agent
+should report expected HTTP 401, actual HTTP 200 and exit code 1. Confirm
+the sandbox identity in Foundry logs and verify removal of temporary
+resources and credentials.
 
 [Project overview](../README.md) · [Architecture and access boundaries](architecture.md)

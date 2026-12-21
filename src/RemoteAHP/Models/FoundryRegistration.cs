@@ -2,99 +2,122 @@ using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using RemoteAHP.Transport;
 
 namespace RemoteAHP.Models;
 
+/// <summary>
+/// Optional VS Code model registration for a fresh ACA host. The separate contributing
+/// connection owns the model source, so closing an editor socket does not remove it.
+/// </summary>
 internal sealed class FoundryRegistration(ClientWebSocket socket)
 {
-    const string Root = "ahp-root://";
-    const string Source = "vscode.byok/copilotcli/customendpoint/ACA%20Foundry";
-    int id;
-    async Task Send(string method, JsonObject parameters, CancellationToken ct, bool request = true)
-    {
-        var msg = new JsonObject { ["jsonrpc"] = "2.0", ["method"] = method, ["params"] = parameters };
-        if (request) msg["id"] = ++id;
-        await socket.SendAsync(Encoding.UTF8.GetBytes(msg.ToJsonString()).AsMemory(), WebSocketMessageType.Text, true, ct);
-    }
+    private const string Root = "ahp-root://";
+    private const string Protocol = "1.2.0";
+    private const string Channel = "channel";
+    private const string Sources = "modelSources";
 
-    async Task<JsonNode> Request(string method, JsonObject parameters, CancellationToken ct)
-    {
-        await Send(method, parameters, ct);
-        byte[] chunk = new byte[16384];
-        using var data = new MemoryStream();
-        while (true)
-        {
-            var part = await socket.ReceiveAsync(chunk.AsMemory(), ct);
-            if (part.MessageType != WebSocketMessageType.Text || data.Length + part.Count > 16777216)
-                throw new InvalidDataException();
-            data.Write(chunk, 0, part.Count);
-            if (!part.EndOfMessage) continue;
-            var msg = JsonNode.Parse(data.GetBuffer().AsSpan(0, (int)data.Length))!;
-            data.SetLength(0);
-            if (msg["method"] != null || msg["id"]?.ToString() != id.ToString()) continue;
-            if ((string?)msg["jsonrpc"] != "2.0" || msg["error"] != null) throw new InvalidDataException();
-            return msg["result"]!;
-        }
-    }
+    private int requestId;
 
-    async Task<JsonNode> State(CancellationToken ct)
-    {
-        var result = await Request("subscribe", new() { ["channel"] = Root }, ct);
-        return result["snapshot"]?["state"] ?? result["state"] ?? result;
-    }
-
-    async Task<bool> Ready(CancellationToken ct)
-    {
-        var state = await State(ct);
-        if (state["modelSources"] is not JsonArray { Count: 1 } sources || (string?)sources[0]?["id"] != Source)
-            return false;
-        var models = (state["agents"]?.AsArray() ?? []).Where(a => (string?)a?["provider"] == "copilotcli")
-            .SelectMany(a => a?["models"]?.AsArray() ?? []);
-        return models.Count(m => Regex.IsMatch((string?)m?["id"] ?? "", "^modelsource~[a-f0-9]+/gpt-5-nano$")) == 1;
-    }
-
+    /// <summary>Only register on an empty host. Never replace an existing model configuration.</summary>
     public async Task Register(string account, CancellationToken ct)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(45));
         var cancel = timeout.Token;
+
         var hello = await Request("initialize", new()
         {
-            ["channel"] = Root,
+            [Channel] = Root,
             ["clientId"] = Guid.NewGuid().ToString(),
-            ["protocolVersions"] = new JsonArray("1.2.0")
+            ["protocolVersions"] = new JsonArray(Protocol)
         }, cancel);
-        if ((string?)hello["protocolVersion"] != "1.2.0") throw new InvalidDataException();
-        if ((await State(cancel))["modelSources"] is JsonArray { Count: > 0 }) throw new InvalidDataException();
-        var action = JsonNode.Parse("""
+
+        if ((string?)hello["protocolVersion"] != Protocol)
+            throw new InvalidDataException("Unsupported registration protocol.");
+
+        if ((await State(cancel))[Sources] is JsonArray { Count: > 0 })
+            throw new InvalidDataException("The host already has a model source.");
+
+        await Send("dispatchAction", new()
         {
-          "type":"root/modelSourceRegisterRequested","provider":"copilotcli",
-          "displayName":"ACA Foundry","retention":"contributingClient",
-          "registration":{"format":"code.visualstudio.com/byok-endpoints@1",
-            "definition":{"requiresCredential":false,"models":[{
-              "id":"gpt-5-nano","name":"ACA private nano","toolCalling":true,
-              "maxInputTokens":120000,"maxOutputTokens":4096,
-              "endpoint":{"type":"openai","wireApi":"responses"}
-            }]}}
-        }
-        """)!;
-        action["modelSourceId"] = Source;
-        action["registration"]!["definition"]!["models"]![0]!["endpoint"]!["baseUrl"] =
-            $"https://{account}.services.ai.azure.com/openai/v1";
-        await Send("dispatchAction", new() { ["channel"] = Root, ["clientSeq"] = 1, ["action"] = action }, cancel, false);
-        while (!await Ready(cancel)) await Task.Delay(500, cancel);
-        Console.Error.WriteLine("PASS AHP 1.2.0 and private gpt-5-nano registration");
+            [Channel] = Root,
+            ["clientSeq"] = 1,
+            ["action"] = FoundryModel.RegistrationAction(account)
+        }, cancel, request: false);
+
+        while (!await Ready(cancel))
+            await Task.Delay(TimeSpan.FromMilliseconds(500), cancel);
+
+        Console.Error.WriteLine($"Foundry model registered: {FoundryModel.Deployment} (AHP {Protocol}).");
     }
 
+    private async Task<bool> Ready(CancellationToken ct)
+    {
+        var state = await State(ct);
+        if (state[Sources] is not JsonArray { Count: 1 } sources || (string?)sources[0]?["id"] != FoundryModel.Source)
+            return false;
+
+        var models = (state["agents"]?.AsArray() ?? [])
+            .Where(agent => (string?)agent?["provider"] == FoundryModel.Provider)
+            .SelectMany(agent => agent?["models"]?.AsArray() ?? []);
+
+        return models.Count(model => Regex.IsMatch(
+            (string?)model?["id"] ?? "", $"^modelsource~[a-f0-9]+/{Regex.Escape(FoundryModel.Deployment)}$")) == 1;
+    }
+
+    private async Task<JsonNode> State(CancellationToken ct)
+    {
+        var result = await Request("subscribe", new() { [Channel] = Root }, ct);
+        return result["snapshot"]?["state"] ?? result["state"] ?? result;
+    }
+
+    private async Task Send(string method, JsonObject parameters, CancellationToken ct, bool request = true)
+    {
+        var message = new JsonObject
+        {
+            [JsonRpc.VersionField] = JsonRpc.Version,
+            [JsonRpc.Method] = method,
+            [JsonRpc.Params] = parameters
+        };
+        if (request)
+            message[JsonRpc.Id] = ++requestId;
+
+        var bytes = Encoding.UTF8.GetBytes(message.ToJsonString());
+        await socket.SendAsync(bytes.AsMemory(), WebSocketMessageType.Text, true, ct);
+    }
+
+    // Only one request is outstanding. Ignore unrelated notifications and responses.
+    private async Task<JsonNode> Request(string method, JsonObject parameters, CancellationToken ct)
+    {
+        await Send(method, parameters, ct);
+        var chunk = new byte[JsonRpc.ChunkBytes];
+        using var data = new MemoryStream();
+
+        while (await JsonRpc.Receive(socket, data, chunk, ct))
+        {
+            var message = JsonNode.Parse(data.GetBuffer().AsSpan(0, (int)data.Length))!;
+            if (message[JsonRpc.Method] != null || message[JsonRpc.Id]?.ToString() != requestId.ToString())
+                continue;
+
+            if ((string?)message[JsonRpc.VersionField] != JsonRpc.Version || message[JsonRpc.Error] != null)
+                throw new InvalidDataException("Model registration request failed.");
+
+            return message[JsonRpc.Result]!;
+        }
+
+        throw new EndOfStreamException();
+    }
+
+    /// <summary>Drain notifications until shutdown or loss of the contributing session.</summary>
     public async Task Maintain(CancellationToken ct)
     {
-        // AHP keeps the model for the lifetime of this contributing socket.
-        // Drain notifications without repeatedly requesting the entire host snapshot.
-        byte[] chunk = new byte[16384];
+        var chunk = new byte[JsonRpc.ChunkBytes];
         while (!ct.IsCancellationRequested)
         {
             var frame = await socket.ReceiveAsync(chunk.AsMemory(), ct);
-            if (frame.MessageType != WebSocketMessageType.Text) throw new IOException();
+            if (frame.MessageType != WebSocketMessageType.Text)
+                throw new IOException("Model registration connection closed.");
         }
     }
 }

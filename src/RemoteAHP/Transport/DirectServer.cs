@@ -1,58 +1,59 @@
 using System.Net;
 using System.Net.WebSockets;
-using System.Text.RegularExpressions;
 
 namespace RemoteAHP.Transport;
 
-internal sealed record DirectServer(Uri Endpoint, string Auth)
+/// <summary>Credential placement for a direct WebSocket upgrade.</summary>
+internal enum DirectAuth { None, Token, Bearer }
+
+/// <summary>
+/// A provider-neutral WebSocket endpoint. The client and server negotiate AHP themselves.
+/// No session map, Entra credential or Foundry registration is involved.
+/// </summary>
+/// <param name="Endpoint">Server URL including its path, without user information or query.</param>
+/// <param name="Auth">Use the host token query parameter, an HTTP bearer, or neither.</param>
+internal sealed record DirectServer(Uri Endpoint, DirectAuth Auth)
 {
-    public static DirectServer Parse(string address, string auth)
+    public static DirectServer Parse(string address, string? auth)
     {
-        if (auth is not ("none" or "token" or "bearer") ||
-            !Uri.TryCreate(address, UriKind.Absolute, out var uri) ||
+        var mode = auth switch
+        {
+            null or "none" => DirectAuth.None,
+            "token" => DirectAuth.Token,
+            "bearer" => DirectAuth.Bearer,
+            _ => throw new ArgumentException("Unknown authentication mode.")
+        };
+
+        if (!Uri.TryCreate(address, UriKind.Absolute, out var uri) ||
             !uri.IsWellFormedOriginalString() || uri.Host.Length == 0 ||
             uri.Port == 0 || address.IndexOfAny(['?', '#', '@', '\\']) >= 0 ||
-            uri.Scheme is not ("ws" or "wss"))
-            throw new ArgumentException();
+            (uri.Scheme != Uri.UriSchemeWs && uri.Scheme != Uri.UriSchemeWss))
+            throw new ArgumentException("Expected a credential-free WebSocket URL.");
 
-        // The standalone host advertises localhost. Never resolve cleartext destinations via DNS.
-        if (uri.Scheme == "ws" && uri.IdnHost == "localhost")
-            uri = new UriBuilder(uri) { Host = "127.0.0.1" }.Uri;
-        if (uri.Scheme == "ws" &&
-            (!IPAddress.TryParse(uri.IdnHost, out var ip) || !IPAddress.IsLoopback(ip)))
-            throw new ArgumentException();
-        return new(uri, auth);
+        if (uri.Scheme == Uri.UriSchemeWs)
+        {
+            // The standalone host advertises localhost. Never resolve cleartext destinations via DNS.
+            if (uri.IdnHost == "localhost")
+                uri = new UriBuilder(uri) { Host = IPAddress.Loopback.ToString() }.Uri;
+
+            if (!IPAddress.TryParse(uri.IdnHost, out var ip) || !IPAddress.IsLoopback(ip))
+                throw new ArgumentException("Remote connections require WSS.");
+        }
+
+        return new(uri, mode);
     }
 
-    public static async Task<string> ReadCredential()
-    {
-        if (!Console.IsInputRedirected) throw new InvalidOperationException();
-        var input = new char[16387];
-        var length = await Console.In.ReadBlockAsync(input, 0, input.Length);
-        var value = new string(input, 0, length);
-        if (!Regex.IsMatch(value, @"\A[!-~]{1,16384}\r?\n?\z")) throw new InvalidDataException();
-        return value.TrimEnd('\r', '\n');
-    }
-
+    /// <summary>Open a fresh upstream for one local client, preserving the configured path.</summary>
     public async Task<ClientWebSocket> Open(string? credential, CancellationToken ct)
     {
+        if (Auth != DirectAuth.None && string.IsNullOrEmpty(credential))
+            throw new InvalidOperationException("Missing server credential.");
+
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        deadline.CancelAfter(TimeSpan.FromSeconds(75));
-        using var http = new HttpMessageInvoker(new SocketsHttpHandler
-        {
-            AllowAutoRedirect = false, UseCookies = false, UseProxy = false
-        });
-        var socket = new ClientWebSocket();
-        try
-        {
-            var uri = Endpoint;
-            if (Auth == "token")
-                uri = new UriBuilder(uri) { Query = "tkn=" + Uri.EscapeDataString(credential!) }.Uri;
-            if (Auth == "bearer")
-                socket.Options.SetRequestHeader("Authorization", "Bearer " + credential);
-            await socket.ConnectAsync(uri, http, deadline.Token);
-            return socket;
-        }
-        catch { socket.Dispose(); throw; }
+        deadline.CancelAfter(WebSocketTransport.ConnectTimeout);
+
+        var uri = Auth == DirectAuth.Token ? WebSocketTransport.WithToken(Endpoint, credential!) : Endpoint;
+        var bearer = Auth == DirectAuth.Bearer ? credential : null;
+        return await WebSocketTransport.Open(uri, bearer, WebSocketTransport.CreateHandler(), deadline.Token);
     }
 }

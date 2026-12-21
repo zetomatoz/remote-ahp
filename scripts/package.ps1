@@ -49,12 +49,15 @@ try {
     $client = Join-Path $bundle $exe
     if (!(Test-Path -LiteralPath $client -PathType Leaf)) { throw "Missing $exe." }
     if ($Rid -eq $hostRid) {
+        dotnet run --project (Join-Path $root 'tests/Bridge') -- $client
+        if ($LASTEXITCODE) { throw "Bridge checks failed for $Rid." }
+
         $checks = @($client)
         if ($Broker) { $checks += '--broker' }
         dotnet run --file (Join-Path $root 'tests/check.cs') -- @checks
         if ($LASTEXITCODE) { throw "Offline checks failed for $Rid." }
     } else {
-        Write-Warning "Cross-published on $hostRid. Run $exe --self-test on $Rid before connecting."
+        Write-Warning "Cross-published on $hostRid. Run the offline checks on $Rid before distributing."
     }
 
     New-Item -ItemType Directory -Path $dist -Force | Out-Null

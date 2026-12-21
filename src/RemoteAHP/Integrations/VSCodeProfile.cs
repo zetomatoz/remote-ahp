@@ -2,14 +2,17 @@ using System.Text.Json;
 
 namespace RemoteAHP.Integrations;
 
+/// <summary>Isolated VS Code Agents settings containing only the local bridge credential.</summary>
 internal static class VSCodeProfile
 {
+    /// <summary>Print a launch command without exposing the connection token on the command line.</summary>
     public static void LaunchInstructions(string address, string token)
     {
         var profile = Directory.CreateTempSubdirectory("remote-ahp-").FullName;
         var user = Directory.CreateDirectory(Path.Combine(profile, "User"));
-        using (var output = File.Open(Path.Combine(user.FullName, "settings.json"), FileMode.CreateNew, FileAccess.Write))
+        using (var output = PrivateFile.Create(Path.Combine(user.FullName, "settings.json")))
             Write(output, address, token);
+
         var extensions = Path.Combine(profile, "extensions");
         Console.Error.WriteLine($"code --agents --user-data-dir {Quote(profile)} --extensions-dir {Quote(extensions)}");
     }

@@ -3,10 +3,13 @@ using Azure.Identity;
 
 namespace RemoteAHP.Authentication;
 
+/// <summary>Adapts Azure Identity to the ACA sandbox port's Entra authentication policy.</summary>
+/// <param name="credential">Reusable SDK credential, optionally pinned to one managed identity.</param>
 internal sealed class AzureIdentityProvider(TokenCredential credential) : IAccessTokenProvider
 {
-    private static readonly TokenRequestContext Ingress = new(["https://auth.adcproxy.io/.default"]);
+    private static readonly TokenRequestContext Ingress = new([AzureEndpoints.SandboxIngressScope]);
 
+    /// <summary>Resolve workstation credentials only after the caller selects an ACA session.</summary>
     public static AzureIdentityProvider Create(Guid? managedIdentity)
     {
         var selection = Environment.GetEnvironmentVariable(DefaultAzureCredential.DefaultEnvironmentVariableName);

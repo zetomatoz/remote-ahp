@@ -5,10 +5,18 @@ using RemoteAHP.Transport;
 
 namespace RemoteAHP.Commands;
 
-internal sealed record AzureTarget(
-    string Host, IPAddress Ip, Guid? Identity, string? FoundryAccount, string? TrialRelay,
-    bool VerifyIngress);
+/// <summary>A private sandbox destination resolved before any credential is read.</summary>
+/// <param name="Host">DNS name used for TLS and HTTP routing.</param>
+/// <param name="Ip">Approved private endpoint address to pin after checking DNS.</param>
+/// <param name="Identity">Optional client ID of a specific user-assigned managed identity.</param>
+/// <param name="FoundryAccount">Optional account for a fresh host with no model source.</param>
+internal sealed record AzureTarget(string Host, IPAddress Ip, Guid? Identity, string? FoundryAccount);
 
+/// <summary>One upstream route and one way to deliver the local endpoint to the client.</summary>
+/// <param name="Azure">Set for a named session or an explicit ACA host/IP pair.</param>
+/// <param name="Direct">Set for a WebSocket URL, independent of any cloud provider.</param>
+/// <param name="EndpointPath">New private file to create instead of a VS Code profile.</param>
+/// <param name="Stdio">Deliver the local URL over a redirected pipe instead.</param>
 internal sealed record ConnectCommand(
     AzureTarget? Azure, DirectServer? Direct, string? EndpointPath, bool Stdio)
 {
@@ -20,74 +28,99 @@ internal sealed record ConnectCommand(
 
     public const string Usage = $"""
         Remote - AHP
-        remote-ahp connect NAME [--sessions-file PATH]
-        remote-ahp connect URL [--auth none|token|bearer]
-        Output: VS Code by default, or choose --vscode, --endpoint-file PATH or --stdio.
+        remote-ahp {Options.Connect} NAME [{Options.SessionsFile} PATH]
+        remote-ahp {Options.Connect} URL [{Options.Auth} none|token|bearer]
+        Output: VS Code by default, or choose {Options.VSCode}, {Options.EndpointFile} PATH or {Options.Stdio}.
         Direct URL: wss://host/path or ws://127.0.0.1:PORT (loopback only).
         Direct auth defaults to none. Pipe a tkn value for token or an access token for bearer.
-        remote-ahp --session NAME --sessions-file PATH [--foundry-account NAME]
-        remote-ahp --host FQDN --ip PRIVATE_IPV4 [--foundry-account NAME]
-        remote-ahp --self-test
+
+        remote-ahp {Options.Session} NAME {Options.SessionsFile} PATH [{Options.FoundryAccount} NAME]
+        remote-ahp {Options.Host} FQDN {Options.Ip} PRIVATE_IPV4 [{Options.FoundryAccount} NAME]
         For Azure, pipe the Agent Host token to standard input and close the pipe.
-        --stdio writes one private endpoint JSON line to redirected stdout.
+        {Options.Stdio} writes one private endpoint JSON line to redirected stdout.
         Azure Identity: DefaultAzureCredential honors AZURE_TOKEN_CREDENTIALS.
         Azure broker: {BrokerStatus}
-        Azure VM: --identity MANAGED_IDENTITY_CLIENT_UUID to pin a managed identity
-        Optional test flags: --trial-aci RESOURCE_ID --verify-ingress
+        Azure VM: {Options.Identity} MANAGED_IDENTITY_CLIENT_UUID to pin a managed identity
         """;
 
     public static ConnectCommand Parse(string[] args)
     {
-        var flags = new Dictionary<string, string>();
-        bool connect = args[0] == "connect";
-        if (connect && args.Length < 2) throw new ArgumentException();
-        bool direct = connect && args[1].Contains("://");
-        if (connect && !direct) flags.Add("--session", args[1]);
-        for (int i = connect ? 2 : 0; i < args.Length; i++)
+        bool connect = args is [Options.Connect, ..];
+        if (args.Length == 0 || (connect && args.Length < 2))
+            throw new ArgumentException("Missing destination.");
+
+        var flags = ReadOptions(args, connect ? 2 : 0);
+        var file = flags.GetValueOrDefault(Options.EndpointFile);
+        var stdio = flags.ContainsKey(Options.Stdio);
+
+        if (flags.Keys.Count(Options.IsOutput) > 1 || (stdio && !Console.IsOutputRedirected))
+            throw new ArgumentException("Invalid endpoint output.");
+
+        if (connect && args[1].Contains("://"))
         {
-            var option = args[i];
-            if (option is "--verify-ingress" or "--vscode" or "--stdio") { flags.Add(option, "yes"); continue; }
-            if (option is not ("--auth" or "--host" or "--ip" or "--sessions-file" or "--session" or "--foundry-account" or "--trial-aci" or "--identity" or "--endpoint-file")
-                || ++i == args.Length || args[i].StartsWith("--")) throw new ArgumentException();
-            flags.Add(option, args[i]);
+            if (flags.Keys.Any(key => key != Options.Auth && !Options.IsOutput(key)))
+                throw new ArgumentException("Azure options require an ACA destination.");
+
+            var direct = DirectServer.Parse(args[1], flags.GetValueOrDefault(Options.Auth));
+            return new(null, direct, file, stdio);
         }
-        var outputs = flags.Keys.Count(x => x is "--vscode" or "--endpoint-file" or "--stdio");
-        if (outputs > 1) throw new ArgumentException();
-        if (flags.ContainsKey("--stdio") && !Console.IsOutputRedirected) throw new ArgumentException();
-        var file = flags.GetValueOrDefault("--endpoint-file");
-        var stdio = flags.ContainsKey("--stdio");
-        if (direct)
-        {
-            if (flags.Keys.Any(k => k is not ("--auth" or "--vscode" or "--endpoint-file" or "--stdio")))
-                throw new ArgumentException();
-            return new(null, DirectServer.Parse(args[1], flags.GetValueOrDefault("--auth", "none")), file, stdio);
-        }
-        if (flags.ContainsKey("--auth")) throw new ArgumentException();
+
         if (connect)
         {
-            flags.TryAdd("--sessions-file", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                ".config", "remote-ahp", "sessions.json"));
+            flags.Add(Options.Session, args[1]);
+            flags.TryAdd(Options.SessionsFile, SessionResolver.DefaultPath);
         }
-        var account = flags.GetValueOrDefault("--foundry-account");
-        if (account != null && !Regex.IsMatch(account, @"\A[a-z][a-z0-9]{2,40}\z")) throw new ArgumentException();
-        var relayId = flags.GetValueOrDefault("--trial-aci");
-        Guid? identity = flags.TryGetValue("--identity", out var clientId) ? Guid.ParseExact(clientId, "D") : null;
-        if (identity != null && relayId != null) throw new ArgumentException();
-        var named = flags.ContainsKey("--session") || flags.ContainsKey("--sessions-file");
-        if (named && (flags.ContainsKey("--host") || flags.ContainsKey("--ip"))) throw new ArgumentException();
-        var (host, ip) = named
-            ? SessionResolver.Resolve(File.ReadAllBytes(flags["--sessions-file"]), flags["--session"])
-            : SessionResolver.Destination(flags["--host"], flags["--ip"]);
-        return new(new AzureTarget(host, ip, identity, account, relayId, flags.ContainsKey("--verify-ingress")), null, file, stdio);
+
+        return new(ParseAzure(flags), null, file, stdio);
     }
 
-    public static async Task<string> ReadHostToken()
+    private static Dictionary<string, string> ReadOptions(string[] args, int start)
     {
-        if (!Console.IsInputRedirected) throw new InvalidOperationException();
-        var input = new char[1027];
-        var length = await Console.In.ReadBlockAsync(input, 0, input.Length);
-        var key = new string(input, 0, length);
-        if (!Regex.IsMatch(key, @"\A[A-Za-z0-9._~-]{16,1024}\r?\n?\z")) throw new InvalidDataException();
-        return key.TrimEnd('\r', '\n');
+        var flags = new Dictionary<string, string>();
+        for (int i = start; i < args.Length; i++)
+        {
+            var option = args[i];
+            if (option is Options.VSCode or Options.Stdio)
+            {
+                flags.Add(option, string.Empty);
+                continue;
+            }
+
+            if (option is not (Options.Auth or Options.Host or Options.Ip or Options.SessionsFile
+                or Options.Session or Options.FoundryAccount or Options.Identity or Options.EndpointFile))
+                throw new ArgumentException("Unknown option.");
+
+            if (++i == args.Length || args[i].StartsWith("--", StringComparison.Ordinal))
+                throw new ArgumentException("Missing option value.");
+
+            // Add rejects repeated flags, including conflicting credential selectors.
+            flags.Add(option, args[i]);
+        }
+
+        return flags;
+    }
+
+    private static AzureTarget ParseAzure(Dictionary<string, string> flags)
+    {
+        if (flags.ContainsKey(Options.Auth))
+            throw new ArgumentException("Direct authentication requires a URL.");
+
+        var account = flags.GetValueOrDefault(Options.FoundryAccount);
+        if (account != null && !Regex.IsMatch(account, @"\A[a-z][a-z0-9]{2,40}\z"))
+            throw new ArgumentException("Invalid Foundry account.");
+
+        Guid? identity = flags.TryGetValue(Options.Identity, out var clientId)
+            ? Guid.ParseExact(clientId, "D")
+            : null;
+
+        bool named = flags.ContainsKey(Options.Session) || flags.ContainsKey(Options.SessionsFile);
+        if (named && (flags.ContainsKey(Options.Host) || flags.ContainsKey(Options.Ip)))
+            throw new ArgumentException("Choose a session or a host/IP pair.");
+
+        var (host, ip) = named
+            ? SessionResolver.Resolve(File.ReadAllBytes(flags[Options.SessionsFile]), flags[Options.Session])
+            : SessionResolver.Destination(flags[Options.Host], flags[Options.Ip]);
+
+        return new(host, ip, identity, account);
     }
 }

@@ -11,6 +11,18 @@ After the client connects, the [WebSocket bridge](../src/RemoteAHP/Transport/Web
 forwards JSON-RPC 2.0 text messages unchanged in both directions. Each
 socket pair ends together. The bridge never replays a turn.
 
+## Which connection path do I need?
+
+| Where the host runs | What to use | What the workstation needs |
+| --- | --- | --- |
+| Any reachable AHP server with a supported WebSocket handshake | `connect wss://host/path` | Network access to the host and its chosen credential |
+| An Entra-protected port on a private ACA sandbox | `connect NAME` | Private DNS, a route to TCP 443, an allowed Azure identity and a host token |
+| A Mac outside the trial VNet | [Separate trial client](../trial/README.md) | Temporary ACI relay and Azure CLI access for the experiment |
+
+A machine inside the VNet can skip the relay. The network alone cannot
+authenticate a developer to an Entra-protected port. A machine signed in
+to the tenant also needs the private DNS zone and a working route.
+
 ## Supported destinations
 
 [AHP supports several transports](https://microsoft.github.io/agent-host-protocol/specification/transport).
@@ -52,7 +64,7 @@ flowchart LR
 | Connection | What the client or platform checks |
 | --- | --- |
 | AHP client to bridge | Random token in a private pipe, endpoint file or isolated VS Code profile. The remote token stays out of the profile. |
-| Workstation to ACA | The direct path checks the private DNS address and pins TCP to the configured IP. TLS verifies the hostname. The WebSocket handshake carries a bearer for `https://auth.adcproxy.io`. Proxy discovery and redirects are disabled. |
+| Workstation to ACA | The ACA connector checks the private DNS address and pins TCP to the configured IP. TLS verifies the hostname. The WebSocket handshake carries a bearer for `https://auth.adcproxy.io`. Proxy discovery and redirects are disabled. |
 | Ingress to Agent Host | WSS terminates at ACA. The host checks the per-task token sent in the request target. Treat access logs as sensitive. |
 | Agent to Foundry | The trial allows a POST on one hostname and path. The egress proxy removes API keys and sets Authorization from the workload identity. Foundry sees that identity. |
 
@@ -69,9 +81,13 @@ For ACA, the [CLI](../src/RemoteAHP/Program.cs) constructs one
 for the session. [Private ingress](../src/RemoteAHP/Transport/PrivateIngress.cs)
 requests an access token through
 [`IAccessTokenProvider`](../src/RemoteAHP/Authentication/IAccessTokenProvider.cs)
-for every authenticated upgrade. The fixed scope is
-`https://auth.adcproxy.io/.default` for
-[ACA sandbox ingress](https://sandboxes.azure.com/docs/sandboxes/sandbox/ingress-auth).
+for every authenticated upgrade. The [Azure endpoint definitions](../src/RemoteAHP/AzureEndpoints.cs) keep
+the sandbox scope and Foundry URL separate. The [ACA ingress documentation](https://sandboxes.azure.com/docs/sandboxes/sandbox/ingress-auth)
+identifies `https://auth.adcproxy.io` as the resource for the port. The
+Azure SDK requests `https://auth.adcproxy.io/.default` from Entra. This
+string identifies the intended recipient of the token. The WebSocket
+opens to the sandbox hostname in the session map. Direct URLs cannot
+select this credential or change its audience.
 An expired or malformed token fails the handshake. Renewing credentials
 does not change the identity on an open socket.
 
@@ -126,8 +142,10 @@ negotiates TLS with ACA and supplies its own Entra and host credentials.
 The relay has no assigned Azure identity or host token. Two distinct file
 descriptors separate the terminal stream from runtime console handling.
 
-This route is a test convenience. No relay starts automatically. Do not use
-it where public management endpoints are forbidden. Software downloads,
+Only the [trial executable](../trial/Bridge/) includes the ACI stream and
+deliberate authorization failures. The production CLI and bundled extension
+contain neither component. Avoid the relay where public management
+endpoints are forbidden. Software downloads,
 Azure management and identity services have separate network requirements.
 
 <a id="integrating-an-editor"></a>
@@ -138,6 +156,13 @@ Run the bridge on the same machine as the client. When launching a child
 process, pass arguments without a shell and use the [private pipe](connect.md#private-pipe).
 For a separately launched bridge, use a new [endpoint file](connect.md#endpoint-file)
 in a private directory. Both methods return a local WebSocket URL.
+
+A different sandbox platform can expose a reachable WSS path with an
+anonymous handshake, a `tkn` query token or an HTTP bearer. Both peers
+must support AHP over JSON-RPC 2.0 text messages. A provider that mandates
+a proprietary tunnel, custom handshake, mTLS client certificate or an
+outbound HTTP proxy needs an adapter or gateway. Foundry registration
+is optional and specific to the Azure route.
 
 The client handles AHP initialization, session selection and tool approval
 prompts. Stop the bridge when the session ends. Keep editor-specific
