@@ -1,0 +1,122 @@
+{
+  "name": "remote-ahp",
+  "displayName": "Remote - AHP",
+  "description": "Open a remote Agent Host in an isolated VS Code Agents window.",
+  "version": "0.1.0",
+  "publisher": "zetomatoz",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/zetomatoz/remote-ahp.git",
+    "directory": "extensions/vscode"
+  },
+  "engines": {
+    "vscode": "^1.151.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "extensionKind": [
+    "ui"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    },
+    "virtualWorkspaces": {
+      "supported": false
+    }
+  },
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "remoteAhp.connect",
+        "title": "Connect to Host...",
+        "category": "Remote-AHP"
+      },
+      {
+        "command": "remoteAhp.disconnect",
+        "title": "Disconnect",
+        "category": "Remote-AHP"
+      },
+      {
+        "command": "remoteAhp.log",
+        "title": "Show Connection Log",
+        "category": "Remote-AHP"
+      }
+    ],
+    "configuration": {
+      "title": "Remote - AHP",
+      "properties": {
+        "remoteAhp.executable": {
+          "type": "string",
+          "scope": "machine",
+          "default": "",
+          "description": "Absolute path to remote-ahp v0.2.0 or newer. Defaults to the system PATH."
+        },
+        "remoteAhp.hosts": {
+          "type": "array",
+          "scope": "machine",
+          "default": [],
+          "description": "Trusted destinations. Keep credentials outside settings.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "target"
+            ],
+            "properties": {
+              "target": {
+                "type": "string",
+                "description": "Azure session alias or WebSocket URL."
+              },
+              "auth": {
+                "enum": [
+                  "none",
+                  "token",
+                  "bearer"
+                ],
+                "description": "Direct server authentication."
+              },
+              "sessionsFile": {
+                "type": "string",
+                "description": "Absolute path to the Azure session map."
+              },
+              "foundryAccount": {
+                "type": "string",
+                "description": "Optional model registration on a fresh Azure host."
+              },
+              "credentialFile": {
+                "type": "string",
+                "description": "Absolute path to a private host credential file."
+              },
+              "trialAci": {
+                "type": "string",
+                "description": "Temporary ACI relay resource ID for the Azure trial only. Enables ingress checks."
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "test": "npm run build && node --test test/*.test.cjs",
+    "vscode:prepublish": "npm run build",
+    "package": "vsce package --no-dependencies --out ../../dist/remote-ahp.vsix",
+    "prepackage": "node -e \"require('node:fs').mkdirSync('../../dist',{recursive:true})\""
+  },
+  "files": [
+    "out/*.js",
+    "README.md",
+    "LICENSE"
+  ],
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/vscode": "1.100.0",
+    "@vscode/vsce": "^3.6.0",
+    "typescript": "^5.9.3"
+  }
+}

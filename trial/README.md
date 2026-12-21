@@ -90,3 +90,33 @@ metadata. Delete only that run's directory when no longer needed.
 The relay sleeps for 30 minutes and the sandbox requests automatic
 deletion after one hour. These timeouts do not replace teardown. Shared
 networking, DNS, private endpoints and Foundry resources remain in place.
+
+## Testing through the VS Code extension
+
+After `up`, use this alternative to the terminal launch in step 1. Install
+the [VSIX](../extensions/vscode/README.md) in a clean local test profile.
+In that profile's User settings replace the example paths with absolute
+paths, the account with the existing Foundry name and the relay value
+with the contents of `relay.id`. Keep the credential itself out of settings.
+
+```json
+{
+  "remoteAhp.executable": "/absolute/path/to/remote-ahp",
+  "remoteAhp.hosts": [{
+    "target": "trial",
+    "sessionsFile": "/trial/directory/sessions.json",
+    "credentialFile": "/trial/directory/host.key",
+    "foundryAccount": "exampleaccount",
+    "trialAci": "<trial ACI resource ID>"
+  }]
+}
+```
+
+Run **Remote-AHP: Connect to Host...** and select **trial**. The trial
+flag pins Azure CLI authentication and checks the ingress denials.
+Check **Remote-AHP: Show Connection Log** for ingress, model registration
+and upstream connection events. Keep this editor running. In the new
+Agents window select **Remote - AHP** in the environment picker and follow
+steps 2–4. Close Agents, run **Remote-AHP: Disconnect** in the original
+window, then collect evidence and run `down` as in step 5. Remove both
+temporary profiles after closing the test windows.

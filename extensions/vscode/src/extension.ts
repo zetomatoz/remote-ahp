@@ -1,0 +1,98 @@
+import * as vscode from 'vscode';
+import { spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Host, launch, plan } from './bridge';
+
+async function choose(hosts: Host[]): Promise<Host | undefined> {
+    const pick = await vscode.window.showQuickPick([
+        ...hosts.map(host => ({ label: host.target, description: host.trialAci ? 'Trial via ACI' : '', host })),
+        { label: 'Enter a session name or WebSocket URL...', description: '', host: undefined }
+    ], { title: 'Remote - AHP', placeHolder: 'Choose a trusted Agent Host' });
+    if (!pick || pick.host) return pick?.host;
+    const target = (await vscode.window.showInputBox({
+        prompt: 'Azure session name or trusted WebSocket URL without credentials',
+        placeHolder: 'fix or wss://agents.example.org/ahp'
+    }))?.trim();
+    if (!target) return;
+    if (!/^wss?:\/\//i.test(target)) return { target };
+    const auth = await vscode.window.showQuickPick(['none','token','bearer'] as const, { title: 'Server authentication' });
+    if (auth === 'none' || auth === 'token' || auth === 'bearer') return { target, auth };
+}
+
+function openAgents(dir: string) {
+    const cli = process.platform === 'win32' ? process.execPath :
+        join(vscode.env.appRoot, 'bin', vscode.env.appName.includes('Insiders') ? 'code-insiders' : 'code');
+    const proc = spawn(cli, ['--agents', '--user-data-dir', dir, '--extensions-dir', join(dir, 'extensions')],
+        { stdio: 'ignore', detached: true, env: { ...process.env, ELECTRON_RUN_AS_NODE: undefined, VSCODE_IPC_HOOK_CLI: undefined } });
+    return new Promise<void>((resolve, reject) => {
+        proc.once('error', reject);
+        proc.once('spawn', () => { proc.unref(); resolve(); });
+    });
+}
+
+export function activate(context: vscode.ExtensionContext) {
+    const output = vscode.window.createOutputChannel('Remote - AHP', { log: true });
+    const log = (s: string) => output.info(s);
+    const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 50);
+    status.command = 'remoteAhp.disconnect';
+    status.tooltip = 'Disconnect Remote - AHP';
+    let stop: (() => void) | undefined;
+    let busy = false;
+
+    async function connect() {
+        if (busy || stop) {
+            void vscode.window.showInformationMessage('Disconnect the current Remote - AHP bridge first.');
+            return;
+        }
+        busy = true;
+        try {
+            const config = vscode.workspace.getConfiguration('remoteAhp');
+            const host = await choose(config.get<Host[]>('hosts', []));
+            if (!host) return;
+            const { args, needsSecret } = plan(host);
+            const secret = !needsSecret ? '' : host.credentialFile ?
+                readFileSync(host.credentialFile, 'utf8').trimEnd() :
+                await vscode.window.showInputBox({ password: true, prompt: 'Enter the credential for this connection' });
+            if (needsSecret && !secret) return;
+            log('Starting the local bridge.');
+            const { child, ready } = launch(config.get<string>('executable', ''), args, secret ?? '', log);
+            let file: string | undefined;
+            const disconnect = () => {
+                if (stop !== disconnect) return;
+                stop = undefined;
+                child.kill();
+                status.hide();
+                if (file) {
+                    try { unlinkSync(file); }
+                    catch { log('Could not remove the temporary profile settings.'); }
+                }
+                log('Bridge stopped.');
+            };
+            stop = disconnect;
+            child.once('close', disconnect);
+            status.text = '$(sync~spin) Remote - AHP';
+            status.show();
+            const settings = await ready;
+            if (stop !== disconnect) return;
+            const dir = mkdtempSync(join(tmpdir(), 'remote-ahp-'));
+            mkdirSync(join(dir, 'User'), { mode: 0o700 });
+            file = join(dir, 'User', 'settings.json');
+            writeFileSync(file, JSON.stringify(settings), { mode: 0o600, flag: 'wx' });
+            log('Local bridge ready. Isolated profile: ' + dir);
+            await openAgents(dir);
+            if (stop === disconnect) status.text = '$(remote) Remote - AHP';
+        } catch {
+            stop?.();
+            log('Connection failed. Check the host settings, credential and remote-ahp executable.');
+            output.show(true);
+        } finally { busy = false; }
+    }
+    context.subscriptions.push(
+        vscode.commands.registerCommand('remoteAhp.connect', connect),
+        vscode.commands.registerCommand('remoteAhp.disconnect', () => stop?.()),
+        vscode.commands.registerCommand('remoteAhp.log', () => output.show()),
+        { dispose: () => stop?.() }, status, output
+    );
+}

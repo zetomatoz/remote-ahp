@@ -28,6 +28,12 @@ in the same conversation.
 
 ## Connect
 
+In VS Code, install the [Remote - AHP extension](extensions/vscode/README.md)
+and run **Remote-AHP: Connect to Host...**. It uses the same native CLI
+as other clients and opens a separate Agents window.
+
+### From the terminal
+
 The default setup pairs **VS Code Agents** with a private **Azure Container
 Apps sandbox**. Once your platform team has supplied the [session map](docs/connect.md#session-map)
 and host token, sign in with an [Azure credential](docs/connect.md#azure-authentication)

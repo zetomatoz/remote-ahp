@@ -108,6 +108,13 @@ The relay refuses to overwrite existing files.
 
 ### VS Code Agents
 
+The [desktop extension](../extensions/vscode/README.md) starts the bridge
+over a private pipe and opens an isolated Agents window. In the environment
+picker choose **Remote - AHP** before selecting the remote folder. Use
+**Remote-AHP: Disconnect** in the original editor to stop the bridge.
+
+#### Manual launch
+
 This optional adapter creates a disposable profile. With `remote-ahp` on
 your PATH, start the bridge from a shell on macOS or Linux.
 

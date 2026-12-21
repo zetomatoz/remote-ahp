@@ -140,3 +140,25 @@ was exercised.
 The current native build also passed 66 offline CLI checks. The self-test
 checks anonymous, bearer and URL-encoded host-token handshakes on loopback.
 The release results above refer to v0.1.0.
+
+## Remote - AHP extension 0.1.0
+
+The packaged VSIX ran in VS Code 1.151.1 on Apple Silicon with the
+v0.2.0 native bridge. **Remote-AHP: Connect to Host...** selected the
+trial alias. The bridge verified all three ingress denials, registered
+the private Foundry model and opened an upstream WebSocket from the
+automatically launched Agents window.
+
+Desktop automation could address only the first VS Code process. For the
+interactive portion we copied the generated connection settings into the
+disposable controller profile and opened Agents there. This second client
+connected to the same extension-managed bridge. We verified both fixture
+files in `/workspace`, Copilot, **ACA private nano** and manual permissions.
+After one approval for `dotnet test --no-restore --filter AnonymousGet`,
+the agent reported `AccessTests.AnonymousGet`, expected 401, actual 200,
+exit 1. Sandbox egress recorded two allowed Foundry Responses POSTs.
+
+The status bar disconnect stopped the bridge and removed the generated
+settings. Cleanup removed the test profiles, sandbox, ACI relay and trial
+deployment. This run used the public ACI management hop. Direct private
+workstation routing and the Windows and Linux extension UI remain untested.
