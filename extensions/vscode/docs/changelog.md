@@ -1,5 +1,11 @@
 # Remote - AHP changelog
 
+## 0.7.0
+
+- Both editions support **Use Azure CLI for ACA**. Use an existing Azure CLI user session to provision, connect, reconnect and delete without registering a custom Entra application.
+- Each sandbox retains its original sign-in method. Azure CLI checks the user, tenant and subscription on subsequent requests. Existing Microsoft sign-in records remain compatible.
+- The [setup guide](https://github.com/zetomatoz/remote-ahp/blob/main/extensions/vscode/docs/setup.md#azure-cli) covers switching providers, CLI prerequisites and the limits of tenant-wide consent.
+
 ## 0.6.0
 
 - [Try the complete workflow](https://github.com/zetomatoz/remote-ahp/blob/vscode-v0.6.0/extensions/vscode/SANDBOXES.md) from Microsoft sign-in through reconnect and cleanup.

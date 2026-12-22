@@ -1,10 +1,16 @@
 # Desktop validation
 
+## Azure CLI authentication in 0.7.0
+
+The [packaged tests](../extensions/vscode/test/sandboxes.test.cjs) simulate the local `az` process and Azure endpoints in both editions. They exercise the profile preference and one-sandbox choice, creation through the real SDK pipeline, repeated WebSocket connections, disconnect, extension reload, reuse of the saved host key and verified deletion. A loopback server checks the upstream Authorization header and host key and echoes a JSON-RPC message on both connections. No Microsoft provider callback is allowed on the CLI path. Failure tests cover switched accounts, a different subscription, invalid token metadata, cancellation during sign-in, rollback and recovery.
+
+A **read-only Azure check** used both 0.7.0 builds with a simulated editor and a real Azure CLI user session on macOS. The extension obtained the ingress and sandbox management tokens, read the signed-in user from Graph and read an existing East US 2 group from Azure Resource Manager. The check declined creation at the approval prompt. A live resource write, WebSocket connection and reconnect through this path remain to be tested separately with the [walkthrough](../extensions/vscode/docs/sandboxes.md).
+
 ## Sandboxes in 0.6.0
 
 The [Sandboxes tests](../extensions/vscode/test/sandboxes.test.cjs) exercise both extracted VSIX files. They use the real bundled ACA library, Azure SDK and bootstrap assets with a simulated VS Code API and HTTP endpoints. They cover approval, public and private network choices, optional Foundry, separate token scopes, changed accounts, key storage, reconnect after reactivation, cancellation, cleanup and ownership mismatch. The Insiders reconnect test opens a real loopback WebSocket and checks the attempted upstream upgrade. The simulated upstream ends the request there.
 
-**Live validation is pending for editor provisioning.** The 0.5.0 trials below used the standalone operator for creation. To validate the new flow with approval, follow the [manual Sandboxes walkthrough](../extensions/vscode/SANDBOXES.md) on a disposable group, verify a real AHP session, reload and reconnect without a file import. Delete the sandbox and verify that the original group and its other resources remain intact.
+**Live validation is pending for editor provisioning.** The 0.5.0 trials below used the standalone operator for creation. To validate the new flow with approval, follow the [manual Sandboxes walkthrough](../extensions/vscode/docs/sandboxes.md) on a disposable group, verify a real AHP session, reload and reconnect without a file import. Delete the sandbox and verify that the original group and its other resources remain intact.
 
 ## Public endpoints
 
@@ -25,7 +31,7 @@ On December 22, 2026 (UTC), **the packaged 0.5.0 extension reconnected after the
 
 The packaged extension handled import, sign-in, bridge startup, disconnect, reload and reconnect in VS Code. An AHP test client sent both turns through that bridge because the isolated Agents window was inaccessible to the UI driver. The default worktree session failed before executing any tool. The [reproduction guide](../demos/vscode-aca/) uses folder isolation.
 
-The December 21 development build trial separately verified key reuse after a workstation restart. That tenant rejected the default VS Code client with AADSTS65002. See [Microsoft sign-in](../extensions/vscode/SETUP.md#microsoft-sign-in) for the dedicated client setup.
+The December 21 development build trial separately verified key reuse after a workstation restart. That tenant rejected the default VS Code client with AADSTS65002. See [Microsoft sign-in](../extensions/vscode/docs/setup.md#microsoft-sign-in) for the dedicated client setup.
 
 ## Insiders VSIX
 
@@ -34,7 +40,7 @@ The December 21 development build trial separately verified key reuse after a wo
 On December 22, 2026 (UTC), **Remote - AHP Insiders 0.5.0 reconnected without a host key prompt**. Both turns ran in the actual Agents window on macOS ARM64, using a disposable VS Code 1.152.0-insider profile (build `c8a9e84ff2ee`). The installed entry point matched the packaged VSIX byte for byte.
 
 1. The [TypeScript operator](../demos/vscode-aca/) provisioned public, Entra-protected ACA ingress and Foundry in East US 2. The first sandbox failed during setup and was removed. A fresh run succeeded with temporary diagnostics that reported setup phases. Azure CLI handled management only.
-2. In [Insiders Agents](../extensions/vscode/INSIDERS.md), the extension imported **demo** once. On both connections it read the host key from Secret Storage, obtained ingress tokens through VS Code Microsoft sign-in with an individually authorized single-tenant client, registered the bridge in memory and connected to Agent Host.
+2. In [Insiders Agents](../extensions/vscode/docs/insiders.md), the extension imported **demo** once. On both connections it read the host key from Secret Storage, obtained ingress tokens through VS Code Microsoft sign-in with an individually authorized single-tenant client, registered the bridge in memory and connected to Agent Host.
 3. Copilot CLI used **ACA private nano** (Foundry `gpt-5-nano`) with manual approval. In this build, **Branch** worked directly in `/workspace`. Choosing **Allow Once** ran `node anonymous-get.mjs` once. The deliberate failure expected HTTP 401, received 200 and exited with code 2.
 4. The operator deleted the workstation's `host.key` and retained `sessions.json`. After **Disconnect**, **Developer: Reload Window** and **Connect to Host...**, the loopback port changed. Opening the previous conversation prompted for folder trust again. The session and chat IDs matched, and the restored chat contained the original prompt and tool output. The follow-up recalled all three numbers with zero tool calls.
 5. The sandbox recorded four allowed Foundry Responses POSTs. The extension forgot the assignment and cleared the test sign-in preferences. Cleanup removed both disposable resource groups, local run directories, the temporary client app, its service principal, the user grant and the isolated Insiders installation and profile.

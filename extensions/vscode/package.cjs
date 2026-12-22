@@ -28,18 +28,20 @@ function insidersManifest() {
 
 // Only stage the selected entry point. Never modify the source Marketplace manifest.
 function pack(manifest, overrides) {
+    const sources = { 'CHANGELOG.md': 'docs/changelog.md', ...overrides };
+    const docs = overrides['README.md'] ? 'docs/' : '';
     const stage = mkdtempSync(join(tmpdir(), 'remote-ahp-vsix-'));
     try {
         const { scripts, devDependencies, ...runtime } = manifest;
         writeFileSync(join(stage, 'package.json'), JSON.stringify(runtime, null, 2));
         for (const file of runtime.files) {
             mkdirSync(dirname(join(stage, file)), { recursive: true });
-            copyFileSync(join(__dirname, overrides[file] ?? file), join(stage, file));
+            copyFileSync(join(__dirname, sources[file] ?? file), join(stage, file));
         }
         execFileSync(process.execPath, [require.resolve('@vscode/vsce/vsce'), 'package',
             '--no-dependencies',
-            '--baseContentUrl', 'https://github.com/zetomatoz/remote-ahp/blob/main/extensions/vscode/',
-            '--baseImagesUrl', 'https://raw.githubusercontent.com/zetomatoz/remote-ahp/main/extensions/vscode/',
+            '--baseContentUrl', 'https://github.com/zetomatoz/remote-ahp/blob/main/extensions/vscode/' + docs,
+            '--baseImagesUrl', 'https://raw.githubusercontent.com/zetomatoz/remote-ahp/main/extensions/vscode/' + docs,
             '--out', join(dist, `${manifest.name}-${manifest.version}.vsix`)], { cwd: stage, stdio: 'inherit' });
     } finally {
         rmSync(stage, { recursive: true, force: true });
@@ -47,4 +49,4 @@ function pack(manifest, overrides) {
 }
 
 pack(stable, {});
-pack(insidersManifest(), { 'out/extension.js': 'out/insiders.js', 'README.md': 'INSIDERS.md' });
+pack(insidersManifest(), { 'out/extension.js': 'out/insiders.js', 'README.md': 'docs/insiders.md' });

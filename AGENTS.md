@@ -11,6 +11,7 @@ Keep both TypeScript libraries editor-independent. The CLI and VS Code extension
 ## Invariants
 
 - Preserve `connect NAME` and the Azure-free `connect URL`. Keep direct, explicitly public ACA and private ACA destinations distinct. Never fall back to a different identity or route after failure.
+- Both VS Code editions default to Microsoft sign-in. Only explicit selection may invoke Azure CLI for ACA. Preserve the original provider on sandbox reconnect and deletion. Check the CLI user, tenant and subscription, keep token audiences fixed and reject changes without trying another credential.
 - Keep host tokens, private endpoints, access tokens, profile contents and raw upstream errors out of logs. Never put credentials in settings, process arguments, exception text or test snapshots.
 - Keep the existing disposable loopback token file confined to the Marketplace and default CLI launchers. Only Insiders may use the `remoteAgentHost` proposal. It must stop on failure without writing a profile. Keep the Marketplace and Insiders packages, release tags and upload jobs separate.
 - Keep manual approvals and bounded forwarding. Exercise disconnect while authentication is pending. Never replay a remote command on reconnect.

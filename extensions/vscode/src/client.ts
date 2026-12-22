@@ -1,5 +1,6 @@
-import { connect as startBridge, TokenProvider } from '@remote-ahp/core';
-import { accountKey, guid, microsoft, MicrosoftConfig, readCredential, secretKey } from './authentication';
+import { connect as startBridge, ingressScope, TokenProvider } from '@remote-ahp/core';
+import { accountKey, guid, microsoft, readCredential, secretKey, type SignIn } from './authentication';
+import { azureCli, cliAccount, cliHelp, cliToken } from './azureCli';
 import { imported, importWorkspace, forget } from './importWorkspace';
 import { sandboxes, sandboxHosts, forgetSandboxKey, type SandboxHost } from './sandboxes';
 import vscode = require('vscode');
@@ -44,7 +45,8 @@ export function activateClient(context: vscode.ExtensionContext, client: Client)
     let stop: (() => void) | undefined;
     let busy = false;
     let operation: AbortController | undefined;
-    const configured = () => [...imported(context), ...vscode.workspace.getConfiguration(namespace).get<Host[]>('hosts', [])];
+    const configured = () => [...imported(context), ...vscode.workspace.getConfiguration(namespace).get<Host[]>('hosts', [])
+        .filter(host => !('recordId' in host || 'identity' in host || 'savedKey' in host))];
     const hosts = () => [...sandboxHosts(context), ...configured()];
 
     async function start(host: Host, override: string, signal: AbortSignal, disconnect: () => void) {
@@ -67,15 +69,25 @@ export function activateClient(context: vscode.ExtensionContext, client: Client)
             return ready;
         }
         let token: TokenProvider | undefined;
+        let source = 'VS Code';
         const bridge = await startBridge(host, {
             signal,
             async credential(destination) {
                 if ('savedKey' in host && host.savedKey !== secretKey(destination)) throw Error('Assignment changed.');
                 if (destination.kind === 'aca') {
-                    log('Requesting a VS Code Microsoft session for ' + destination.network + ' ACA ingress.');
-                    const identity = isSandbox(host) ? host.identity : undefined;
-                    token = await microsoft(vscode, signal, disconnect,
-                        identity ?? context.globalState.get<MicrosoftConfig>(accountKey), identity?.account);
+                    const saved = isSandbox(host) ? host.identity : undefined;
+                    if (isSandbox(host) && !saved) throw Error('Missing sandbox identity.');
+                    const identity = saved ?? context.globalState.get<SignIn>(accountKey, {});
+                    if (identity.provider === 'azureCli') {
+                        source = 'Azure CLI';
+                        log('Checking Azure CLI for ' + destination.network + ' ACA ingress.');
+                        token = await azureCli(identity, signal, () => { log(cliHelp); disconnect(); });
+                    } else {
+                        log('Requesting a VS Code Microsoft session for ' + destination.network + ' ACA ingress.');
+                        const expected = saved?.provider !== 'azureCli' ? saved?.account : undefined;
+                        if (saved && !expected?.id) throw Error('Missing Microsoft account.');
+                        token = await microsoft(vscode, signal, disconnect, identity, expected);
+                    }
                 }
                 if ('savedKey' in host) {
                     const saved = await context.secrets.get(secretKey(destination));
@@ -88,7 +100,7 @@ export function activateClient(context: vscode.ExtensionContext, client: Client)
             async accessToken(request) {
                 if (!token) throw Error();
                 const value = await token(request);
-                log('Received an ACA access token from VS Code.');
+                log('Received an ACA access token from ' + source + '.');
                 return value;
             },
             log(event) {
@@ -138,7 +150,7 @@ export function activateClient(context: vscode.ExtensionContext, client: Client)
             if (stop === disconnect) status.text = '$(remote) ' + name;
         } catch {
             stop?.();
-            log('Connection cancelled or failed. Check the destination, Microsoft sign-in for ACA and the host credential.');
+            log('Connection cancelled or failed. Check the destination, ACA sign-in and the host credential.');
             output.show(true);
         } finally { busy = false; }
     }
@@ -168,13 +180,41 @@ export function activateClient(context: vscode.ExtensionContext, client: Client)
             catch { void vscode.window.showErrorMessage('Could not import the workspace. Check the session map and owner-only host.key.'); }
         }),
         vscode.commands.registerCommand(namespace + '.resetSignIn', async () => {
+            if (operation) return;
             await context.globalState.update(accountKey, undefined);
-            void vscode.window.showInformationMessage('Cleared the tenant and client ID for future connections. Your Microsoft account stays signed in.');
+            void vscode.window.showInformationMessage('Default restored to VS Code Microsoft sign-in. Existing sandboxes keep their original sign-in method.');
+        }),
+        vscode.commands.registerCommand(namespace + '.useAzureCli', async () => {
+            if (operation || busy) return;
+            const check = operation = new AbortController();
+            try {
+                const identity = await cliAccount(check.signal);
+                const action = 'Use Azure CLI';
+                const approved = await vscode.window.showWarningMessage('Use Azure CLI for ACA in this profile?', {
+                    modal: true,
+                    detail: identity.user + '\nTenant ' + identity.tenant + '\nSubscription ' + identity.subscriptionId +
+                        '\nApplies to new sandboxes and configured or imported ACA hosts. Existing sandboxes keep their original sign-in method.'
+                }, action);
+                if (approved !== action) return;
+                await vscode.window.withProgress({
+                    location: vscode.ProgressLocation.Notification, title: 'Checking Azure CLI access to ACA ingress', cancellable: true
+                }, async (_, token) => {
+                    const listener = token.onCancellationRequested(() => check.abort());
+                    try { await cliToken(identity, ingressScope, check.signal); }
+                    finally { listener.dispose(); }
+                });
+                check.signal.throwIfAborted();
+                await context.globalState.update(accountKey, identity);
+                void vscode.window.showInformationMessage('Azure CLI selected. ACA ingress token verified. Port access still needs a connection test.');
+            } catch {
+                if (!check.signal.aborted) void vscode.window.showErrorMessage('Could not select Azure CLI for ACA. ' + cliHelp);
+            } finally { operation = undefined; }
         }),
         vscode.commands.registerCommand(namespace + '.checkSignIn', async () => {
-            const check = new AbortController();
+            if (operation || busy) return;
+            const check = operation = new AbortController();
             try {
-                const current = context.globalState.get<MicrosoftConfig>(accountKey, {});
+                const current = context.globalState.get<SignIn>(accountKey, {});
                 const promptId = (prompt: string, value = '') => vscode.window.showInputBox({
                     title: 'Microsoft sign-in for ACA', prompt, value,
                     validateInput: text => !text.trim() || guid.test(text.trim()) ? undefined : 'Enter a GUID.'
@@ -182,18 +222,21 @@ export function activateClient(context: vscode.ExtensionContext, client: Client)
                 const tenant = await promptId('Azure tenant ID or blank for the default organization', current.tenant);
                 if (tenant === undefined) return;
                 const clientId = tenant.trim() ? await promptId(
-                    'Approved public application client ID or blank for the default VS Code application', current.clientId) : '';
+                    'Approved public application client ID or blank for the default VS Code application',
+                    current.provider === 'azureCli' ? '' : current.clientId) : '';
                 if (clientId === undefined) return;
                 const config = { tenant: tenant.trim() || undefined, clientId: clientId.trim() || undefined };
                 const token = await microsoft(vscode, check.signal, () => check.abort(), config);
                 await token(check.signal);
                 await context.globalState.update(accountKey, config);
-                void vscode.window.showInformationMessage('Remote - AHP received an ACA ingress token from VS Code. Port access still needs a connection test.');
+                void vscode.window.showInformationMessage('Remote - AHP received an ACA ingress token from VS Code. Microsoft sign-in selected. Port access still needs a connection test.');
             } catch (error) {
                 const code = error instanceof Error && error.message.match(/\bAADSTS[0-9]+\b/)?.[0];
                 void vscode.window.showErrorMessage('Remote - AHP could not confirm Microsoft sign-in for ACA.' +
-                    (code ? ' ' + code : '') + ' Check the Microsoft Authentication output in VS Code.');
-            } finally { check.abort(); }
+                    (code ? ' ' + code : '') + (code === 'AADSTS65002' ?
+                        ' Microsoft preauthorization is required. If permitted, choose Use Azure CLI for ACA.' :
+                        ' Check the Microsoft Authentication output in VS Code.'));
+            } finally { check.abort(); operation = undefined; }
         }),
         vscode.commands.registerCommand(namespace + '.connect', () => connect()),
         vscode.commands.registerCommand(namespace + '.disconnect', () => stop?.()),

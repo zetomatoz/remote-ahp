@@ -2,8 +2,8 @@
 
 | Use | Artifact | Requirements |
 | --- | --- | --- |
-| VS Code desktop | `remote-ahp-0.6.0.vsix` | VS Code 1.151 or later on Windows, macOS or Linux. The editor supplies the runtime. |
-| VS Code Insiders | `remote-ahp-insiders-0.6.0.vsix` | [Enable the proposed API](../extensions/vscode/SETUP.md#insiders-vsix) for this ID and run Connect inside Agents. See [validation by version](validation.md#insiders-vsix). |
+| VS Code desktop | `remote-ahp-0.7.0.vsix` | VS Code 1.151 or later on Windows, macOS or Linux. The editor supplies the runtime. |
+| VS Code Insiders | `remote-ahp-insiders-0.7.0.vsix` | [Enable the proposed API](../extensions/vscode/docs/insiders.md#install-and-connect) for this ID and run Connect inside Agents. See [validation by version](validation.md#insiders-vsix). |
 | CLI and embedded library | `remote-ahp-core-0.5.0.tgz` | Node.js 22 or later. CI uses Node.js 24. |
 | ACA workspace provisioning | `remote-ahp-aca-provisioning-0.5.0.tgz` | Node.js 22 or later and an explicit sandbox management credential. |
 | Disposable demo operator | [Launcher](../demos/vscode-aca/run) in the checkout | macOS or Linux, Node.js 24, npm and Azure CLI. |
@@ -17,10 +17,10 @@ npm --prefix packages/remote-ahp ci --ignore-scripts
 npm --prefix packages/aca-provisioning ci --ignore-scripts
 npm --prefix extensions/vscode ci --ignore-scripts
 npm --prefix extensions/vscode run package
-code --install-extension dist/remote-ahp-0.6.0.vsix --force
+code --install-extension dist/remote-ahp-0.7.0.vsix --force
 ```
 
-The package step creates both VSIX files in `dist/`. The last command installs the Marketplace edition. For in-memory registration follow the [Insiders setup](../extensions/vscode/SETUP.md#insiders-vsix) instead. Reload existing editor windows after installation. Clear any obsolete executable override before testing integrated Microsoft sign-in.
+The package step creates both VSIX files in `dist/`. The last command installs the Marketplace edition. For in-memory registration follow the [Insiders setup](../extensions/vscode/docs/insiders.md#install-and-connect) instead. Reload existing editor windows after installation. Clear any obsolete executable override before testing either integrated provider. The [Azure CLI option](../extensions/vscode/docs/setup.md#azure-cli) needs a local `az` installation on the extension host’s PATH.
 
 To build only the CLI and library from the repository root, install the core lockfile, then run
 
@@ -33,11 +33,11 @@ remote-ahp --help
 
 Use a project-local install to [embed the library](../packages/remote-ahp/#embed-the-library). The tarball needs access to its npm dependencies at installation time. Use your approved registry or mirror. Check PATH for older copies of the same command before troubleshooting.
 
-To prepare a sandbox, use [Sandboxes](../extensions/vscode/SETUP.md#sandboxes) in an existing group or follow the [demo operator setup](../demos/vscode-aca/). Both VSIX files include the [provisioning package](../packages/aca-provisioning/) and its bootstrap assets. For a full development checkout, `bash scripts/install.sh` installs all four lockfiles.
+To prepare a sandbox, use [Sandboxes](../extensions/vscode/docs/setup.md#sandboxes) in an existing group or follow the [demo operator setup](../demos/vscode-aca/). Both VSIX files include the [provisioning package](../packages/aca-provisioning/) and its bootstrap assets. For a full development checkout, `bash scripts/install.sh` installs all four lockfiles.
 
 ## CI artifacts
 
-The [desktop workflow](../.github/workflows/clients.yml) targets macOS ARM64, Windows x64, Linux x64 and Linux ARM64. Download `remote-ahp-vscode` for the Marketplace edition or `remote-ahp-vscode-insiders` for the experimental edition. The CLI and provisioning artifacts are `remote-ahp-node` and `remote-ahp-aca-provisioning`. Local testing, [Insiders GitHub prereleases](../extensions/vscode/SETUP.md#distribute-an-insiders-build) and [Marketplace publishing](../extensions/vscode/SETUP.md#publish-a-marketplace-release) are separate operations.
+The [desktop workflow](../.github/workflows/clients.yml) targets macOS ARM64, Windows x64, Linux x64 and Linux ARM64. Download `remote-ahp-vscode` for the Marketplace edition or `remote-ahp-vscode-insiders` for the experimental edition. The CLI and provisioning artifacts are `remote-ahp-node` and `remote-ahp-aca-provisioning`. Local testing, [Insiders GitHub prereleases](../extensions/vscode/docs/insiders.md#distribute-an-insiders-build) and [Marketplace publishing](../extensions/vscode/docs/setup.md#publish-a-marketplace-release) are separate operations.
 
 ## Windows VDI
 

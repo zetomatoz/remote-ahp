@@ -5,11 +5,12 @@ description: Refactor or test the Remote AHP TypeScript library, CLI and WebSock
 
 # Remote AHP core
 
-Start in `packages/remote-ahp/src`. Follow one connection from `target.ts` through `index.ts` and `transport.ts`. Keep VS Code out of the library. Only the CLI adapter loads Azure Identity. A direct URL works without an Azure identity or map.
+Start in `packages/remote-ahp/src`. Follow one connection from `target.ts` through `index.ts` and `transport.ts`. Keep VS Code out of the library. Within this package only the standalone CLI adapter loads Azure Identity. The VS Code adapter supplies its own explicit Microsoft or Azure CLI credential callbacks. Keep CLI subprocesses, provider selection, account state and the provisioning SDK out of the transport library. A direct URL works without an Azure identity or map.
 
 - Exercise both sides of a loopback relay. Preserve unknown JSON-RPC fields and whitespace. Bound payloads and pending writes. Reject bad local paths before connecting upstream.
 - Keep private DNS validation and IP pinning together. Keep the original TLS hostname. Public ACA is an explicit regional map entry and never a private fallback.
 - Compare the complete model definition before rejoining a draining Foundry registration. Test a different account under the same source ID and a disconnect while a provider hangs.
+- Verify a fresh ingress callback on every new upstream WebSocket. Test cancellation during a pending token request, no replay, no provider fallback and no credential lookup for direct unauthenticated URLs.
 - Use fixed events for diagnostics. Verify a synthetic secret and endpoint never reach stderr, settings or thrown messages. Use `localEndpoint` to validate loopback URLs. Only the Marketplace and default CLI launchers may put the disposable loopback credential in a generated profile. Insiders receives the address and token separately in memory. Keep the profile writer removable from its bundle.
 - Run `npm --prefix packages/remote-ahp test`. Rebuild and exercise both VSIX files whenever changing the core API. Verify that the Insiders bundle excludes the profile writer and stable excludes experimental registration. Check the packed CLI in a clean directory when changing distribution.
 

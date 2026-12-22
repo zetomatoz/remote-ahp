@@ -10,7 +10,7 @@ flowchart TB
     setup -->|Write assignment and host.key| importKey["Import ACA Workspace"]
     importKey -->|Save host key| store["VS Code Secret Storage"]
     store --> bridge["VS Code extension<br/>TypeScript bridge"]
-    ms["VS Code Microsoft sign-in"] -->|Ingress bearer| bridge
+    ms["VS Code Microsoft sign-in<br/>or selected Azure CLI user"] -->|Ingress bearer| bridge
     bridge <-->|WSS with both credentials| port["ACA ingress"]
     port <-->|Authorized upgrade| sandbox
     sandbox -->|Managed identity on Responses route| foundry["Foundry"]
@@ -18,7 +18,7 @@ flowchart TB
 
 ## Start from scratch
 
-Use a development subscription. **This creates billable resources.** Run the operator steps on macOS or Linux with Node.js 24, npm and Azure CLI (`az`). Install the [desktop VSIX](../../extensions/vscode/SETUP.md#install-from-vsix) in VS Code 1.151 or later. Leave `remoteAhp.executable` empty. If you already have a group and want a fresh workspace without the demo fixture, use [Sandboxes](../../extensions/vscode/SETUP.md#sandboxes) directly.
+Use a development subscription. **This creates billable resources.** Run the operator steps on macOS or Linux with Node.js 24, npm and Azure CLI (`az`). Install the [desktop VSIX](../../extensions/vscode/docs/setup.md#install-from-vsix) in VS Code 1.151 or later. Leave `remoteAhp.executable` empty. If you already have a group and want a fresh workspace without the demo fixture, use [Sandboxes](../../extensions/vscode/docs/setup.md#sandboxes) directly.
 
 Install the two operator dependencies from the repository root. Skip this step if you have already run `bash scripts/install.sh`.
 
@@ -28,7 +28,7 @@ npm --prefix demos/vscode-aca ci --ignore-scripts
 ./demos/vscode-aca/run --help
 ```
 
-1. In VS Code run **Remote-AHP: Check Microsoft Sign-in for ACA**. Follow the [tenant and public client setup](../../extensions/vscode/SETUP.md#microsoft-sign-in) if needed. Resolve consent errors before creating resources.
+1. In VS Code run **Remote-AHP: Use Azure CLI for ACA** to use the [signed-in CLI user](../../extensions/vscode/docs/setup.md#azure-cli) or **Remote-AHP: Check Microsoft Sign-in for ACA** for the [editor’s provider](../../extensions/vscode/docs/setup.md#microsoft-sign-in). Use the same authorized user and tenant as the operator. Resolve consent errors before creating resources.
 2. In the operator terminal use `az account show` to confirm the active subscription and account. The operator must be the user who will connect. The port policy grants access to that user's object ID in the selected tenant.
 3. Check permissions to create and remove a resource group, create a sandbox group, assign a managed identity, deploy Foundry, grant inference access, query the signed-in user and manage sandbox policies. The demo assigns **Container Apps SandboxGroup Data Owner** to the operator only on the new disposable group. It requests Global Standard capacity 60 for `gpt-5-nano` in East US 2.
 4. From the repository root, run the launcher. Foundry deployment can take several minutes. Leave this terminal running.
@@ -45,7 +45,7 @@ The [operator](src/demo.ts) supplies a subscription-bound `AzureCliCredential` f
 2. Run **Remote-AHP: Connect to Host...** and choose **demo**. In the separate Agents window select **Remote - AHP**, then open `/workspace`. Trust only that disposable folder. Select Copilot, **ACA private nano**, **Folder** isolation and manual approvals. The model name is shared across both deployments. Worktree isolation tries to create `/workspace.worktrees`. The sandbox user can write inside `/workspace` but cannot create folders at the filesystem root.
 3. Ask Copilot to run exactly `node anonymous-get.mjs` once with no edits or retries. Inspect the command, choose **Allow Once**, and check the result. **AnonymousGet** expects HTTP 401, receives HTTP 200 and exits with code 2. This deliberate failure is the expected result.
 4. Press **Return once in the launcher** to delete the original local key. Leave the map in place. Close the Agents window, run **Remote-AHP: Disconnect** in the original window, then **Developer: Reload Window**.
-5. Connect to **demo** again. Verify that no host key prompt appears. Resume the same remote conversation and ask for the previous result without using any tools. Check **Remote-AHP: Show Connection Log** for the saved key, Microsoft token and successful upstream connection events.
+5. Connect to **demo** again. Verify that no host key prompt appears. Resume the same remote conversation and ask for the previous result without using any tools. Check **Remote-AHP: Show Connection Log** for the saved key, selected provider and successful upstream connection events.
 6. Close Agents, disconnect and run **Remote-AHP: Forget Saved Credential...** for **demo**. Press **Return again in the launcher**. Wait for the Foundry request count and `PASS disposable demo cleanup`. If you used a temporary Entra client, clear its preferences and arrange its removal separately.
 
 The [live run](../../docs/validation.md#public-endpoints) verified the TypeScript provisioning library, packaged 0.5.0 extension, Node fixture and same-chat follow-up. It resumed after a management credential fix. Use `run down` for an interrupted demo before starting a new one.

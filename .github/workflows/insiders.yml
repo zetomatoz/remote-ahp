@@ -46,4 +46,4 @@ jobs:
           version=$(jq -er '.version' extensions/vscode/package.json)
           gh release create "$GITHUB_REF_NAME" "dist/insiders/remote-ahp-insiders-$version.vsix" \
             --verify-tag --prerelease --title "Remote - AHP Insiders $version" \
-            --notes "Experimental VSIX for VS Code Insiders. [Installation and proposed API access](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/extensions/vscode/SETUP.md#insiders-vsix)."
+            --notes "Experimental VSIX for VS Code Insiders. [Installation and proposed API access](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/extensions/vscode/docs/insiders.md#install-and-connect)."

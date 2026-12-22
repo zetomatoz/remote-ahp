@@ -1,0 +1,185 @@
+# Remote - AHP configuration
+
+[Connect to your first host](../README.md#connect-to-your-first-host) · [Sandbox walkthrough](sandboxes.md) · [User settings](#user-settings) · [Install from VSIX](#install-from-vsix)
+
+```mermaid
+flowchart TB
+    choose{"What do you have?"}
+    choose -->|Agent Host URL| direct["Connect to Host"]
+    choose -->|ACA assignment| sign["Sign in and import the workspace"]
+    choose -->|ACA sandbox group| create["Sign in and review the sandbox plan"]
+    create -->|Approve creation| saved["Saved workspace"]
+    sign --> saved
+    saved --> direct
+    direct --> agents["Open the remote folder in Agents"]
+```
+
+For a direct URL, skip Azure setup. For ACA, [sign in with Microsoft](#microsoft-sign-in) and then [import your assignment](../README.md#use-an-assignment-from-your-operator) or [create a sandbox](#sandboxes).
+
+**Microsoft sign-in is the default.** The optional **Use Azure CLI for ACA** command requires the 0.7.0 build or later. Check the [Marketplace listing](https://marketplace.visualstudio.com/items?itemName=zetomatoz.remote-ahp) for the published version and the [changelog](changelog.md) for changes in this checkout.
+
+## Microsoft sign-in
+
+Run **Remote-AHP: Check Microsoft Sign-in for ACA** to verify and select VS Code’s built-in Microsoft Authentication provider. Skip this command when using Azure CLI. Leave the tenant blank to use the provider default. Enter a tenant GUID to choose its directory. The next prompt accepts an approved **public client ID** or a blank value for VS Code's default client. Only the two IDs are saved as preferences after a successful check. **Remote-AHP: Clear ACA Sign-in Preferences** removes those choices without signing out of Microsoft. Reconnect to apply a change.
+
+The check verifies that VS Code can obtain a token. It cannot prove network reachability, port authorization, or a matching host key. Those require a real WebSocket upgrade.
+
+## Sandboxes
+
+Open **Remote-AHP: Sandboxes...** in the original editor window. Keep `remoteAhp.executable` empty and use the same profile for setup, reconnect and removal.
+
+### Before creating a sandbox
+
+Ask the platform team for an existing **East US 2** sandbox group, its resource ID and permission to read the group and manage its sandboxes. The team owns the group, networking, role assignments and any inference infrastructure. The extension creates one disposable sandbox. Group creation and role grants stay outside the editor.
+
+Choose [Azure CLI](#azure-cli) to use your existing `az login` without registering an app, or [VS Code Microsoft sign-in](#microsoft-sign-in) to use the editor’s provider. **Setup needs more permissions than reconnect.** Both methods request separate access tokens for the same user in the sandbox tenant. The table shows the Microsoft sign-in scopes. Azure CLI requests the corresponding resource for each service.
+
+| Request | Purpose |
+| --- | --- |
+| `https://auth.adcproxy.io/.default` | Check sign-in and authorize the remote WebSocket upgrade. |
+| `https://graph.microsoft.com/User.Read` | Read the signed-in user's tenant-local object ID with [Microsoft Graph](https://learn.microsoft.com/en-us/graph/api/user-get). The port allows that user only. |
+| `https://management.azure.com/.default` | Read the sandbox group's region, network configuration and linked managed identities. |
+| `https://management.azuredevcompute.io/.default` | Use the [Azure Sandboxes SDK](https://sandboxes.azure.com/docs/sandboxes/quickstart/setup-typescript-sdk) to provision and remove a sandbox in that group. |
+
+### Create and connect
+
+1. Choose **Create Sandbox...** under **Sandboxes...**. Give the workspace a unique name. If prompted, select a sign-in method for this sandbox. Azure CLI supplies the tenant. With VS Code Microsoft sign-in, enter the tenant GUID if prompted. Paste the full group resource ID, for example `/subscriptions/<subscription-id>/resourceGroups/<group>/providers/Microsoft.App/sandboxGroups/<name>`.
+2. The adapter checks the group. A private group requires the approved private ingress IPv4 address and existing VNet connection name. The workstation needs matching DNS and a route to TCP 443. An unlinked public group requires **Create with public ingress**. Both routes use Entra authentication on port 8080. Ambiguous configurations stop setup.
+3. Without a model, runtime egress is denied. If the group has user-assigned identities, you can choose one with inference rights and supply an existing Foundry account with a `gpt-5-nano` deployment. Private Foundry also requires its approved private IPv4 address. The adapter configures the Responses route and requests model registration at connection time. It does not deploy a model or send a test prompt.
+4. Review the **billable** plan, including the account, tenant, object ID and exposure. On approval the adapter installs Agent Host in a fresh sandbox and verifies the effective port policy. It stores the key directly in Secret Storage and the assignment in extension state. There is no local key file to import.
+5. Choose **Connect** or select the name later in **Connect to Host...**. In Agents choose the Remote AHP environment and open `/workspace`. Use manual approvals. Provisioning confirms host readiness and port policy. A successful upstream connection and a working model turn are separate checks.
+
+### Reconnect, recover and delete
+
+Reconnecting uses only the saved host key and ingress sign-in. Each sandbox keeps the original provider, account, tenant and destination for both reconnect and cleanup. For Azure CLI it also checks the active subscription. For VS Code it keeps the original application choice. Changing the profile default affects new sandboxes and configured or imported ACA connections. It cannot migrate a sandbox.
+
+**Disconnect** stops the bridge. It leaves the remote workspace running. Export your work before deletion. The sandbox requests suspension after 15 minutes idle and deletion one hour after creation. A suspended or expired workspace may no longer be reachable. Connect never recreates a sandbox.
+
+After disconnecting, open **Sandboxes...**, select the name and confirm **Delete Sandbox...**. The adapter checks the recorded creation label and the sandbox ID when known. It removes only the matching sandbox. **Forget Saved Credential...** removes local key access while keeping the recovery record. Use **Delete Sandbox...** for a record marked **Cleanup required**, including after interrupted setup or automatic expiry. Keep the original profile until removal is confirmed.
+
+## Azure CLI
+
+**Use this option if your organization allows Azure CLI and you want to avoid registering a custom Entra application.** Azure CLI uses its own Microsoft first-party public client. Entra still checks the signed-in user, tenant policy and Conditional Access. The group permissions, network route, sandbox port policy and Agent Host key all still apply.
+
+1. Install [Azure CLI](https://learn.microsoft.com/en-us/cli/azure/install-azure-cli) 2.54 or newer on the computer running VS Code. The local extension host must be able to find `az` on its PATH. Restart VS Code after installing it. Use a trusted CLI installation and your own user login in the Azure public cloud.
+2. Sign in and select the subscription containing the group. Replace both placeholders. If the correct account is already active, the first two commands are optional.
+
+   ```sh
+   az login --tenant "<tenant-id>"
+   az account set --subscription "<subscription-id>"
+   az account show --query "{user:user.name,tenant:tenantId,subscription:id}" -o table
+   ```
+
+3. In the Command Palette run **Remote-AHP: Use Azure CLI for ACA**. Check the displayed user, tenant and subscription. Confirm to test [ACA ingress authentication](https://sandboxes.azure.com/docs/sandboxes/sandbox/ingress-auth). A successful check saves this choice for the current profile. A failure or cancellation leaves the previous choice intact.
+4. Run **Sandboxes...** or **Connect to Host...**. Leave the executable override empty. You can also pick **Azure CLI** for one sandbox during creation if there is no saved preference. That choice stays with the sandbox.
+
+The extension calls `az account show` and [`az account get-access-token`](https://learn.microsoft.com/en-us/cli/azure/account#az-account-get-access-token) using fixed resource names and the verified subscription. It never runs `az login` or changes the active subscription. It saves the user name, tenant and subscription in extension state. Azure CLI manages its own sign-in cache. Remote AHP keeps the returned access tokens in memory and stores the separate Agent Host key in VS Code Secret Storage.
+
+**If you change accounts or sign out**, the next check or WebSocket upgrade can fail. Restore the original CLI user and subscription, then reconnect. CLI sign-out does not notify VS Code or revoke an already open socket. Run **Disconnect** when you finish. To check ingress alone from the terminal, display only the expiration time.
+
+```sh
+az account get-access-token --resource https://auth.adcproxy.io --query expires_on -o tsv
+```
+
+**To switch back**, run **Check Microsoft Sign-in for ACA** and complete the check. **Clear ACA Sign-in Preferences** restores the built-in Microsoft default without signing you out of either provider. Neither command changes a running bridge or an existing sandbox. A failed sign-in never triggers a switch.
+
+## User settings
+
+Use only trusted destinations. Use WSS outside loopback. Set `auth` to `none`, `token` or `bearer` for a direct host. For Azure, configure the [session map and sign-in](https://github.com/zetomatoz/remote-ahp/blob/main/docs/connect.md). Azure hosts may specify a custom `sessionsFile` or optional `foundryAccount`. Select the account authorized for the sandbox port through [Azure CLI](#azure-cli) or [Microsoft sign-in](#microsoft-sign-in). The integrated bridge requests a current ingress token for that account on each upgrade. If the session is unavailable, restore the original sign-in and reconnect. Direct URLs skip both providers.
+
+For the separate host credential, choose **Use once** or **Save in VS Code Secret Storage**. Saved keys are scoped to the resolved sandbox ID, hostname and private IP, or the direct URL and auth mode. Use **Remote-AHP: Forget Saved Credential...** before switching assignments or rotating a key. Disconnect separately to end an active session.
+
+To skip the password prompt, use an absolute `credentialFile` path to a private single-line file. Never paste a secret into settings or a URL.
+
+```json
+{
+  "remoteAhp.hosts": [
+    { "target": "fix" },
+    { "target": "wss://agents.example.org/ahp", "auth": "bearer" }
+  ]
+}
+```
+
+For managed deployments, `remoteAhp.executable` can point to an absolute path to a compatible CLI supporting private `--stdio` discovery. Clear this setting to return to integrated sign-in. The override uses its own Azure credential provider and a file or prompt for its host key. The extension never searches PATH for the bridge. Imported workspaces require the integrated path.
+
+## Administrator reference
+
+### Can tenant-wide consent enable the built-in VS Code client?
+
+**There are two different approvals.** A first-party application is one Microsoft owns. VS Code and Azure CLI each use their own client ID. Approval for one client to call a particular Microsoft API does not extend to the other.
+
+| What is blocking access? | Who can resolve it? |
+| --- | --- |
+| [`AADSTS65002`](https://learn.microsoft.com/en-us/entra/identity-platform/reference-error-codes) for the default VS Code client and the ACA API | The Microsoft API owner must preauthorize that client for that API. A tenant administrator cannot add this Microsoft-side approval with **Grant admin consent**, by creating an enterprise application or by changing user consent policy. Use Azure CLI if approved, or an eligible organization-owned public client. |
+| An eligible client needs admin approval for delegated permissions | An authorized tenant administrator can [grant tenant-wide admin consent](https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/grant-admin-consent) once for the reviewed permissions, subject to policy. A single approved public client can serve many developers. |
+| The signed-in user cannot read the group, manage sandboxes or reach the port | Check Azure roles, the authorized tenant and user on the port, and the network route separately. Entra consent does not grant resource access. |
+
+For an approved organization-owned app, an administrator can open **Microsoft Entra admin center → Enterprise applications → All applications → the app → Permissions**, review the requested permissions and choose **Grant admin consent** for the tenant. Review the full set, including the [setup permissions](#before-creating-a-sandbox) if users will provision. Consent for ingress alone covers only that API. Consider requiring assignment and limiting use to approved developers. A tenant-wide grant applies broadly, so follow the organization's review process.
+
+Do not paste Azure CLI’s client ID into the Microsoft sign-in prompt. Choose the Azure CLI command to use the real CLI. If the built-in VS Code client receives Microsoft preauthorization in the future, verify each required API again with the default client.
+
+### When a tenant requires its own application
+
+This macOS example covers ingress with a single-tenant public application. Creating sandboxes requires [additional permissions](#before-creating-a-sandbox). The extension does not create apps or grant permissions.
+
+| Registration field | Desktop flow tested on macOS |
+| --- | --- |
+| Supported accounts | Single tenant, in the sandbox directory |
+| Platform and redirect | Mobile and desktop applications, `http://localhost` for the local browser callback |
+| Delegated permission | Azure Dev Compute Proxy · `AzureDevCompute.Proxy.ReadWrite.All` |
+| Resource application ID | `9f34678b-7f96-4c6d-ac69-b06b1255b61e` (Microsoft resource, **never** enter it as your client ID) |
+| Secret | None. The editor uses a public-client sign-in flow. |
+
+An administrator may need to provision the Microsoft resource service principal first. Apply the organization's own consent policy. Provide the developer with the directory ID and **their approved application's** client ID.
+
+The [Microsoft provider's tenant and client hints](https://github.com/microsoft/vscode/issues/115626) are provider-specific. Other broker and remote flows can need different redirect URIs. Verify those on your target platform. The extension runs in the local desktop extension host.
+
+## Install from VSIX
+For a local build, run **Extensions: Install from VSIX...** and select `dist/remote-ahp-<version>.vsix` after [building](#build-from-source). Reload existing editor windows.
+
+For a CI artifact, verify that the build includes this version.
+
+1. Open the latest successful [Desktop clients build on main](https://github.com/zetomatoz/remote-ahp/actions/workflows/clients.yml?query=branch%3Amain).
+2. Under **Artifacts**, download the universal `remote-ahp-vscode` archive. Sign in to GitHub if the download links are unavailable.
+3. Extract the ZIP. In the VS Code Command Palette, run **Extensions: Install from VSIX...** and select the extracted `.vsix` file.
+
+A direct server needs its URL and any required credentials. Private Azure connections also require network access and an Azure identity.
+
+## Build from source
+
+Use Node.js 24 for development. From the repository root run
+
+```sh
+npm --prefix packages/remote-ahp ci --ignore-scripts
+npm --prefix packages/remote-ahp test
+npm --prefix packages/aca-provisioning ci --ignore-scripts
+npm --prefix extensions/vscode ci --ignore-scripts
+npm --prefix extensions/vscode test
+npm --prefix extensions/vscode run package
+npm --prefix extensions/vscode run test:vsix
+```
+
+The build writes the Marketplace package to `dist/`. The last command exercises the packaged entry points with a simulated editor and real loopback sockets.
+
+## Publish a Marketplace release
+
+The [VS Code Marketplace workflow](https://github.com/zetomatoz/remote-ahp/actions/workflows/marketplace.yml) publishes stable extension releases from `vscode-vX.Y.Z` tags. It accepts only the verified `remote-ahp-vscode` artifact and rejects proposed API declarations or an unexpected entry point. Ordinary pushes, pull requests and CLI tags do not publish.
+
+1. Run `npm version patch --no-git-tag-version` in `extensions/vscode` (or choose the intended minor or major version). Commit both package files and merge the release changes into `main`.
+2. From the repository root, tag the reviewed commit on `main`. Pushing this tag publishes the universal VSIX after the tests pass.
+
+   ```sh
+   git switch main
+   git pull --ff-only
+   version=$(node -p "require('./extensions/vscode/package.json').version")
+   git tag "vscode-v$version"
+   git push origin "refs/tags/vscode-v$version"
+   ```
+
+3. Check the workflow and the [Marketplace publisher dashboard](https://marketplace.visualstudio.com/manage/publishers/zetomatoz).
+
+### Test without publishing
+
+Choose **Run workflow** on `main` in **Actions → VS Code Marketplace**. This builds and tests all four targets, checks the universal VSIX manifest and exchanges a GitHub OIDC token for a short-lived Marketplace credential. Manual runs never upload an extension.
+
+Only the final job requests an identity token. The [trusted publishing policy](https://code.visualstudio.com/api/working-with-extensions/publishing-extension#publish-with-github-actions-and-trusted-publishing) under publisher `zetomatoz` must match repository `zetomatoz/remote-ahp`, workflow `marketplace.yml` and GitHub environment `marketplace`. The environment allows the `main` branch and `vscode-v*` tags. No PAT is needed.

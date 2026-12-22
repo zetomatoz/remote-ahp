@@ -1,0 +1,58 @@
+# Remote - AHP Insiders
+
+This experimental VSIX runs the bridge inside the **VS Code Insiders Agents window**. It passes the temporary local token to VS Code in memory. It never creates the Marketplace edition's temporary settings file. Microsoft can change or remove the [proposed API](https://code.visualstudio.com/api/advanced-topics/using-proposed-api#sharing-extensions-using-the-proposed-api).
+
+## Install and connect
+
+Confirm your organization permits both sideloading and the proposal.
+
+1. Build both packages [from source](setup.md#build-from-source), download the `remote-ahp-vscode-insiders` artifact from a trusted [Desktop clients build](https://github.com/zetomatoz/remote-ahp/actions/workflows/clients.yml) or select the Insiders VSIX from a matching [GitHub prerelease](https://github.com/zetomatoz/remote-ahp/releases) when available. Extract any artifact ZIP.
+2. Install in the default Insiders profile. Use **Extensions: Install from VSIX...** or run the first two commands below from the repository root for a local build. Quit all Insiders windows before the last command.
+
+   ```sh
+   version=$(node -p "require('./extensions/vscode/package.json').version")
+   code-insiders --install-extension "dist/remote-ahp-insiders-$version.vsix"
+   code-insiders --agents --enable-proposed-api=zetomatoz.remote-ahp-insiders
+   ```
+
+3. For a persistent opt-in, use **Preferences: Configure Runtime Arguments** in Insiders. Add `"enable-proposed-api": ["zetomatoz.remote-ahp-insiders"]` to `argv.json` and restart. Only enable this extension ID. Remove the entry and restart to withdraw access.
+4. In the [Agents window](https://code.visualstudio.com/docs/agents/run/agents-window-configuration#use-vs-code-extensions-in-the-agents-window), confirm **Remote - AHP Insiders** is enabled. Keep `chat.remoteAgentHostsEnabled` enabled. Use manual approvals with `chat.tools.terminal.enableAutoApprove` and `chat.tools.global.autoApprove` set to `false`. The extension checks the current profile without rewriting it.
+5. For ACA, use [Microsoft sign-in](setup.md#microsoft-sign-in) or [Azure CLI](setup.md#azure-cli) if available in Agents with the **Remote-AHP Insiders** command prefix. Use [Sandboxes](setup.md#sandboxes) for a fresh workspace or **Remote-AHP Insiders: Import ACA Workspace...** for a prepared assignment. For a direct host, skip this step.
+6. Run **Remote-AHP Insiders: Connect to Host...** in Agents. Select the assignment or enter a trusted direct URL. Choose **Remote - AHP Insiders** in the environment picker. If automatic connection is disabled, connect the registered host in Agents. Run **Remote-AHP Insiders: Disconnect** in this window before reconnecting.
+
+**If registration fails**, check the Insiders version, window, opt-in and **Remote-AHP Insiders: Show Connection Log**. The extension closes the bridge on registration failure. It never creates a profile as a fallback. Installing the Marketplace VSIX in Insiders still uses the file-based path. See [security tradeoffs](../../../docs/architecture.md#choosing-a-mitigation).
+
+**For the optional Foundry demo**, the Marketplace launcher enables `chat.agentHost.byokModels.enabled` and `chat.agentHost.byokModels.directEndpoints.enabled` in its isolated profile. Insiders respects the existing profile. Review those experimental settings with the operator before testing model registration. They are unnecessary for the local connection test.
+
+Use `remoteAhpInsiders.hosts` for saved destinations. Leave `remoteAhpInsiders.executable` empty for either integrated sign-in method. Each sandbox keeps its original method for reconnect and deletion. A missing proposal or a failed registration stops the connection. There is no automatic switch to file-based registration.
+
+## Using the sandbox walkthrough
+
+Follow the [sandbox walkthrough](sandboxes.md) in Agents. Use the **Remote-AHP Insiders** prefix, select **Remote - AHP Insiders** and stay in Agents when the guide asks you to close the separate window.
+
+## Choose an edition
+
+| | Marketplace | Insiders VSIX |
+| --- | --- | --- |
+| Extension ID | `zetomatoz.remote-ahp` | `zetomatoz.remote-ahp-insiders` |
+| Command Palette | **Remote-AHP** | **Remote-AHP Insiders** |
+| Settings | `remoteAhp.hosts` and `remoteAhp.executable` | `remoteAhpInsiders.hosts` and `remoteAhpInsiders.executable` |
+| Connect and Disconnect | Original editor window | Insiders Agents window |
+| Local token | Temporary profile file | In-memory registration, requires explicit opt-in |
+| Updates | Marketplace or replace your local VSIX | Install a reviewed replacement VSIX |
+
+Both extensions can be installed together. Choose the commands for the edition you intend to use. They have independent saved keys, imports and sign-in preferences. If you need the same ACA assignment in both, import it in each edition before the operator removes `host.key`. Otherwise request a new secure delivery from the operator.
+
+![Build and release paths for each extension](../media/extension-editions.png)
+
+## macOS desktop test
+
+After building both packages, run the following optional check on a Mac with Insiders installed. Set `REMOTE_AHP_INSIDERS_APP` to the absolute path of the Insiders `.app` if it is outside `/Applications`. The test opens a separate window and removes its own profile.
+
+```sh
+npm --prefix extensions/vscode run test:insiders
+```
+
+## Distribute an Insiders build
+
+For an authorized release, tag the reviewed commit on `main` with `vscode-insiders-vX.Y.Z` matching the extension version. Pushing that tag runs the [Insiders workflow](../../../.github/workflows/insiders.yml), which checks the tested Insiders artifact and attaches only that VSIX to a GitHub prerelease. It has no Marketplace publishing step. A Marketplace pre-release still goes through Marketplace publishing and is unsuitable for this proposal.

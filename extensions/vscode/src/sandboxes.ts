@@ -1,7 +1,7 @@
 import vscode = require('vscode');
 import { randomUUID } from 'node:crypto';
 import { resolveHost, validateSecret } from '@remote-ahp/core';
-import { secretKey, type MicrosoftConfig } from './authentication';
+import { secretKey, type SandboxIdentity } from './authentication';
 import type { Host } from './bridge';
 import type { Assignment } from './importWorkspace';
 
@@ -20,7 +20,7 @@ export interface SandboxPlan {
         checkpoint: (recovery: object, description: string) => Promise<void>;
         saveKey: (host: { assignment: NonNullable<Host['assignment']>; foundryAccount?: string } |
             { target: string; auth: 'token' | 'bearer' }, key: string,
-            identity?: MicrosoftConfig & { account: vscode.AuthenticationSessionAccountInformation }) => Promise<void>;
+            identity?: SandboxIdentity) => Promise<void>;
         rolledBack: () => Promise<void>;
     }): Promise<void>;
 }
@@ -50,7 +50,7 @@ interface SandboxRecord {
 export interface SandboxHost extends Assignment {
     recordId: string;
     name: string;
-    identity?: MicrosoftConfig & { account: vscode.AuthenticationSessionAccountInformation };
+    identity?: SandboxIdentity;
 }
 
 // Give each operation its own journal entry so a second window cannot replace

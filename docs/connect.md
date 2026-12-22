@@ -1,6 +1,6 @@
 # Connect an AHP client
 
-Use the [VS Code extension](../extensions/vscode/) for the editor's Microsoft session and Secret Storage. Use the [Node CLI or library](../packages/remote-ahp/) for a terminal or another AHP client. Both run the same transport.
+Use the [VS Code extension](../extensions/vscode/) for VS Code Microsoft sign-in or Azure CLI with Secret Storage. Use the [Node CLI or library](../packages/remote-ahp/) for a terminal or another AHP client. Both run the same transport.
 
 ## Before you connect
 
@@ -12,11 +12,11 @@ You need an identity authorized on the sandbox port and a copy of the key that A
 
 #### VS Code extension
 
-Use **Remote-AHP: Check Microsoft Sign-in for ACA** to check that VS Code can obtain a token.
+Run **Remote-AHP: Check Microsoft Sign-in for ACA** with the account authorized for the port. If your build offers **Use Azure CLI for ACA**, you can [select that provider](../extensions/vscode/docs/setup.md#azure-cli) instead.
 
-- To create your own workspace in an approved group, use [Sandboxes](../extensions/vscode/SETUP.md#sandboxes). The extension saves the key and assignment directly. Select the name in **Connect to Host...** on subsequent visits.
+- To create your own workspace in an approved group, use [Sandboxes](../extensions/vscode/docs/setup.md#sandboxes). The extension saves the key and assignment directly. Select the name in **Connect to Host...** on subsequent visits.
 - For a single assignment, run **Remote-AHP: Import ACA Workspace...** with the full path to `sessions.json` beside a private `host.key`. Confirm the sandbox ID. Optionally enter a Foundry account for [registration](#foundry). Run **Remote-AHP: Connect to Host...** and choose the imported name.
-- For a multi-workspace map, enter an alias under **Connect to Host...**. Supply the host key in the password prompt. Choose once-only use or VS Code Secret Storage. The [editor settings](../extensions/vscode/SETUP.md) also accept absolute paths to a map or a private credential file.
+- For a multi-workspace map, enter an alias under **Connect to Host...**. Supply the host key in the password prompt. Choose once-only use or VS Code Secret Storage. The [editor settings](../extensions/vscode/docs/setup.md) also accept absolute paths to a map or a private credential file.
 
 #### Standalone CLI
 
@@ -57,7 +57,7 @@ Use `--endpoint-file PATH` for a separately launched client. Choose a new filena
 
 The default CLI delivery mode, also selected by `--vscode`, creates a disposable profile and prints the launch command. Run it in a second terminal. The Marketplace extension opens Agents automatically. Select **Remote - AHP**, choose a remote folder and review tool permissions. Keep the original window or CLI process running.
 
-The [Insiders VSIX](../extensions/vscode/SETUP.md#insiders-vsix) runs inside Agents. Select **Remote-AHP Insiders: Connect to Host...** there, then choose **Remote - AHP Insiders**. The extension registers the local token in memory for this window. Use the **Remote-AHP Insiders** command prefix and `remoteAhpInsiders` settings throughout this guide. Each edition has its own saved assignments.
+The [Insiders VSIX](../extensions/vscode/docs/insiders.md#install-and-connect) runs inside Agents. Select **Remote-AHP Insiders: Connect to Host...** there, then choose **Remote - AHP Insiders**. The extension registers the local token in memory for this window. Use the **Remote-AHP Insiders** command prefix and `remoteAhpInsiders` settings throughout this guide. Each edition has its own saved assignments.
 
 ## Session map
 
@@ -84,11 +84,11 @@ Use the exact hostname returned for the published port. Each entry has three fie
 
 | Client | Source of the ingress bearer | Source of the host key |
 | --- | --- | --- |
-| Integrated VS Code | Built-in Microsoft provider for the selected account | Imported secret, configured file, saved secret or password prompt |
+| Integrated VS Code | Built-in Microsoft provider by default or [explicit Azure CLI selection](../extensions/vscode/docs/setup.md#azure-cli) | Imported secret, configured file, saved secret or password prompt |
 | Standalone CLI | Azure Identity for JavaScript, by default `DefaultAzureCredential` | Redirected stdin |
 | Embedded library | Caller's `accessToken` callback | Caller's `credential` callback |
 
-For the editor, see [approved application setup](../extensions/vscode/SETUP.md#microsoft-sign-in). The CLI's default provider chain can use locally configured developer credentials, including Azure CLI. The integrated editor does not run that chain. A sign-in check proves token acquisition only. A positive [upstream log event](architecture.md#where-to-look-when-a-connection-fails) is stronger evidence of port access.
+The editor uses only the selected provider. See [client approval and consent](../extensions/vscode/docs/setup.md#can-tenant-wide-consent-enable-the-built-in-vs-code-client). The CLI's default provider chain can use locally configured developer credentials, including Azure CLI. The integrated editor does not run that chain. A sign-in check proves token acquisition only. A positive [upstream log event](architecture.md#where-to-look-when-a-connection-fails) is stronger evidence of port access.
 
 ## Reconnect and rotation
 
@@ -96,9 +96,9 @@ When you restart the bridge, the local URL changes. Have the client read the new
 
 ### VS Code example
 
-1. With the Marketplace edition, close Agents and run **Remote-AHP: Disconnect** in the original editor. In Insiders, run **Remote-AHP Insiders: Disconnect** inside Agents. This ends the local bridge. The sandbox continues running.
-2. Run **Remote-AHP: Connect to Host...** again. Select the same workspace. The extension checks the saved assignment or map, reads the [saved host key](architecture.md#where-does-vs-code-look-for-the-key) and asks VS Code for a valid Microsoft token each time it opens a connection to ACA. Review any changed assignment before reconnecting.
-3. To rotate, disconnect, run **Remote-AHP: Forget Saved Credential...** and reimport the operator's new assignment. The operator must also update the server credential. Forgetting a key locally cannot revoke a remote session. **Clear ACA Sign-in Preferences** clears the tenant and application choices separately.
+1. Close Agents and run **Remote-AHP: Disconnect** in the original editor. This ends the local bridge. The sandbox continues running.
+2. Run **Remote-AHP: Connect to Host...** again. Select the same workspace. The extension checks the saved assignment or map, reads the [saved host key](architecture.md#where-does-vs-code-look-for-the-key) and asks the selected provider for a valid Entra token each time it opens a connection to ACA. A sandbox created in the extension keeps its original provider and account. Azure CLI also checks the active subscription. Review any changed assignment before reconnecting.
+3. To rotate, disconnect, run **Remote-AHP: Forget Saved Credential...** and reimport the operator's new assignment. The operator must also update the server credential. Forgetting a key locally cannot revoke a remote session. **Clear ACA Sign-in Preferences** restores the Microsoft default for future sandboxes and configured or imported hosts.
 
 The Marketplace edition tries to delete its temporary settings file on disconnect. The Insiders edition removes its in-memory registration. Both invalidate the local token. Other profile data, including chat history, may remain. Apply your organization's local data retention rules.
 
@@ -121,7 +121,7 @@ The sandbox egress policy supplies the managed identity. No model key or user in
 ## Troubleshooting
 
 - **No agent appears.** Check that the bridge is running and has opened a remote connection. In VS Code, run **Remote-AHP: Show Connection Log** in the window that started the bridge.
-- **A Microsoft sign-in fails.** Check tenant, approved public client, consent and Conditional Access. [AADSTS65002](../extensions/vscode/SETUP.md#microsoft-sign-in) may require an approved client app. Retrying with a different host key cannot fix the Microsoft application configuration.
+- **A Microsoft sign-in fails.** Check tenant, approved public client, consent and Conditional Access. For [AADSTS65002](../extensions/vscode/docs/setup.md#can-tenant-wide-consent-enable-the-built-in-vs-code-client), choose Azure CLI if permitted or an approved client app. Retrying with a different host key cannot fix the Microsoft application configuration.
 - **Private DNS mismatch.** Check the approved route, resolver and map from the actual workstation. Keep TLS validation enabled.
 - **A turn was interrupted.** Inspect the remote session before retrying a command. The bridge does not replay completed or in-flight requests.
 

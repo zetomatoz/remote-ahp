@@ -36,13 +36,24 @@ export async function readCredential(editor: Editor, storage: vscode.SecretStora
     return value;
 }
 
-// Interact once, then request a current token for the same account on each upgrade.
-// A lost session must never switch identities or fall back to the CLI credential chain.
+// Preserve the original storage key and untagged Microsoft records from 0.6.
 export const accountKey = 'remote-ahp.microsoftConfig';
-export interface MicrosoftConfig { tenant?: string; clientId?: string }
+export interface MicrosoftConfig { provider?: 'microsoft'; tenant?: string; clientId?: string }
+export interface AzureCliIdentity {
+    provider: 'azureCli';
+    tenant: string;
+    subscriptionId: string;
+    user: string;
+}
+export type SignIn = MicrosoftConfig | AzureCliIdentity;
+export type SandboxIdentity = AzureCliIdentity | (MicrosoftConfig & {
+    tenant: string;
+    account: vscode.AuthenticationSessionAccountInformation;
+});
 export const guid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 
-export function microsoftScopes(scope: string, { tenant, clientId }: MicrosoftConfig) {
+export function microsoftScopes(scope: string, { tenant, clientId, provider }: MicrosoftConfig) {
+    if (provider !== undefined && provider !== 'microsoft') throw Error('Unknown sign-in method.');
     const scopes = [scope];
     if (tenant) {
         if (!guid.test(tenant)) throw Error('Invalid tenant.');

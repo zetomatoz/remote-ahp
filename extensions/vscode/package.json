@@ -2,7 +2,7 @@
   "name": "remote-ahp",
   "displayName": "Remote - AHP",
   "description": "Connect VS Code Agents to remote workspaces on your own infrastructure over AHP. No SSH or separate CLI required.",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "publisher": "zetomatoz",
   "license": "MIT",
   "repository": {
@@ -63,6 +63,11 @@
         "category": "Remote-AHP"
       },
       {
+        "command": "remoteAhp.useAzureCli",
+        "title": "Use Azure CLI for ACA",
+        "category": "Remote-AHP"
+      },
+      {
         "command": "remoteAhp.importWorkspace",
         "title": "Import ACA Workspace...",
         "category": "Remote-AHP"
@@ -80,7 +85,7 @@
           "type": "string",
           "scope": "machine",
           "default": "",
-          "description": "Optional absolute path to an external bridge with independent Azure authentication. Leave empty for integrated VS Code sign-in."
+          "description": "Optional absolute path to an external bridge with independent Azure authentication. Leave empty for the built-in bridge with VS Code Microsoft sign-in or Azure CLI."
         },
         "remoteAhp.hosts": {
           "type": "array",
@@ -147,6 +152,7 @@
     "media/icon.png"
   ],
   "devDependencies": {
+    "@azure/core-process": "1.0.0",
     "@remote-ahp/aca-provisioning": "file:../../packages/aca-provisioning",
     "@remote-ahp/core": "file:../../packages/remote-ahp",
     "@types/node": "^22.0.0",

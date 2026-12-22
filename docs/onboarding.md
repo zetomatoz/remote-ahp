@@ -85,12 +85,12 @@ flowchart TB
     transport <-->|WSS| remote["Remote Agent Host"]
 ```
 
-For ACA, the library requests a token for the ingress service through a callback supplied by the application. The standalone CLI loads Azure Identity on demand. In the [VS Code example](architecture.md#vs-code-example), the extension imports the library directly and asks the editor for a Microsoft session. It runs the bridge without starting the CLI.
+For ACA, the library requests a token for the ingress service through a callback supplied by the application. The standalone CLI loads Azure Identity on demand. In the [VS Code example](architecture.md#vs-code-example), the extension imports the library directly and uses VS Code Microsoft sign-in or explicitly selected Azure CLI authentication. The extension runs the bridge in process. Only the Azure CLI option starts `az` for account and token requests.
 
 ## First code walkthrough
 
 1. Read the [echo tests](../packages/remote-ahp/test/bridge.test.cjs) for a small client, local listener and upstream server. Compare the direct token and bearer modes.
-2. In the VS Code extension, follow [workspace import](../extensions/vscode/src/importWorkspace.ts) and [Microsoft sign-in](../extensions/vscode/src/authentication.ts). An alias selects a destination. The host key is bound to its resolved sandbox, hostname and address.
+2. In the VS Code extension, follow [workspace import](../extensions/vscode/src/importWorkspace.ts), [Microsoft sign-in](../extensions/vscode/src/authentication.ts) and [Azure CLI authentication](../extensions/vscode/src/azureCli.ts). An alias selects a destination. The host key is bound to its resolved sandbox, hostname and address.
 3. Compare the [Marketplace launcher](../extensions/vscode/src/extension.ts) and [Insiders registration](../extensions/vscode/src/insiders.ts). Trace [the extension test](../extensions/vscode/test/extension.test.cjs) through disconnect, key-file deletion, a fresh activation and a changed map.
 4. Follow [Sandboxes](../extensions/vscode/src/sandboxes.ts) into the [ACA adapter](../extensions/vscode/src/sandboxes/aca.ts) and [provisioning library](../packages/aca-provisioning/src/workspace.ts). The library installs the key on the host. The editor's `saveKey` callback stores the matching key directly in Secret Storage. Compare the [demo operator](../demos/vscode-aca/src/demo.ts), which hands it off through a protected file.
 5. For inference, inspect [model registration](../packages/remote-ahp/src/registration.ts). Its contributor socket has a different lifetime from each client connection.

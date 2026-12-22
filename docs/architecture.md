@@ -150,7 +150,7 @@ This limitation applies to that VS Code connection method. Another AHP client th
 
 ### How one codebase produces two extensions
 
-Both editions live in [`extensions/vscode`](../extensions/vscode/). The two entry points call `activateClient` in [`src/client.ts`](../extensions/vscode/src/client.ts) for commands, Microsoft sign-in, saved credentials and Sandboxes. The client uses [`@remote-ahp/core`](../packages/remote-ahp/) for the bridge. The entry point determines how Agents receives the local address and token.
+Both editions live in [`extensions/vscode`](../extensions/vscode/). The two entry points call `activateClient` in [`src/client.ts`](../extensions/vscode/src/client.ts) for commands, the choice of sign-in provider, saved credentials and Sandboxes. The client uses [`@remote-ahp/core`](../packages/remote-ahp/) for the bridge. The entry point determines how Agents receives the local address and token.
 
 ```mermaid
 flowchart TB
@@ -173,8 +173,8 @@ flowchart TB
 
 <!-- When changing this diagram, export this Mermaid block to ../extensions/vscode/media/extension-editions.png for the Marketplace README. -->
 
-1. **Build.** Run `npm --prefix extensions/vscode run package` from the repository root [after setup](../extensions/vscode/SETUP.md#build-from-source). [`build.cjs`](../extensions/vscode/build.cjs) bundles [`extension.ts`](../extensions/vscode/src/extension.ts) and [`insiders.ts`](../extensions/vscode/src/insiders.ts) separately. Both packages include the same ACA adapter as a separate module that loads only for sandbox management.
-2. **Package.** [`package.cjs`](../extensions/vscode/package.cjs) uses [`package.json`](../extensions/vscode/package.json) for stable and derives the Insiders manifest with its own ID, command prefix and `remoteAgentHost` proposal. It places the selected bundle at `out/extension.js` inside each VSIX and uses [`README.md`](../extensions/vscode/README.md) for stable or [`INSIDERS.md`](../extensions/vscode/INSIDERS.md) for Insiders.
+1. **Build.** Run `npm --prefix extensions/vscode run package` from the repository root [after setup](../extensions/vscode/docs/setup.md#build-from-source). [`build.cjs`](../extensions/vscode/build.cjs) bundles [`extension.ts`](../extensions/vscode/src/extension.ts) and [`insiders.ts`](../extensions/vscode/src/insiders.ts) separately. Both packages include the same ACA adapter as a separate module that loads only for sandbox management.
+2. **Package.** [`package.cjs`](../extensions/vscode/package.cjs) uses [`package.json`](../extensions/vscode/package.json) for stable and derives the Insiders manifest with its own ID, command prefix and `remoteAgentHost` proposal. It places the selected bundle at `out/extension.js` inside each VSIX and uses [`README.md`](../extensions/vscode/README.md) for stable or [`docs/insiders.md`](../extensions/vscode/docs/insiders.md) for Insiders.
 3. **Distribute.** [Desktop clients CI](../.github/workflows/clients.yml) tests both packages. The [Marketplace workflow](../.github/workflows/marketplace.yml) publishes `dist/remote-ahp-X.Y.Z.vsix`. The [Insiders workflow](../.github/workflows/insiders.yml) attaches `dist/remote-ahp-insiders-X.Y.Z.vsix` to a GitHub prerelease. Each workflow verifies the selected package against its release tag.
 
 **Why separate releases?** Microsoft [advises against publishing extensions that use proposed APIs on the Marketplace](https://code.visualstudio.com/api/advanced-topics/using-proposed-api#sharing-extensions-using-the-proposed-api). Only the Insiders package includes [in-memory registration](#can-vs-code-agents-keep-the-token-out-of-settings), which requires an explicit opt-in.
@@ -190,7 +190,7 @@ flowchart TB
     subgraph original["Original VS Code window"]
         bridge["Remote AHP extension and bridge"]
         secrets["VS Code Secret Storage"]
-        microsoft["Microsoft sign-in"]
+        microsoft["Selected provider<br/>VS Code or Azure CLI"]
         secrets -->|Saved host key| bridge
         microsoft -->|Entra access token| bridge
     end
@@ -199,7 +199,33 @@ flowchart TB
     aca <-->|Request with host key| server["Agent Host"]
 ```
 
-**Insiders edition.** Run **Remote-AHP Insiders: Connect to Host...** [inside Agents](../extensions/vscode/SETUP.md#insiders-vsix). This window hosts the extension, bridge and AHP client. Its extension host owns the [in-memory registration](#can-vs-code-agents-keep-the-token-out-of-settings). Disconnect, reload or closing this window ends the local bridge.
+The [Insiders edition](../extensions/vscode/docs/insiders.md#install-and-connect) runs the extension, bridge and AHP client in the same Agents window. Its extension host owns the [in-memory registration](#can-vs-code-agents-keep-the-token-out-of-settings). Disconnect, reload or closing this window ends the local bridge.
+
+### Which application requests an Entra token?
+
+**VS Code example.** Both editions run the same bridge. For an ACA destination, the extension chooses exactly one credential provider. The choice changes who requests the Entra token. The port policy, the host key and the local token work the same way with either provider.
+
+```mermaid
+flowchart TB
+    select{"ACA sign-in for this connection"}
+    select -->|Default| editor["VS Code Microsoft Authentication<br/>Built-in client or approved public client"]
+    select -->|Explicit choice| cli["Local Azure CLI<br/>Signed-in user and subscription"]
+    editor --> entra["Microsoft Entra ID<br/>Checks the client and user"]
+    cli --> entra
+    entra -->|Ingress access token| bridge["Remote AHP bridge"]
+    storage["VS Code Secret Storage"] -->|Agent Host key| bridge
+    bridge -->|WebSocket upgrade| ingress["ACA ingress validates the user"]
+    ingress -->|Forwards the host key| host["Agent Host validates the key"]
+```
+
+| Choice | What happens before connecting | What happens on each WebSocket upgrade |
+| --- | --- | --- |
+| [VS Code Microsoft sign-in](../extensions/vscode/src/authentication.ts) | The extension asks for a [Microsoft session](https://code.visualstudio.com/api/references/vscode-api#authentication), optionally with an approved client ID. | It silently requests a current token for the same account. Losing the session stops the bridge. |
+| [Azure CLI](../extensions/vscode/src/azureCli.ts) | The extension checks the active Azure public cloud user, tenant and subscription against the saved selection. | It requests an ingress token through `az account get-access-token` for that subscription and checks the active account before and after issuance. A mismatch stops the connection. |
+
+**Why can Azure CLI work when the built-in Microsoft client fails?** Entra checks the application as well as the user. Microsoft owns both clients, but each has a different application ID. If the API requires Microsoft to preauthorize the VS Code client, [tenant-wide consent cannot substitute for that approval](../extensions/vscode/docs/setup.md#can-tenant-wide-consent-enable-the-built-in-vs-code-client). Azure CLI uses its own registered application. Both paths remain subject to organizational policy.
+
+For sandboxes the provider and account are saved at creation. For configured and imported hosts the profile preference applies when the bridge starts. The extension never retries with another provider. Azure CLI manages its own sign-in cache. Remote AHP does not save the returned access tokens. The optional [standalone Remote AHP CLI](connect.md#azure-authentication) has a separate credential policy.
 
 ### Why reconnect works after deleting `host.key`
 
@@ -207,24 +233,24 @@ Suppose you imported the ACA workspace named `demo`. The file `sessions.json` te
 
 1. **Import once.** You confirm the sandbox ID. The [import command](../extensions/vscode/src/importWorkspace.ts) copies the key from `host.key` into Secret Storage. After VS Code confirms the import, press Return in the demo launcher to remove the local key file. Keep `sessions.json` in place. The server keeps its own copy of the key.
 2. **Select the workspace.** When you choose `demo`, the extension checks the sandbox ID, hostname and any private IP against the imported assignment. A changed destination cannot use the saved key.
-3. **Sign in if asked.** The extension asks VS Code for a [Microsoft session](https://code.visualstudio.com/api/references/vscode-api#authentication) and then reads the saved host key. Your Microsoft account proves who you are to ACA. The host key proves you have the secret the Agent Host expects.
+3. **Check the account.** The extension verifies the selected sign-in method and then reads the saved host key. Your Microsoft account proves who you are to ACA. The host key proves you have the secret the Agent Host expects.
 4. **Agents connects locally.** The Marketplace edition writes the bridge's local address and temporary token to a [separate settings file](../packages/remote-ahp/src/profile.ts). The Insiders edition registers them in memory. The Agents client needs neither the remote host key nor the Entra token to reach the bridge.
-5. **The bridge connects to ACA.** For every new remote WebSocket, the [extension](../extensions/vscode/src/authentication.ts) asks VS Code for a valid token for the same Microsoft account without opening a sign-in dialog. The bridge sends that token and the saved host key together.
+5. **The bridge connects to ACA.** For every new remote WebSocket, the extension requests a current Entra token through the selected provider. The bridge sends that token and the saved host key together.
 
 **What changes when you disconnect?** Both editions stop the bridge, invalidating its local token. The Marketplace edition tries to remove the temporary settings file. Insiders disposes the registration. The host key stays in Secret Storage. Select `demo` again in the same edition to start a new bridge with a new local token and the same host key. [See the Marketplace reconnect test](validation.md#public-endpoints).
 
-**What if you sign out of Microsoft?** If VS Code can no longer supply a token for the chosen account, the extension stops the bridge. Sign in again to reconnect. The saved host key remains available. The extension never silently switches accounts or tries Azure CLI.
+**What if you sign out?** The Microsoft provider can notify the extension immediately. Azure CLI has no equivalent event. Logging out of the CLI can leave an existing socket open until disconnect. The next account check or token request detects the change. Disconnect explicitly, then restore the original account and subscription to reconnect. The saved host key remains available.
 
 ### Where does VS Code look for the key?
 
 | How you selected the host | How the integrated extension finds its key |
 | --- | --- |
-| Created with Sandboxes | Validates the saved assignment, checks the original Microsoft account and reads its destination-specific secret. No local assignment file is required. |
+| Created with Sandboxes | Validates the saved assignment, checks the original sign-in provider and account and reads its destination-specific secret. No local assignment file is required. |
 | Imported ACA workspace | Reads Secret Storage for the verified destination. If the saved key is missing, reimport the assignment. |
 | Manually configured host with `credentialFile` | Reads that file on every bridge launch. If the file is missing or invalid, the connection fails. |
 | Manually entered or configured host without a key file | Looks in Secret Storage. If no key is saved, it prompts you to supply one and lets you choose whether to save it. |
 
-If you set `remoteAhp.executable` or `remoteAhpInsiders.executable`, that edition launches an external CLI over private pipes. The extension supplies the required host key from a file or prompt, and the CLI handles Azure authentication. The edition still determines how Agents receives the local token. Clear the override to use imported assignments and integrated Microsoft sign-in.
+If you set `remoteAhp.executable` or `remoteAhpInsiders.executable`, that edition launches an external CLI over private pipes. The extension supplies the required host key from a file or prompt, and the CLI handles Azure authentication. The edition still determines how Agents receives the local token. Clear the override to use imported assignments and either integrated sign-in method.
 
 ### Where the local token is exposed
 
@@ -236,7 +262,7 @@ The [public ACA test](validation.md#public-endpoints) demonstrated this boundary
 
 ### Can VS Code Agents keep the token out of settings?
 
-**Yes, with the experimental [Insiders VSIX](../extensions/vscode/SETUP.md#insiders-vsix) and explicit API access.** The [Insiders entry point](../extensions/vscode/src/insiders.ts) passes a name, an address without credentials and a separate `connectionToken` to [`vscode.chat.registerRemoteAgentHost`](https://github.com/microsoft/vscode/pull/348728). During the [live ACA test](validation.md#local-token-checks), file monitoring through editor exit found no plaintext local token or `chat.remoteAgentHosts` entry in the isolated Insiders directories. This check cannot rule out operating system writes such as swap or crash dumps.
+**Yes, with the experimental [Insiders VSIX](../extensions/vscode/docs/insiders.md#install-and-connect) and explicit API access.** The [Insiders entry point](../extensions/vscode/src/insiders.ts) passes a name, an address without credentials and a separate `connectionToken` to [`vscode.chat.registerRemoteAgentHost`](https://github.com/microsoft/vscode/pull/348728). During the [live ACA test](validation.md#local-token-checks), file monitoring through editor exit found no plaintext local token or `chat.remoteAgentHosts` entry in the isolated Insiders directories. This check cannot rule out operating system writes such as swap or crash dumps.
 
 ```mermaid
 flowchart TB
@@ -254,7 +280,7 @@ flowchart TB
 
 **The registration belongs to one window.** Insiders checks [`workspace.isAgentManaged`](https://code.visualstudio.com/updates/v1_150) before prompting. It requires Agents, remote host support and manual approval settings. The extension leaves the user's settings untouched. A missing API or failed registration ends the attempt. The Insiders bundle excludes the profile writer and the separate window launcher.
 
-**Reconnection creates a new registration.** The extension unregisters the host on disconnect, sign-out or deactivation. Reconnecting generates a fresh local token. [VS Code tracks sessions by address](https://github.com/microsoft/vscode/blob/main/src/vscode-dts/vscode.proposed.remoteAgentHost.d.ts), so a change of port can affect whether the same conversation reappears. In the [live Insiders run](validation.md#live-public-aca-demo), the port changed and the same conversation returned. VS Code asked for folder trust again. The saved host key required no further input. The bridge never submits an earlier turn again.
+**Reconnection creates a new registration.** The extension unregisters the host on disconnect, detected sign-in loss or deactivation. Reconnecting generates a fresh local token. [VS Code tracks sessions by address](https://github.com/microsoft/vscode/blob/main/src/vscode-dts/vscode.proposed.remoteAgentHost.d.ts), so a change of port can affect whether the same conversation reappears. The bridge never submits an earlier turn again.
 
 ### Choosing a mitigation
 
@@ -275,7 +301,7 @@ The operator prepares a running Agent Host, makes it reachable and gives the dev
 
 An AHP client needs a running host and the credentials for that host. The same person can create and connect to a sandbox, or an operator can deliver a prepared assignment. **Connect** never provisions infrastructure.
 
-**VS Code example with Sandboxes.** Both editions ship the [Sandboxes command](../extensions/vscode/src/sandboxes.ts). It owns confirmation, progress, cancellation, saved connections and recovery. Selecting **Create Sandbox...** loads the [ACA adapter](../extensions/vscode/src/sandboxes/aca.ts). It uses the editor's Microsoft provider and the same [provisioning library](../packages/aca-provisioning/) as the demo. Neither the CLI nor the connection library loads the Azure Sandboxes SDK.
+**VS Code example with Sandboxes.** Both editions ship the [Sandboxes command](../extensions/vscode/src/sandboxes.ts). It owns confirmation, progress, cancellation, saved connections and recovery. Selecting **Create Sandbox...** loads the [ACA adapter](../extensions/vscode/src/sandboxes/aca.ts). It uses the selected [sign-in provider](#which-application-requests-an-entra-token) and the same [provisioning library](../packages/aca-provisioning/) as the demo. Neither the CLI nor the connection library loads the Azure Sandboxes SDK.
 
 ```mermaid
 flowchart TB
@@ -292,7 +318,7 @@ flowchart TB
     recovery -.->|Separate confirmation| remove["Delete matching sandbox"]
 ```
 
-**What changes on reconnect?** Setup obtains Microsoft Graph access to identify the developer, reads the group through Azure Resource Manager and requests a separate sandbox management token. Reconnecting needs the ingress session and saved key only. The extension validates the stored destination through the same resolver used by file imports. A changed account or destination stops the attempt. The [setup guide](../extensions/vscode/SETUP.md#sandboxes) covers the required scopes and network choices.
+**What changes on reconnect?** Setup obtains Microsoft Graph access to identify the developer, reads the group through Azure Resource Manager and requests a separate sandbox management token. Reconnecting needs the ingress session and saved key only. The extension validates the stored destination through the same resolver used by file imports. A changed account or destination stops the attempt. The [setup guide](../extensions/vscode/docs/setup.md#sandboxes) covers the required scopes and network choices.
 
 **How does another platform fit?** Register a built-in provider with a stable ID and a lazy loader. Its `prepare` method gathers platform inputs and returns a plan for review. Its `create` callback reports progress, checkpoints ownership and delivers a verified destination and key separately. Its `remove` method verifies ownership before deleting the resource. A provider can deliver a direct authenticated WebSocket host or an ACA assignment. A platform with a different handshake will also need support in the transport layer.
 
@@ -433,7 +459,7 @@ The bridge checks message framing, enforces a 16 MiB message limit and bounds pe
 | Symptom | First check |
 | --- | --- |
 | Local endpoint is ready but no agent appears | Check that the bridge is still running and that it opened a remote WebSocket. A listening local port alone proves only local readiness. |
-| VS Code Agents loses the local connection | Check that the original VS Code window is still open. Inspect the [extension log](../extensions/vscode/README.md#troubleshooting) for the upstream connection and Microsoft session events. |
+| VS Code Agents loses the local connection | Check that the original VS Code window is still open. Inspect the [extension log](../extensions/vscode/README.md#troubleshooting) for the upstream connection and selected provider events. |
 | Private DNS mismatch or TCP timeout | Verify the hostname, configured IP and approved route from the workstation. An Azure sign-in cannot establish that route. |
 | ACA handshake rejected | Check the selected tenant, principal and port policy, then verify the assigned key matches the running host. Never print either credential. |
 | Connected but no usable model | Check host model configuration, inference identity and egress. [Optional Foundry registration](connect.md#foundry) uses a separate connection. |

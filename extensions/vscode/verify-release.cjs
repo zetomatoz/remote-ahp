@@ -20,6 +20,7 @@ async function verify(path, edition) {
     const { commands, configuration } = manifest.contributes;
     assert.ok(commands.every(item => item.command.startsWith(prefix)));
     assert.ok(commands.some(item => item.command === prefix + 'sandboxes'));
+    assert.ok(commands.some(item => item.command === prefix + 'useAzureCli'));
     assert.ok(Object.keys(configuration.properties).every(key => key.startsWith(prefix)));
     assert.equal(identity.Publisher, manifest.publisher);
     assert.equal(identity.Id, manifest.name);

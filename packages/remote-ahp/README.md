@@ -26,7 +26,7 @@ The CLI defaults to a temporary VS Code profile and prints a launch command. Kee
 | Direct URL | `--auth none` (default), `--auth token` or `--auth bearer`. Redirect the credential on stdin. No Azure or session map lookup. Plain WS is restricted to loopback. |
 | ACA alias | Optional `--sessions-file PATH`, `--identity UUID` to select one user-assigned managed identity, and `--foundry-account NAME` on an empty or exactly matching host. |
 
-The CLI loads the JavaScript Azure Identity SDK only for an ACA upgrade. It uses DefaultAzureCredential unless a managed identity is specified. The editor has its own Microsoft session provider. Use `npm pack` to build a local tarball. Install that file in your application with `npm install /path/to/remote-ahp-core-0.5.0.tgz`. The installed executable is `remote-ahp`.
+The CLI loads the JavaScript Azure Identity SDK only for an ACA upgrade. It uses DefaultAzureCredential unless a managed identity is specified. The VS Code extension supplies its own credential callbacks for Microsoft sign-in or explicitly selected Azure CLI authentication. Use `npm pack` to build a local tarball. Install that file in your application with `npm install /path/to/remote-ahp-core-0.5.0.tgz`. The installed executable is `remote-ahp`.
 
 ## Embed the library
 

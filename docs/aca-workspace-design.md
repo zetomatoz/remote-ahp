@@ -1,6 +1,6 @@
 # From an ACA sandbox to a connected Agent Host
 
-**Status as of 0.6.0.** [Sandboxes](../extensions/vscode/SETUP.md#sandboxes) supports self-service setup and removal in an existing Azure Container Apps group. The editor flow has [offline coverage](validation.md#sandboxes-in-060). Live trials so far used the [demo operator](../demos/vscode-aca/run). Managed handoff to another developer, rotation, revocation and resume remain proposals.
+**Status as of 0.7.0.** [Sandboxes](../extensions/vscode/docs/setup.md#sandboxes) supports self-service setup and removal in an existing Azure Container Apps group. The editor flow has [offline coverage](validation.md#azure-cli-authentication-in-070). Live trials so far used the [demo operator](../demos/vscode-aca/run). Managed handoff to another developer, rotation, revocation and resume remain proposals.
 
 ## Current boundary
 
@@ -57,7 +57,7 @@ The setup tool generates **one random 32-byte key per sandbox assignment** after
 
 ### Self-service on one workstation
 
-1. The key is bound to the verified sandbox ID, hostname and private IP when applicable. The connection records the original account, tenant and client. An alias alone cannot select a secret.
+1. The key is bound to the verified sandbox ID, hostname and private IP when applicable. The connection and cleanup record keep the original provider, account and tenant, plus the public client choice for Microsoft sign-in or the subscription for Azure CLI. An alias alone cannot select a secret.
 2. Install the same key in a restricted file outside the checkout on the execution host. Use owner-only permissions from creation. Remove temporary staging copies. Pass the file path to `--connection-token-file`. Treat host startup output as sensitive because it can contain the token.
 3. Start with ingress closed. Verify local readiness, apply and read back the Entra policy, save the host key, then publish the alias. Check WSS and AHP initialization when the developer connects.
 4. On reconnect, validate the saved target binding before reading the key. Pass it to the embedded bridge through its credential callback or to the standalone CLI on redirected stdin. The bridge obtains its own Entra bearer for each upgrade. The Marketplace edition writes only the temporary loopback credential to its generated profile. The [Insiders edition](architecture.md#can-vs-code-agents-keep-the-token-out-of-settings) registers that credential in memory.

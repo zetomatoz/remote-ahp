@@ -1,9 +1,12 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { Writable, Readable } = require('node:stream');
-const { once } = require('node:events');
+const { once, EventEmitter } = require('node:events');
+const { join, delimiter, basename } = require('node:path');
+const { tmpdir } = require('node:os');
+const { mkdtempSync, readFileSync, writeFileSync, rmSync } = require('node:fs');
 const { syncBuiltinESMExports } = require('node:module');
-const { WebSocket } = require('../../../packages/remote-ahp/node_modules/ws');
+const { WebSocket, WebSocketServer } = require('../../../packages/remote-ahp/node_modules/ws');
 const { adapter } = require('./editor.cjs');
 
 const tenant = 'aaaaaaaa-1111-4111-8111-111111111111', principal = 'bbbbbbbb-2222-4222-8222-222222222222';
@@ -14,6 +17,52 @@ const identity = base + 'Microsoft.ManagedIdentity/userAssignedIdentities/infere
 const management = 'https://management.azuredevcompute.io/.default', ingress = 'https://auth.adcproxy.io/.default';
 const arm = 'https://management.azure.com/.default', graph = 'https://graph.microsoft.com/User.Read';
 const account = { id:'home.account', label:'Developer' };
+
+// Exercise the real cross-platform executable resolver, then intercept the
+// process boundary so no test can use a developer's actual Azure CLI login.
+function mockCli(t) {
+    const folder = mkdtempSync(join(tmpdir(), 'mock-az-'));
+    const file = process.platform==='win32' ? 'az.exe' : 'az';
+    writeFileSync(join(folder,file),'',{mode:0o700});
+    const path = process.env.PATH;
+    process.env.PATH = folder + delimiter + path;
+    const cli = {
+        account: {environmentName:'AzureCloud', state:'Enabled', tenantId:tenant, id:subscription,
+            user:{type:'user',name:'Dev@example.org'}},
+        scopes:[], calls:[], overrides:{}
+    };
+    const scopes = new Map([['https://auth.adcproxy.io',ingress],['https://graph.microsoft.com/',graph],
+        ['https://management.azure.com/',arm],['https://management.azuredevcompute.io',management]]);
+    const mock = t.mock.method(require('node:child_process'),'execFile',(exe,args,options,done) => {
+        assert.equal(basename(exe),file);
+        assert.equal(options.shell,false);
+        assert.notEqual(options.cwd,process.cwd());
+        assert.ok(options.timeout>0 && options.maxBuffer>0 && options.signal);
+        cli.calls.push(args);
+        const suffix = ['--only-show-errors','--output','json'];
+        if (cli.intercept?.(args,options,done)) return;
+        if (args[1]==='show') {
+            assert.deepEqual(args,['account','show',...suffix]);
+            return done(null,JSON.stringify(cli.account),'');
+        }
+        assert.deepEqual(args,['account','get-access-token','--subscription',subscription,'--resource',args[5],...suffix]);
+        const scope = scopes.get(args[5]);
+        assert.ok(scope);
+        cli.scopes.push(scope);
+        cli.onIssue?.(scope);
+        done(null,JSON.stringify({tokenType:'Bearer',tenant,subscription,expires_on:Math.floor(Date.now()/1000)+3600,
+            accessToken:'synthetic-'+scope,...cli.overrides}),'');
+    });
+    syncBuiltinESMExports();
+    t.after(()=>{
+        process.env.PATH=path;
+        mock.mock.restore();
+        syncBuiltinESMExports();
+        rmSync(folder,{recursive:true,force:true});
+        assert.ok(!JSON.stringify(cli.calls).includes('synthetic-'));
+    });
+    return cli;
+}
 
 function setup(t, insiders = false) {
     const ui = adapter(t, insiders);
@@ -122,6 +171,12 @@ function setup(t, insiders = false) {
     }
     t.mock.method(require('node:https'),'request',(options,done)=>{
         if (options.host === 'unit.eastus2.adcproxy.io') {
+            if (session.echoPort) {
+                // Only in the offline test, redirect the verified destination to
+                // a loopback echo server that checks the upgrade on the wire.
+                return require('node:http').request({host:'127.0.0.1',port:session.echoPort,
+                    headers:options.headers,path:options.path});
+            }
             session.upgraded = options.headers.Authorization==='Bearer synthetic-'+ingress &&
                 options.path==='/?tkn='+session.key;
             throw Error('offline upgrade');
@@ -247,16 +302,16 @@ test('cancelling the provider, group, optional settings or confirmation never cr
     await manage(0);
     info.identity={userAssignedIdentities:{[identity]:{}}};
     inputs.push('dev',tenant,group);
-    await manage(0,4);
+    await manage(0,0,4);
     inputs.push('dev',tenant,group);
-    await manage(0,1);
+    await manage(0,0,1);
     session.decline=true;
     await create();
     Object.assign(info.properties,{publicNetworkAccess:'Disabled',environmentId:'private',defaultDomain:'group.eastus2.azurecontainerapps.io'});
     await create();
     await create('10.1.1.5');
     inputs.push('dev',tenant,group,'10.1.1.5','connection','foundry');
-    await manage(0,1);
+    await manage(0,0,1);
     assert.equal(session.approvals.length,1);
     assert.equal(session.created,0);
     assert.equal(record(),undefined);
@@ -351,4 +406,242 @@ test('a cancelled VS Code sign-in cannot finish later or start a concurrent crea
     await task;
     assert.equal(session.created,0);
     assert.equal(record(),undefined);
+});
+
+const preference = 'remote-ahp.microsoftConfig';
+const selected = {provider:'azureCli',tenant,subscriptionId:subscription,user:'dev@example.org'};
+
+for (const insiders of [false,true]) test('Azure CLI creates, reconnects after reload and deletes in '+(insiders?'Insiders':'Marketplace'),async t=>{
+    const cli=mockCli(t);
+    const {session,record,inputs,run,manage,editor,state,secrets,reload} = setup(t,insiders);
+    const echo = new WebSocketServer({host:'127.0.0.1',port:0});
+    t.after(()=>{for (const client of echo.clients) client.terminate(); echo.close();});
+    await once(echo,'listening');
+    session.echoPort=echo.address().port;
+    echo.on('connection',(client,request)=>{
+        session.upgraded=request.headers.authorization==='Bearer synthetic-'+ingress && request.url==='/?tkn='+session.key;
+        if (!session.upgraded) return client.terminate();
+        client.on('message',data=>client.send(data.toString()));
+    });
+    if (!insiders) t.mock.method(require('node:child_process'),'spawn',(_,args)=>{
+        assert.equal(args[0],'--agents');
+        const dir=args[2];
+        t.after(()=>rmSync(dir,{recursive:true,force:true}));
+        session.registration=JSON.parse(readFileSync(join(dir,'User/settings.json')))['chat.remoteAgentHosts'][0];
+        const proc=Object.assign(new EventEmitter(),{unref(){}});
+        queueMicrotask(()=>proc.emit('spawn'));
+        return proc;
+    });
+    await run('useAzureCli');
+    assert.deepEqual(state.get(preference),selected);
+    assert.deepEqual(cli.scopes,[ingress]);
+    cli.scopes=[];
+    inputs.push('dev',group);
+    session.connect=true;
+    await manage(0);
+    assert.deepEqual(cli.scopes.slice(0,4),[ingress,graph,arm,management]);
+    assert.match(session.approvals.at(-1).detail,/Azure CLI/);
+    assert.deepEqual(record().host.identity,selected);
+    assert.deepEqual(record().recovery.identity,selected);
+    assert.ok(secrets.size===1 && secrets.get(record().savedKey)===session.key);
+    editor.window.showInputBox=()=>assert.fail('Unexpected credential prompt');
+    cli.scopes=[];
+    let previous;
+    for (let attempt=0;attempt<2;attempt++) {
+        if (attempt) {
+            await run('resetSignIn');
+            reload();
+            await run('connect');
+        }
+        assert.ok(session.registration);
+        const {address,connectionToken}=session.registration;
+        assert.ok(previous!==connectionToken);
+        previous=connectionToken;
+        for (let upgrade=0;upgrade<2;upgrade++) {
+            session.upgraded=false;
+            const socket=new WebSocket(address+'/?tkn='+connectionToken);
+            await once(socket,'open');
+            const reply=once(socket,'message',{signal:AbortSignal.timeout(5000)});
+            const message=JSON.stringify({jsonrpc:'2.0',method:'ping',id:attempt*2+upgrade});
+            socket.send(message);
+            const [result]=await reply;
+            assert.equal(result.toString(),message);
+            assert.ok(session.upgraded);
+            socket.close();
+            await once(socket,'close');
+        }
+        await run('disconnect');
+    }
+    assert.deepEqual(cli.scopes,[ingress,ingress,ingress,ingress]);
+    assert.equal(session.created,1);
+    cli.scopes=[];
+    await manage(1,1);
+    assert.ok(cli.scopes.length && cli.scopes.every(s=>s===management));
+    assert.equal(session.deleted,1);
+    assert.equal(record(),undefined);
+    assert.equal(secrets.size,0);
+    assert.deepEqual(session.requests,[]);
+});
+
+test('inline CLI selection is scoped to the sandbox and respects subscription, cancellation and rollback',async t=>{
+    const cli=mockCli(t);
+    const {inputs,session,state,manage,record}=setup(t);
+    inputs.push('dev');
+    await manage(0,9);
+    assert.equal(cli.calls.length,0);
+    inputs.push('dev',group.replace(subscription,principal));
+    await manage(0,1);
+    assert.equal(session.created,0);
+    assert.equal(cli.scopes.length,0);
+    inputs.push('dev',group);
+    session.cancelSetup=true;
+    await manage(0,1);
+    assert.equal(state.get(preference),undefined);
+    assert.equal(session.deleted,1);
+    assert.equal(record(),undefined);
+    assert.deepEqual(session.requests,[]);
+});
+
+test('Azure CLI fails closed on invalid output, login failure, user changes and declined selection',async t=>{
+    const cli=mockCli(t);
+    const {session,state,run,inputs,messages}=setup(t);
+    const original={tenant,clientId:principal};
+    state.set(preference,original);
+    session.decline=true;
+    await run('useAzureCli');
+    assert.equal(cli.scopes.length,0);
+    session.decline=false;
+    const valid=cli.account;
+    for (const change of [{environmentName:'AzureUSGovernment'},{state:'Disabled'},{user:{type:'servicePrincipal'}},
+        {user:{type:'user',name:' '}},{id:'wrong'},{tenantId:'wrong'}]) {
+        cli.account={...valid,...change};
+        await run('useAzureCli');
+        assert.deepEqual(state.get(preference),original);
+    }
+    cli.account=valid;
+    for (const invalid of [{tokenType:'Basic'},{tenant:id},{subscription:id},{accessToken:''},
+        {accessToken:'bad value'},{expires_on:1},{expires_on:undefined}]) {
+        cli.overrides=invalid;
+        await run('useAzureCli');
+        assert.deepEqual(state.get(preference),original);
+    }
+    cli.overrides={};
+    cli.intercept=(_args,_opts,done)=>{done(Error('private diagnostic'),'private diagnostic','private diagnostic');return true;};
+    await run('useAzureCli');
+    cli.intercept=(_args,_opts,done)=>{done(null,'private diagnostic','');return true;};
+    await run('useAzureCli');
+    assert.match(messages.at(-1),/az login/);
+    cli.intercept=undefined;
+    cli.onIssue=()=>{cli.account={...valid,user:{type:'user',name:'other@example.org'}};};
+    await run('useAzureCli');
+    assert.deepEqual(state.get(preference),original);
+    cli.onIssue=undefined;
+    cli.account=valid;
+    await run('useAzureCli');
+    assert.deepEqual(state.get(preference),selected);
+    inputs.push(tenant,principal);
+    await run('checkSignIn');
+    assert.deepEqual(state.get(preference),original);
+});
+
+test('Azure CLI never changes the saved sandbox account or falls back on reconnect or cleanup',async t=>{
+    const cli=mockCli(t);
+    const {inputs,run,session,manage,record,messages}=setup(t,true);
+    inputs.push('dev',group);
+    await manage(0,1);
+    const valid=cli.account;
+    for (const change of [{id:principal},{tenantId:principal},{user:{type:'user',name:'other@example.org'}}]) {
+        cli.account={...valid,...change};
+        await run('connect');
+        assert.ok(!session.registration);
+    }
+    cli.account=valid;
+    await run('connect');
+    const {address,connectionToken}=session.registration;
+    cli.overrides={subscription:principal};
+    await once(new WebSocket(address+'/?tkn='+connectionToken),'close');
+    assert.ok(!session.registration && !session.upgraded);
+    assert.ok(messages.some(m=>m.includes('az login')));
+    await manage(1,1);
+    assert.equal(session.deleted,0);
+    assert.ok(record().recovery);
+    cli.overrides={};
+    await manage(1,0);
+    assert.equal(session.deleted,1);
+    assert.deepEqual(session.requests,[]);
+});
+
+test('disconnect cancels a pending CLI lookup before reading the host key',async t=>{
+    const cli=mockCli(t);
+    const {inputs,run,session,manage,context}=setup(t,true);
+    inputs.push('dev',group);
+    await manage(0,1);
+    const pending=Promise.withResolvers();
+    let reads=0;
+    context.secrets.get=()=>{reads++;};
+    cli.intercept=(_,options,done)=>{
+        options.signal.addEventListener('abort',()=>done(Error('private diagnostic'),'',''),{once:true});
+        pending.resolve(options.signal);
+        return true;
+    };
+    const connecting=run('connect');
+    const signal=await pending.promise;
+    await run('disconnect');
+    await connecting;
+    assert.ok(signal.aborted && !session.registration);
+    assert.equal(reads,0);
+    assert.deepEqual(session.requests,[]);
+    cli.intercept=undefined;
+    await manage(1,1);
+    assert.equal(session.deleted,1);
+});
+
+test('an imported host uses the profile CLI selection while a direct URL skips Azure entirely', async t=>{
+    const cli=mockCli(t);
+    const {inputs,run,session,config,editor,secrets,reload}=setup(t,true);
+    const dir=mkdtempSync(join(tmpdir(),'cli-assignment-'));
+    t.after(()=>rmSync(dir,{recursive:true,force:true}));
+    const map=join(dir,'sessions.json'),file=join(dir,'host.key');
+    session.key='c'.repeat(64);
+    session.connect=true;
+    writeFileSync(map,JSON.stringify({demo:{host:'unit.eastus2.adcproxy.io',network:'public',sandbox_id:id}}));
+    writeFileSync(file,session.key,{mode:0o600});
+    await run('useAzureCli');
+    inputs.push(map,'');
+    await run('importWorkspace');
+    assert.equal(secrets.size,1);
+    rmSync(file);
+    reload();
+    editor.window.showInputBox=()=>assert.fail('Unexpected key prompt');
+    await run('connect');
+    const {address,connectionToken}=session.registration;
+    await once(new WebSocket(address+'/?tkn='+connectionToken),'close');
+    assert.ok(session.upgraded);
+    assert.deepEqual(cli.scopes,[ingress,ingress]);
+    await run('disconnect');
+    await run('forget');
+    const calls=cli.calls.length;
+    config.hosts=[{target:'wss://example.org',auth:'none'}];
+    await run('connect');
+    assert.ok(session.registration);
+    await run('disconnect');
+    assert.equal(cli.calls.length,calls);
+    assert.deepEqual(session.requests,[]);
+});
+
+test('cancelling the Azure CLI ingress check keeps the last verified preference',async t=>{
+    const cli=mockCli(t);
+    const {session,state,run}=setup(t);
+    const original={tenant,clientId:principal};
+    state.set(preference,original);
+    cli.intercept=(args,options,done)=>{
+        if (args[1]!=='get-access-token') return;
+        session.cancel();
+        assert.ok(options.signal.aborted);
+        done(Error('private diagnostic'),'','');
+        return true;
+    };
+    await run('useAzureCli');
+    assert.deepEqual(state.get(preference),original);
+    assert.deepEqual(session.requests,[]);
 });

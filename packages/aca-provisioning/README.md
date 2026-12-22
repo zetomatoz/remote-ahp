@@ -2,7 +2,7 @@
 
 `@remote-ahp/aca-provisioning` is a standalone Node.js library for creating one short-lived Agent Host in an **existing East US 2 sandbox group**. A platform service, operator or editor can call it. It does not import VS Code, start a CLI, read the user's settings or select an identity.
 
-The [demo operator](../../demos/vscode-aca/src/demo.ts) creates disposable public infrastructure or checks a private foundation. The [VS Code adapter](../../extensions/vscode/src/sandboxes/aca.ts) uses a pre-existing group and the editor's Microsoft sign-in. Both VSIX files include the library and assets in a separate provider module. The [connection library](../remote-ahp/) and CLI stay independent of sandbox management.
+The [demo operator](../../demos/vscode-aca/src/demo.ts) creates disposable public infrastructure or checks a private foundation. The [VS Code adapter](../../extensions/vscode/src/sandboxes/aca.ts) uses a pre-existing group with [VS Code Microsoft sign-in or Azure CLI](../../extensions/vscode/docs/setup.md#before-creating-a-sandbox). The adapter supplies the selected credential to the library. Both VSIX files include the library and assets in a separate provider module. The [connection library](../remote-ahp/) and CLI stay independent of sandbox management.
 
 ## Calling the library
 
