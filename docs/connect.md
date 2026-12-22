@@ -1,6 +1,27 @@
 # Connect an AHP client
 
-Use the [VS Code extension](../extensions/vscode/) for VS Code Microsoft sign-in or Azure CLI with Secret Storage. Use the [Node CLI or library](../packages/remote-ahp/) for a terminal or another AHP client. Both run the same transport.
+Your client opens a local WebSocket, negotiates AHP with the remote Agent Host and handles sessions and tool approvals. Remote AHP authenticates the connection and forwards messages. Use the [VS Code extension](../extensions/vscode/) or the [Node CLI or library](../packages/remote-ahp/).
+
+## Choose a destination
+
+```mermaid
+flowchart TB
+    start{"What did your operator provide?"}
+    start -->|Server URL| url["connect URL"]
+    start -->|ACA assignment| name["connect NAME"]
+    start -->|Only a sandbox group| setup["Create a workspace in Sandboxes"]
+    setup -->|Saved assignment| name
+    url --> direct["Direct WebSocket<br/>None, host token or bearer"]
+    name --> route{"Assigned route"}
+    route -->|Private| privateIP["Match DNS and pin the approved IP"]
+    route -->|Explicitly public| publicHost["Validate regional hostname"]
+    privateIP --> aca["ACA ingress<br/>Entra bearer and host key"]
+    publicHost --> aca
+    aca --> host["Agent Host"]
+    direct --> host
+```
+
+Use a [direct URL](#direct-server) for an independent server and a [name](#azure-sandbox) for ACA, even if you know the sandbox hostname. A failed check stops the connection. To prepare a fresh host, start with [Sandboxes](sandboxes.md).
 
 ## Before you connect
 
@@ -45,6 +66,25 @@ The `token` mode sets the `tkn` query field. The `bearer` mode sets the Authoriz
 
 Each accepted local client gets a separate upstream WebSocket. The client performs AHP initialization, capability discovery, session handling and approval decisions. Preserve access controls on the local endpoint for its entire lifetime. The URL contains a random local credential.
 
+```mermaid
+sequenceDiagram
+    participant L as Launcher
+    participant B as Local bridge
+    participant C as AHP client
+    participant H as Agent Host
+    L->>B: Start with a trusted destination
+    B-->>L: Listening on loopback
+    L-->>C: Deliver private endpoint via profile, pipe or file
+    C->>B: Open WebSocket with local token
+    B->>H: Authenticate and open upstream WebSocket
+    C->>B: AHP initialize
+    B->>H: Forward initialize
+    H-->>B: Capabilities
+    B-->>C: Forward capabilities
+```
+
+A listening bridge confirms local startup. A successful `initialize` response confirms that the client reached a compatible host.
+
 ### Private pipe
 
 A parent process starts `remote-ahp connect NAME --stdio` with private pipes. Write the host key to stdin, close stdin and read one JSON line from stdout. The `url` field is the local WebSocket address. Do not send AHP messages down stdin or forward stdout to console logs. Stop the child after the last connection closes.
@@ -56,8 +96,6 @@ Use `--endpoint-file PATH` for a separately launched client. Choose a new filena
 ### VS Code Agents
 
 The default CLI delivery mode, also selected by `--vscode`, creates a disposable profile and prints the launch command. Run it in a second terminal. The Marketplace extension opens Agents automatically. Select **Remote - AHP**, choose a remote folder and review tool permissions. Keep the original window or CLI process running.
-
-The [Insiders VSIX](../extensions/vscode/docs/insiders.md#install-and-connect) runs inside Agents. Select **Remote-AHP Insiders: Connect to Host...** there, then choose **Remote - AHP Insiders**. The extension registers the local token in memory for this window. Use the **Remote-AHP Insiders** command prefix and `remoteAhpInsiders` settings throughout this guide. Each edition has its own saved assignments.
 
 ## Session map
 
@@ -92,6 +130,19 @@ The editor uses only the selected provider. See [client approval and consent](..
 
 ## Reconnect and rotation
 
+```mermaid
+flowchart TB
+    closed["Stop bridge and discard local URL"] --> new["Start bridge and validate destination"]
+    new --> same{"Matches the saved assignment?"}
+    same -->|Yes| key["Reuse saved host key"]
+    same -->|No| stop["Stop and verify changes with the operator"]
+    key --> launch["Read the new local URL"]
+    launch --> auth["Open ACA connection with current Entra token"]
+    auth --> inspect["Inspect session history before retrying work"]
+```
+
+This example follows a saved ACA assignment. The bridge never replays an interrupted command. See the [host token lifecycle](sandboxes.md#host-token-lifecycle) for the difference between a local token and a host key.
+
 When you restart the bridge, the local URL changes. Have the client read the new URL. To rotate a host key, update the running host and supply the matching replacement key to the bridge. Deleting a local copy alone leaves the remote credential valid.
 
 ### VS Code example
@@ -100,7 +151,7 @@ When you restart the bridge, the local URL changes. Have the client read the new
 2. Run **Remote-AHP: Connect to Host...** again. Select the same workspace. The extension checks the saved assignment or map, reads the [saved host key](architecture.md#where-does-vs-code-look-for-the-key) and asks the selected provider for a valid Entra token each time it opens a connection to ACA. A sandbox created in the extension keeps its original provider and account. Azure CLI also checks the active subscription. Review any changed assignment before reconnecting.
 3. To rotate, disconnect, run **Remote-AHP: Forget Saved Credential...** and reimport the operator's new assignment. The operator must also update the server credential. Forgetting a key locally cannot revoke a remote session. **Clear ACA Sign-in Preferences** restores the Microsoft default for future sandboxes and configured or imported hosts.
 
-The Marketplace edition tries to delete its temporary settings file on disconnect. The Insiders edition removes its in-memory registration. Both invalidate the local token. Other profile data, including chat history, may remain. Apply your organization's local data retention rules.
+The Marketplace edition tries to delete its temporary settings file on disconnect. Stopping the bridge invalidates the local token. Other profile data, including chat history, may remain. Apply your organization's local data retention rules.
 
 ## Direct managed identity on an Azure VM
 
@@ -110,7 +161,7 @@ On a privately routed Azure VM, grant the intended user-assigned identity access
 remote-ahp connect fix --identity "$MANAGED_IDENTITY_CLIENT_ID" < /private/fix.key
 ```
 
-A VM managed identity is separate from both the desktop public client application ID and any inference identity in the sandbox. This path needs [deployment-specific validation](roadmap.md).
+A VM managed identity is separate from both the desktop public client application ID and any inference identity in the sandbox. Verify the identity and network route from the VM before relying on this path.
 
 ## Foundry
 
@@ -125,4 +176,4 @@ The sandbox egress policy supplies the managed identity. No model key or user in
 - **Private DNS mismatch.** Check the approved route, resolver and map from the actual workstation. Keep TLS validation enabled.
 - **A turn was interrupted.** Inspect the remote session before retrying a command. The bridge does not replay completed or in-flight requests.
 
-[Install and build](platforms.md) · [Architecture](architecture.md) · [Validation](validation.md)
+[Install and build](platforms.md) · [Architecture](architecture.md) · [Sandboxes](sandboxes.md)

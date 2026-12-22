@@ -1,6 +1,6 @@
 # Private ACA and Foundry on a routed workstation
 
-This variant creates a billable, disposable sandbox on an existing private East US 2 test foundation. The TypeScript extension connects over the workstation's **approved private route**. It never starts a relay. The [historical ACI trial](../../../docs/validation.md#live-private-aca-and-foundry-demo) used a different network path.
+This variant creates a billable, disposable sandbox on an existing private East US 2 test foundation. The TypeScript extension connects over the workstation's **approved private route**. It never starts a relay.
 
 ## Prerequisites
 

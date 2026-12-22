@@ -48,7 +48,7 @@ The [operator](src/demo.ts) supplies a subscription-bound `AzureCliCredential` f
 5. Connect to **demo** again. Verify that no host key prompt appears. Resume the same remote conversation and ask for the previous result without using any tools. Check **Remote-AHP: Show Connection Log** for the saved key, selected provider and successful upstream connection events.
 6. Close Agents, disconnect and run **Remote-AHP: Forget Saved Credential...** for **demo**. Press **Return again in the launcher**. Wait for the Foundry request count and `PASS disposable demo cleanup`. If you used a temporary Entra client, clear its preferences and arrange its removal separately.
 
-The [live run](../../docs/validation.md#public-endpoints) verified the TypeScript provisioning library, packaged 0.5.0 extension, Node fixture and same-chat follow-up. It resumed after a management credential fix. Use `run down` for an interrupted demo before starting a new one.
+Use `run down` for an interrupted demo before starting a new one.
 
 ## Recovery
 

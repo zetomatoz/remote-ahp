@@ -24,6 +24,6 @@ Write each Markdown paragraph or list item on one source line and let the reader
 
 ## Validation
 
-Use Node 24 for development. Run `bash scripts/install.sh` for all four `npm ci --ignore-scripts` installs, `bash scripts/check.sh` for offline checks and packaging, and `bash scripts/coverage.sh` for the separate coverage gates. Write a regression test for behavior changes. See [validation](docs/validation.md) for the optional standalone host and separately authorized live demo. Keep release uploads separate from local installs.
+Use Node 24 for development. Run `bash scripts/install.sh` for all four `npm ci --ignore-scripts` installs, `bash scripts/check.sh` for offline checks and packaging, and `bash scripts/coverage.sh` for the separate coverage gates. Write a regression test for behavior changes. For the optional standalone host, set `REMOTE_AHP_AGENT_HOST` to the absolute path of the VS Code `code-tunnel` executable and run `npm --prefix packages/remote-ahp run test:standalone`. The [live demo](demos/vscode-aca/) requires separate authorization. Keep release uploads separate from local installs.
 
-Test both packaged entry points with `npm --prefix extensions/vscode run test:vsix` after packaging. The [optional macOS Insiders test](docs/validation.md#insiders-vsix) uses a fresh profile and a loopback mock. It needs no sign-in or Azure deployment.
+Test both packaged entry points with `npm --prefix extensions/vscode run test:vsix` after packaging. The [optional macOS Insiders test](extensions/vscode/docs/insiders.md#macos-desktop-test) uses a fresh profile and a loopback mock. It needs no sign-in or Azure deployment.

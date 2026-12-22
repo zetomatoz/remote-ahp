@@ -2,10 +2,10 @@
 
 | Use | Artifact | Requirements |
 | --- | --- | --- |
-| VS Code desktop | `remote-ahp-0.7.0.vsix` | VS Code 1.151 or later on Windows, macOS or Linux. The editor supplies the runtime. |
-| VS Code Insiders | `remote-ahp-insiders-0.7.0.vsix` | [Enable the proposed API](../extensions/vscode/docs/insiders.md#install-and-connect) for this ID and run Connect inside Agents. See [validation by version](validation.md#insiders-vsix). |
-| CLI and embedded library | `remote-ahp-core-0.5.0.tgz` | Node.js 22 or later. CI uses Node.js 24. |
-| ACA workspace provisioning | `remote-ahp-aca-provisioning-0.5.0.tgz` | Node.js 22 or later and an explicit sandbox management credential. |
+| VS Code desktop | `remote-ahp-<version>.vsix` | VS Code 1.151 or later on Windows, macOS or Linux. The editor supplies the runtime. |
+| VS Code Insiders | `remote-ahp-insiders-<version>.vsix` | [Enable the proposed API](../extensions/vscode/docs/insiders.md#install-and-connect) for this ID and run Connect inside Agents. |
+| CLI and embedded library | `remote-ahp-core-<version>.tgz` | Node.js 22 or later. CI uses Node.js 24. |
+| ACA workspace provisioning | `remote-ahp-aca-provisioning-<version>.tgz` | Node.js 22 or later and an explicit sandbox management credential. |
 | Disposable demo operator | [Launcher](../demos/vscode-aca/run) in the checkout | macOS or Linux, Node.js 24, npm and Azure CLI. |
 
 ## Install from source
@@ -17,7 +17,8 @@ npm --prefix packages/remote-ahp ci --ignore-scripts
 npm --prefix packages/aca-provisioning ci --ignore-scripts
 npm --prefix extensions/vscode ci --ignore-scripts
 npm --prefix extensions/vscode run package
-code --install-extension dist/remote-ahp-0.7.0.vsix --force
+version=$(node -p "require('./extensions/vscode/package.json').version")
+code --install-extension "dist/remote-ahp-$version.vsix" --force
 ```
 
 The package step creates both VSIX files in `dist/`. The last command installs the Marketplace edition. For in-memory registration follow the [Insiders setup](../extensions/vscode/docs/insiders.md#install-and-connect) instead. Reload existing editor windows after installation. Clear any obsolete executable override before testing either integrated provider. The [Azure CLI option](../extensions/vscode/docs/setup.md#azure-cli) needs a local `az` installation on the extension host’s PATH.
@@ -27,7 +28,8 @@ To build only the CLI and library from the repository root, install the core loc
 ```sh
 mkdir -p dist
 (cd packages/remote-ahp && npm pack --pack-destination ../../dist)
-npm install --global ./dist/remote-ahp-core-0.5.0.tgz
+version=$(node -p "require('./packages/remote-ahp/package.json').version")
+npm install --global "./dist/remote-ahp-core-$version.tgz"
 remote-ahp --help
 ```
 
@@ -41,6 +43,6 @@ The [desktop workflow](../.github/workflows/clients.yml) targets macOS ARM64, Wi
 
 ## Windows VDI
 
-Use the VSIX through your managed software channel. Confirm the Microsoft provider can sign in with the approved tenant, application and redirect URI. Profiles must retain Secret Storage for reuse across logins. On non-persistent desktops verify this with your platform team. Protect the directory holding any assignment files with the current user's ACL.
+Use the VSIX through your managed software channel. For the Microsoft provider, confirm the approved tenant, application and redirect URI. For Azure CLI, verify that local user sign-in and CLI credential storage are allowed on the managed desktop. Profiles must retain Secret Storage for reuse across logins. On non-persistent desktops verify this with your platform team. Protect the directory holding any assignment files with the current user's ACL.
 
 For private ACA, verify DNS and TCP 443 from the VDI. A VPN on a separate device may give the VDI no access. If you need the CLI, install Node separately and pass the host key through a private process pipe. Production VDI sign-in, private access and corporate proxy policies need an environment-specific test.

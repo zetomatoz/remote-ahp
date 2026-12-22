@@ -47,4 +47,4 @@ npm test
 npm pack
 ```
 
-[Offline tests](test/workspace.test.ts) use the real SDK with an in-memory HTTP transport. They verify request serialization, the key handoff, public and private policies, cancellation and cleanup. Live use is billable. See [validation](../../docs/validation.md) for what has been tested in Azure.
+[Offline tests](test/workspace.test.ts) use the real SDK with an in-memory HTTP transport. They verify request serialization, the key handoff, public and private policies, cancellation and cleanup. Live use is billable.

@@ -28,4 +28,4 @@ Both editions consume prepared assignments and ship the Sandboxes command. Trace
 
 Use `test/sandboxes.test.cjs` for setup, consent, public and private routing, key handoff, reconnect, cancellation and cleanup after failure. Reconnect must use the original account and ingress scope alone. Forget must preserve removal metadata. Deletion requires confirmation and verified ownership.
 
-For a full checkout run `bash scripts/install.sh`. Exercise the import and forget flow with a generated single-entry map, a missing source key and a changed sandbox ID. Check the [design note](../../../docs/aca-workspace-design.md) for the distinction between available features and proposed setup commands.
+For a full checkout run `bash scripts/install.sh`. Exercise the import and forget flow with a generated single-entry map, a missing source key and a changed sandbox ID. Check the [design note](../../../docs/sandboxes.md) for the distinction between available features and proposed setup commands.

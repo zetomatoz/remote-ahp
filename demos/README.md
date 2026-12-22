@@ -9,4 +9,4 @@ Both variants prepare a disposable Linux sandbox with Agent Host, Copilot CLI an
 
 The [operator](vscode-aca/src/demo.ts) manages prompts, local state and cleanup. [Azure resources](vscode-aca/src/foundation.ts) and [workspace preparation](../packages/aca-provisioning/) have separate ownership rules. Disposable public groups require a matching tag and expected inventory. Private runs leave the foundation in place.
 
-After `bash scripts/install.sh` run `npm --prefix packages/aca-provisioning test`, `npm --prefix demos/vscode-aca test` and `bash tests/demo-fixture.sh` from the repository root to test without Azure. Live runs incur cost. Use the cleanup command from the checkout that created the run. See [validation](../docs/validation.md) for the exact scope of the live test.
+After `bash scripts/install.sh` run `npm --prefix packages/aca-provisioning test`, `npm --prefix demos/vscode-aca test` and `bash tests/demo-fixture.sh` from the repository root to test without Azure. Live runs incur cost. Use the cleanup command from the checkout that created the run.
