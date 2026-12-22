@@ -6,7 +6,7 @@ Ask an agent to run tests against a private service. The agent uses the checkout
 
 The extension connects to an [Agent Host Protocol (AHP)](https://microsoft.github.io/agent-host-protocol/) server over a secure WebSocket. It embeds the TypeScript bridge, so you can connect without SSH or a separately installed runtime.
 
-[Try Sandboxes step by step](SANDBOXES.md) · [Install from VSIX](SETUP.md#install-from-vsix) · [Configure a host](#save-a-host) · [Troubleshooting](#troubleshooting)
+[Try Sandboxes step by step](SANDBOXES.md) · [Install from VSIX](SETUP.md#install-from-vsix) · [Compare editions](#one-codebase-two-editions) · [Configure a host](#save-a-host) · [Troubleshooting](#troubleshooting)
 
 This Marketplace edition passes a temporary local token to a separate Agents window through its settings file. Another application with access to that file could use the bridge until you disconnect. The [experimental Insiders VSIX](SETUP.md#insiders-vsix) registers the token in memory with an explicit API opt-in. Installing this Marketplace edition in Insiders keeps the file-based behavior.
 
@@ -53,6 +53,17 @@ For an Entra-protected ACA workspace use the assigned name, even when you know t
 For a multi-host map, [configure a name](SETUP.md#user-settings), then use the password prompt and choose **Use once** or **Save in VS Code Secret Storage**. Private deployments also require the assigned DNS resolution and an approved route to TCP 443.
 
 [Configure Azure access](https://github.com/zetomatoz/remote-ahp/blob/main/docs/connect.md#azure-sandbox) · [Live reconnect evidence](https://github.com/zetomatoz/remote-ahp/blob/main/docs/validation.md#public-endpoints)
+
+## One codebase, two editions
+
+Both extensions share the TypeScript client, bridge, Microsoft sign-in and Sandboxes commands. One [build](SETUP.md#build-from-source) produces two VSIX packages. Each uses a different entry point to give VS Code Agents the local connection token.
+
+![The shared TypeScript project builds extension.ts for the Marketplace and insiders.ts for a GitHub prerelease. Each entry point becomes a separate VSIX.](media/extension-editions.png)
+
+- **[Marketplace](https://marketplace.visualstudio.com/items?itemName=zetomatoz.remote-ahp)** opens a separate Agents window with a temporary profile. Run **Remote-AHP** commands in the original editor window.
+- **[Insiders](https://github.com/zetomatoz/remote-ahp/releases?q=insiders)** registers the connection in memory in the Agents window. Install the Insiders VSIX, [enable the proposed API](SETUP.md#insiders-vsix) and run **Remote-AHP Insiders** commands there.
+
+The editions keep separate saved credentials and sandbox records. Use the same edition and profile to reconnect. [See how the build and release workflows select each package](https://github.com/zetomatoz/remote-ahp/blob/main/docs/architecture.md#how-one-codebase-produces-two-extensions).
 
 ## Troubleshooting
 

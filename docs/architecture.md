@@ -1,6 +1,6 @@
 # Architecture
 
-[Why a bridge?](#why-a-bridge) · [Client integration](#integrating-an-ahp-client) · [Authentication](#authentication) · [Local token security](#local-token-security) · [VS Code example](#vs-code-example) · [Provisioning](#before-the-first-connection) · [Private networking](#private-networking) · [C4 diagrams](onboarding.md)
+[Why a bridge?](#why-a-bridge) · [Client integration](#integrating-an-ahp-client) · [Authentication](#authentication) · [Local token security](#local-token-security) · [VS Code example](#vs-code-example) · [Extension builds](#how-one-codebase-produces-two-extensions) · [Provisioning](#before-the-first-connection) · [Private networking](#private-networking) · [C4 diagrams](onboarding.md)
 
 ## Why a bridge?
 
@@ -148,9 +148,40 @@ In **VS Code desktop 1.151.1**, the built-in Agent Host connection accepts a WSS
 
 This limitation applies to that VS Code connection method. Another AHP client that can supply both credentials during the handshake can connect to the same ACA port directly, provided it has the required network access.
 
+### How one codebase produces two extensions
+
+Both editions live in [`extensions/vscode`](../extensions/vscode/). The two entry points call `activateClient` in [`src/client.ts`](../extensions/vscode/src/client.ts) for commands, Microsoft sign-in, saved credentials and Sandboxes. The client uses [`@remote-ahp/core`](../packages/remote-ahp/) for the bridge. The entry point determines how Agents receives the local address and token.
+
+```mermaid
+flowchart TB
+    shared("Shared TypeScript project · extensions/vscode<br/>client.ts + @remote-ahp/core")
+    shared --> stable["extension.ts<br/>Temporary Agents profile"]
+    shared --> insiders["insiders.ts<br/>In-memory registration"]
+    stable -->|build.cjs| stableJS["out/extension.js"]
+    insiders -->|build.cjs| insidersJS["out/insiders.js"]
+    stableJS -->|package.cjs| stableVSIX["Stable VSIX<br/>zetomatoz.remote-ahp"]
+    insidersJS -->|package.cjs| insidersVSIX["Insiders VSIX<br/>zetomatoz.remote-ahp-insiders"]
+    stableVSIX -->|vscode-vX.Y.Z| marketplace(["VS Code Marketplace"])
+    insidersVSIX -->|vscode-insiders-vX.Y.Z| github(["GitHub prerelease"])
+    classDef common fill:#f1f5f9,stroke:#64748b,color:#0f172a
+    classDef stablePath fill:#e0f2fe,stroke:#0284c7,color:#0c4a6e
+    classDef insidersPath fill:#ccfbf1,stroke:#0d9488,color:#134e4a
+    class shared common
+    class stable,stableJS,stableVSIX,marketplace stablePath
+    class insiders,insidersJS,insidersVSIX,github insidersPath
+```
+
+<!-- When changing this diagram, export this Mermaid block to ../extensions/vscode/media/extension-editions.png for the Marketplace README. -->
+
+1. **Build.** Run `npm --prefix extensions/vscode run package` from the repository root [after setup](../extensions/vscode/SETUP.md#build-from-source). [`build.cjs`](../extensions/vscode/build.cjs) bundles [`extension.ts`](../extensions/vscode/src/extension.ts) and [`insiders.ts`](../extensions/vscode/src/insiders.ts) separately. Both packages include the same ACA adapter as a separate module that loads only for sandbox management.
+2. **Package.** [`package.cjs`](../extensions/vscode/package.cjs) uses [`package.json`](../extensions/vscode/package.json) for stable and derives the Insiders manifest with its own ID, command prefix and `remoteAgentHost` proposal. It places the selected bundle at `out/extension.js` inside each VSIX and uses [`README.md`](../extensions/vscode/README.md) for stable or [`INSIDERS.md`](../extensions/vscode/INSIDERS.md) for Insiders.
+3. **Distribute.** [Desktop clients CI](../.github/workflows/clients.yml) tests both packages. The [Marketplace workflow](../.github/workflows/marketplace.yml) publishes `dist/remote-ahp-X.Y.Z.vsix`. The [Insiders workflow](../.github/workflows/insiders.yml) attaches `dist/remote-ahp-insiders-X.Y.Z.vsix` to a GitHub prerelease. Each workflow verifies the selected package against its release tag.
+
+**Why separate releases?** Microsoft [advises against publishing extensions that use proposed APIs on the Marketplace](https://code.visualstudio.com/api/advanced-topics/using-proposed-api#sharing-extensions-using-the-proposed-api). Only the Insiders package includes [in-memory registration](#can-vs-code-agents-keep-the-token-out-of-settings), which requires an explicit opt-in.
+
 ### Which window does what?
 
-Both editions use the [same TypeScript client](../extensions/vscode/src/client.ts) to select a destination, obtain credentials and start or stop the bridge. Each edition has a separate extension identity, so it owns its own saved assignments and secrets.
+Each edition has a separate extension ID, so it owns its own saved assignments and secrets.
 
 **Marketplace edition.** The [stable entry point](../extensions/vscode/src/extension.ts) starts the bridge in the original editor window and opens a separate Agents window. Keep the original window open. Closing or reloading it stops the bridge, even if the remote sandbox is still running. This diagram shows that two-window flow.
 
@@ -224,8 +255,6 @@ flowchart TB
 **The registration belongs to one window.** Insiders checks [`workspace.isAgentManaged`](https://code.visualstudio.com/updates/v1_150) before prompting. It requires Agents, remote host support and manual approval settings. The extension leaves the user's settings untouched. A missing API or failed registration ends the attempt. The Insiders bundle excludes the profile writer and the separate window launcher.
 
 **Reconnection creates a new registration.** The extension unregisters the host on disconnect, sign-out or deactivation. Reconnecting generates a fresh local token. [VS Code tracks sessions by address](https://github.com/microsoft/vscode/blob/main/src/vscode-dts/vscode.proposed.remoteAgentHost.d.ts), so a change of port can affect whether the same conversation reappears. In the [live Insiders run](validation.md#live-public-aca-demo), the port changed and the same conversation returned. VS Code asked for folder trust again. The saved host key required no further input. The bridge never submits an earlier turn again.
-
-**Why two packages?** Microsoft [supports sharing a VSIX for testing proposed APIs](https://code.visualstudio.com/api/advanced-topics/using-proposed-api#sharing-extensions-using-the-proposed-api) and advises against Marketplace publication. The [packager](../extensions/vscode/package.cjs) creates a separate manifest and bundle for each edition. [CI](../.github/workflows/clients.yml) checks both packages and publishes separate build artifacts. Only the stable artifact enters the [Marketplace workflow](../.github/workflows/marketplace.yml). Insiders uses a [GitHub prerelease](../.github/workflows/insiders.yml).
 
 ### Choosing a mitigation
 
