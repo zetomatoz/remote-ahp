@@ -48,9 +48,11 @@ listener and forwarding code. Neither route retries through the other.
 ## Azure demos
 
 The [default demo](../demos/vscode-aca/) uses VS Code Agents as the client,
-a standalone Agent Host with Copilot in the sandbox and Microsoft Foundry
-for inference. The bridge can also connect to a host with its own model
-configuration. Foundry registration is optional.
+a standalone Agent Host with Copilot CLI in the sandbox and Microsoft Foundry
+for inference. In the [verified run](validation.md#public-endpoints), VS Code
+prompted for approval on the Mac. Copilot CLI ran the command in the remote
+`/workspace` and returned the result over AHP. Foundry registration is
+optional when a host already has its own model configuration.
 
 The [demo session reader](../demos/shared/aca/Bridge/DemoSession.cs) selects
 direct WSS only for a public session marked `"network":"public"`. It accepts
@@ -65,7 +67,7 @@ flowchart LR
   client[VS Code Agents] -->|Loopback| app[RemoteAHP.Demo]
   app -->|WSS and Entra| port[Public ACA ingress]
   port -->|HTTP upgrade| host[Agent Host]
-  host --> agent[Copilot]
+  host --> agent[Copilot CLI]
   agent --> files["/workspace"]
   agent -->|Responses| proxy[ACA egress]
   proxy -->|Managed identity| foundry[Public Foundry endpoint]

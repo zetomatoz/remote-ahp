@@ -19,7 +19,8 @@ Run the bridge on the same machine as the client.
 ### Azure sandbox
 
 Use a workspace name to select private Azure Container Apps (ACA) ingress.
-For the public endpoint experiment, use the [separate demo executable](../demos/vscode-aca/).
+The [verified public demo](validation.md#public-endpoints) uses a
+[separate executable](../demos/vscode-aca/).
 
 Get the hostname, private IPv4 address and Agent Host token from your
 platform team. Verify private DNS, routing and [Azure access](#azure-authentication).

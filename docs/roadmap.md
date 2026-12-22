@@ -10,11 +10,11 @@ out of the [WebSocket forwarding path](architecture.md#supported-destinations).
 | Scope | What works | What remains open |
 | --- | --- | --- |
 | [CLI 0.2.0](https://github.com/zetomatoz/remote-ahp/releases/tag/v0.2.0) and [VS Code extension](https://marketplace.visualstudio.com/items?itemName=zetomatoz.remote-ahp) | Named ACA workspaces and direct WebSocket URLs. The extension bundles the native bridge. | A full turn against an independently implemented AHP server. |
-| [Default public demo](../demos/vscode-aca/) | [Public ingress, model registration and direct inference](validation.md#public-endpoints). | Verify an approved Copilot tool turn and caller attribution. |
+| [Default public demo](../demos/vscode-aca/) | [Copilot CLI ran the approved test once](validation.md#public-endpoints) and correctly reported the deliberate failure. Cleanup was verified. | Automate setup and verify the caller identity in Foundry logs. |
 | [Private ACA and Foundry demo](validation.md#live-private-aca-and-foundry-demo) | VS Code approved a command and received the expected test failure. Foundry attributed inference to the sandbox identity. | The Mac used a temporary ACI relay. Direct access from a corporate network still needs a live test. |
 | [Source tree](validation.md#running-checks-from-this-checkout) | The packaged bridge runs without the self-test server or ACI relay code. Tests and demo tools have separate entry points. | Release the cleanup after package and live validation. |
 
-## Complete the public demo
+## Make the public demo repeatable
 
 The [VS Code and ACA demo](../demos/vscode-aca/) defaults to direct public
 ingress and public Foundry inference. The [private networking variant](../demos/vscode-aca/private-networking/)
@@ -24,13 +24,12 @@ keeps the ACI hop for machines outside the VNet. Both use the same
 1. Automate the public sandbox group, Foundry deployment and identity
    separately from the private Bicep templates. Use an unlinked sandbox
    group with the default regional ingress domain.
-2. Run a complete turn without ACI, private DNS or a VNet connection.
-   Verify the missing and invalid credential checks. After one approval,
-   `dotnet run --no-build -- --treenode-filter '/*/*/*/AnonymousGet'` must
-   run once. Expect HTTP 401, actual 200 and exit code 2.
-3. Confirm the sandbox identity in Foundry logs and the removal of the sandbox
-   and host key. Record cost and setup time before scheduling repeat runs.
-   Keep live provisioning separate from offline checks on each push.
+2. Use the [verified public turn](validation.md#public-endpoints) as the
+   acceptance test. Preserve the ingress denial checks, one manual approval,
+   one `AnonymousGet` run and verified teardown. Keep live runs separate from
+   offline checks on each push.
+3. Match the caller object ID in Foundry request logs to the sandbox identity.
+   Record setup time and cost before scheduling repeat runs.
 4. Publish a versioned OCI image with the .NET SDK and Agent Host to reduce
    bootstrap downloads. Evaluate public ACA support in the packaged client
    separately, preserving explicit private IP pinning for existing maps.
@@ -65,7 +64,8 @@ keeps the ACI hop for machines outside the VNet. Both use the same
 
 The [standalone test](validation.md#standalone-agent-host) negotiates AHP,
 pings a local VS Code Agent Host and discovers its agents without Azure
-credentials. The next milestone is a complete tool approval.
+credentials. The next milestone is to repeat the VS Code tool approval with a
+headless client.
 
 1. Run a headless client against a host with a configured model. Discover
    the bridge first through a [private pipe](connect.md#private-pipe), then

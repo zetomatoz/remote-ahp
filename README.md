@@ -48,10 +48,14 @@ and [open your workspace](extensions/vscode/README.md#connect-to-your-first-host
 
 ### Try a demo
 
-The [default VS Code demo](demos/vscode-aca/) uses public ACA Sandboxes and
-Foundry endpoints with Entra authentication and managed identity. See
-[public endpoint validation](docs/validation.md#public-endpoints). The [private networking demo](demos/vscode-aca/private-networking/)
-uses an ACI relay. Both run from source with a separate demo executable.
+The [default VS Code demo](demos/vscode-aca/) connects directly to public
+ACA Sandboxes and Foundry endpoints. In the [end-to-end run](docs/validation.md#public-endpoints),
+one **Allow Once** approval let Copilot CLI run a test in the sandbox.
+Copilot correctly reported the deliberate failure and exit code 2.
+
+The public demo uses Entra authentication for ingress and managed identity
+for inference. The [private networking demo](demos/vscode-aca/private-networking/)
+adds an ACI relay. Both use a separate demo executable built from source.
 
 ### From the terminal
 
@@ -102,7 +106,8 @@ options, or [build and test from source](docs/connect.md#native-build).
 
 ## Roadmap
 
-Next, verify tool approval over public ACA and try Docker Sandboxes
-and another agent harness. Private access from a managed Windows desktop remains a separate test.
+Next, automate public demo setup and verify the caller identity in Foundry
+logs. Then repeat the same test with Docker Sandboxes and a different agent
+harness, changing one component at a time.
 
 [Full roadmap](docs/roadmap.md) · [Desktop packages](docs/platforms.md) · [MIT license](LICENSE)

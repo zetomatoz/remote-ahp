@@ -2,23 +2,45 @@
 
 ## Public endpoints
 
-On December 21, 2026 the [default demo](../demos/vscode-aca/) connected a
-signed-out VS Code Agents profile on macOS to a fresh East US 2 sandbox.
-The group had no linked environment. The public port used the regional
-`adcproxy.io` domain. Both the workstation and the sandbox resolved the
-Foundry endpoint to public IPs. The account had key authentication disabled
-and no private endpoints. No customer VNet connection or ACI relay was used.
+**The [default demo](../demos/vscode-aca/) passed end to end on December 21,
+2026.** A signed-out VS Code Agents profile on macOS connected to a fresh
+East US 2 ACA sandbox. Copilot CLI used `gpt-5-nano` on public Foundry and
+ran the approved command once in `/workspace`.
 
-- Missing and invalid Entra bearers returned 401. A valid bearer without
-  the Agent Host token returned 403. The bridge registered `gpt-5-nano`
-  over AHP 1.2.0. VS Code showed the connected remote environment and model.
-- The remote workspace contained the TUnit fixture and central package versions.
-  Two synthetic HTTPS POSTs from the workspace container exercised the managed
-  identity egress rule. The first returned HTTP 200. The second completed
-  with the requested text `OK` and reported 28 total tokens.
-- These two POSTs were direct probes. They do not establish Copilot tool
-  approval or caller attribution in Foundry logs. Collect the egress count
-  before and after an agent turn if probing the same sandbox.
+### What the operator approved
+
+With manual permissions enabled, the operator selected **Allow Once** for
+the following command.
+
+```sh
+dotnet run --no-build -- --treenode-filter '/*/*/*/AnonymousGet'
+```
+
+The [fixture](../demos/shared/fixture/AccessTests.cs) deliberately allows
+anonymous access to `/report`. The test expects HTTP 401 and receives 200.
+Copilot correctly identified `AccessTests.AnonymousGet`, both status codes,
+the assertion at `AccessTests.cs:19` and exit code 2. VS Code showed one
+terminal invocation and a completed session. The failed assertion is the
+expected outcome of this demo.
+
+### Network and inference evidence
+
+| Check | Observed result |
+| --- | --- |
+| Public route | The unlinked sandbox group used regional `adcproxy.io` ingress. Foundry had public access enabled, local keys disabled and no private endpoints. No customer VNet, private DNS or ACI relay was needed. |
+| Access controls | Missing and invalid Entra bearers each returned 401. A valid bearer without the host token returned 403. |
+| Model | The demo bridge registered `gpt-5-nano` over AHP 1.2.0. The picker label **ACA private nano** is shared by both network variants. |
+| Requests | ACA recorded two allowed POSTs to `/openai/v1/responses`. Foundry recorded two model requests during the single tool turn. |
+| Tokens | Foundry reported 51,413 input and 1,944 output tokens, 53,357 total. |
+| Cleanup | The controller removed the sandbox and host key. The temporary Azure resource group, VS Code profile and local run directory were confirmed absent. |
+
+The dedicated account started at zero requests. No direct probes ran during
+this turn. The sandbox egress rule supplied a user-assigned managed identity.
+Aggregate metrics cannot identify the caller. Confirming its object ID in
+[Foundry request logs](../infra/attribution.kql) remains open for the public path.
+
+An earlier smoke test used a separate sandbox and account. Its two direct
+Responses requests are excluded from the counts above.
 
 ## Private networking · December 20, 2026
 

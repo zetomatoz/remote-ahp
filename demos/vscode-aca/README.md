@@ -4,8 +4,11 @@ The default demo connects directly to public ACA and Foundry endpoints.
 The workstation opens WSS to ACA. The agent calls Foundry from the sandbox.
 There is no ACI relay, private endpoint or customer VNet connection.
 
-**Status** — [Live public ingress and direct inference verified](../../docs/validation.md#public-endpoints).
-A full Copilot tool turn remains a separate check.
+**[Verified end to end](../../docs/validation.md#public-endpoints)** on macOS.
+With manual permissions, Copilot CLI ran `AnonymousGet` once and reported
+the deliberate failure correctly. The test expected HTTP 401, received
+200 and exited with code 2.
+
 For a private environment, use the [private networking demo](private-networking/).
 
 ## Prerequisites
