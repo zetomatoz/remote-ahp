@@ -1,17 +1,10 @@
-#!/bin/bash
-# Reproduce the standalone workspace staged by demos/vscode-aca/setup.sh without provisioning Azure.
+#!/usr/bin/env bash
 set -euo pipefail
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
-cp Directory.Packages.props demos/shared/fixture/{AccessTests.cs,Sample.csproj} "$work/"
-cd "$work"
-dotnet build -v:q
-result=0
-REMOTE_AHP_DEMO=1 dotnet run --no-build -- --treenode-filter '/*/*/*/AnonymousGet' > run.log 2>&1 || result=$?
-if [[ $result != 2 ]] || ! grep -q 'AccessTests.AnonymousGet' run.log ||
-    ! grep -q 'Expected to be 401' run.log || ! grep -q 'but found 200' run.log ||
-    ! grep -Eq 'total: +1$' run.log; then
-    cat run.log
-    exit 1
+cd "$(dirname "$0")/.."
+status=0
+result=$(node demos/shared/fixture/anonymous-get.mjs 2>&1) || status=$?
+if [[ $status != 2 || "$result" != 'AnonymousGet failed: expected HTTP 401, received HTTP 200' ]]; then
+  printf 'Unexpected fixture outcome (%s) %s\n' "$status" "$result" >&2
+  exit 1
 fi
-echo 'PASS isolated TUnit demo reproduced AnonymousGet (expected 401, actual 200, exit 2)'
+echo 'PASS AnonymousGet expected 401, received 200, exit 2'

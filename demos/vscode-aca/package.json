@@ -1,0 +1,24 @@
+{
+  "name": "@remote-ahp/aca-demo",
+  "version": "0.5.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "npm --prefix ../../packages/aca-provisioning run build && tsc",
+    "check:tests": "tsc --strict --noEmit --target ES2022 --module NodeNext test/*.test.ts",
+    "test": "npm run build && npm run check:tests && node --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@azure/identity": "^4.14.1",
+    "@remote-ahp/aca-provisioning": "file:../../packages/aca-provisioning",
+    "proper-lockfile": "^4.1.2"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/proper-lockfile": "^4.1.4",
+    "typescript": "^5.9.3"
+  }
+}

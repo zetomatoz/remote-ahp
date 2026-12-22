@@ -1,6 +1,6 @@
 {
   "compilerOptions": {
-    "target": "ES2022", "module": "Node16", "strict": true,
+    "target": "ES2022", "module": "NodeNext", "strict": true,
     "outDir": "out", "rootDir": "src", "noEmitOnError": true,
     "types": ["node", "vscode"]
   },

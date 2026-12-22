@@ -1,0 +1,28 @@
+---
+name: remote-ahp-aca
+description: Maintain the reusable TypeScript ACA workspace provisioning library, Azure Sandboxes SDK adapter, demo operator, protected ports, egress, cleanup and recovery. Use for SDK upgrades, bootstrap changes, management integration or ACA validation.
+---
+
+# ACA provisioning and demo
+
+Read `packages/aca-provisioning/README.md` for the public contract. Follow `src/index.ts`, `src/policy.ts`, `src/workspace.ts` and the packaged `assets/` in that library. Read `demos/vscode-aca/README.md` and `demos/vscode-aca/src/demo.ts` for the current operator.
+
+## Ownership
+
+- Keep the package independent of VS Code, Azure CLI, local credentials, terminal prompts and the demo fixture. Use the caller's explicit TokenCredential for one approved East US 2 group. Check the pinned SDK declarations before following examples. The 2.x data-plane package uses `sandboxes.create` with explicit polling.
+- Put disposable resource groups, role assignments, Foundry deployment, private foundation checks and CLI calls in the demo. The operator uses a subscription-bound AzureCliCredential. The Sandboxes adapter in `extensions/vscode/src/sandboxes/aca.ts` requests the SDK management scope from VS Code for the selected account. It reads the group via Azure Resource Manager and identifies the tenant-local user through Graph. Check each audience independently and reject account or route changes. Never invoke Azure CLI from the adapter. Keep VS Code Microsoft ingress authentication and the sandbox inference identity independent.
+- Create with no exposed ports and deny-by-default egress. Limit download hosts during setup. Close bootstrap egress before installing the key. Verify private DNS inside the developer container when using private Foundry. Check the exact regional hostname, tenant and object ID on the effective port and reject extra access.
+- Keep the key out of returned assignments, checkpoints, process arguments, diagnostics and logs. Test the saveKey callback. The demo removes its local key after import. The extension delivers the key directly to Secret Storage without any local handoff files. Keep manual approvals and never replay a remote turn.
+- Save the unused label before create and record the ID immediately afterwards. Preserve recovery metadata when cleanup fails. Verify subscription, ownership tag, inventory and remaining sandboxes before deleting a public group. On private runs delete only the matching labelled sandbox. Keep rollback independent of the cancelled setup signal. Notify the editor via `rolledBack` only after verifying absence. The extension manages a single labelled sandbox in an existing group and must never delete the group.
+
+## Validation
+
+Use Node 24 and `bash scripts/install.sh`. Run `npm --prefix packages/aca-provisioning test`, `npm --prefix demos/vscode-aca test` and `bash tests/demo-fixture.sh`. Exercise SDK serialization through the fake HTTP transport, partial setup, interruption, mismatched ownership and retry. The intentional fixture expects 401, receives 200 and exits 2. Run `bash scripts/check.sh` and `bash scripts/coverage.sh` before handoff.
+
+Record the exact extension edition, editor build and profile. Marketplace uses a separate Agents profile. Insiders registers in the same window and needs its own import and Microsoft preferences. Never inspect a live token or copy it between editions. A loopback Insiders test cannot establish live ACA access.
+
+Treat live runs as a separate billable action. Follow the demo guide for a specifically authorized public or private run. Report ingress, key reuse, remote command and follow-up evidence separately. Forget the demo assignment, use the matching cleanup command and verify removal. Retain recovery state if removal is unconfirmed.
+
+Use folder isolation for the Node fixture. In Insiders 1.152 the equivalent was Branch. The sandbox user cannot create `/workspace.worktrees`. Check the session and chat IDs plus the original tool output on reconnect. Restoring history can change the turn ID. Verify zero new tool calls on the follow-up.
+
+For Azure CLI management, check the subscription and tenant around the Graph user lookup. The lookup rejects `--subscription`. Select only the subscription for `AzureCliCredential` because the CLI rejects simultaneous subscription and tenant selectors. Retain the tenant and object ID checks on the protected port.

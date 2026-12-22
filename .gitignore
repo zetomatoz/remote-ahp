@@ -1,10 +1,9 @@
-bin/
-obj/
-TestResults/
+node_modules/
 dist/
+coverage/
 .DS_Store
 *.key
-*.user
-
-/extensions/vscode/node_modules/
+*.vsix
+*.tgz
 /extensions/vscode/out/
+/tests/results/

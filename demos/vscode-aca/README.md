@@ -1,93 +1,61 @@
 # VS Code with ACA Sandboxes and Foundry
 
-The default demo connects directly to public ACA and Foundry endpoints.
-The workstation opens WSS to ACA. The agent calls Foundry from the sandbox.
-There is no ACI relay, private endpoint or customer VNet connection.
+The default demo provisions **public, Entra-protected** Azure Container Apps (ACA) ingress in East US 2. It uses managed identity to call a public Foundry endpoint. For a company policy requiring private endpoints, use the [private variant](private-networking/) on an approved network.
 
-**[Verified end to end](../../docs/validation.md#public-endpoints)** on macOS.
-With manual permissions, Copilot CLI ran `AnonymousGet` once and reported
-the deliberate failure correctly. The test expected HTTP 401, received
-200 and exited with code 2.
-
-For a private environment, use the [private networking demo](private-networking/).
-
-## Prerequisites
-
-Use a dedicated East US 2 sandbox group with no linked environment and
-a Foundry account with public network access enabled. The group uses the
-default `*.eastus2.adcproxy.io` ingress domain. Keep local key authentication disabled on Foundry.
-Use a deployment named `gpt-5-nano` and a user-assigned identity named
-after the account. Assign it to the sandbox group and grant it
-`Cognitive Services OpenAI User` on the dedicated Foundry account.
-Set the `acaTaskDemo` tag on the account and identity to the account name.
-The controller expects all three resources in the same resource group.
-It does not provision this foundation or change roles.
-
-Install .NET 10, Azure CLI, the standalone ACA CLI and VS Code with Agents
-on macOS. Sign in to Azure CLI as a developer with permission to inspect
-the resources and signed-in user, create and remove sandboxes, manage port
-access, stage files, set egress policies and read decisions.
-
-The [port policy](https://sandboxes.azure.com/docs/sandboxes/sandbox/ingress-auth)
-restricts access to the signed-in user's tenant and object ID. The Agent Host
-also requires a per-run token. After workspace setup, the controller replaces
-bootstrap permissions with a single Foundry Responses POST rule that supplies
-the managed identity. Only run this in a dedicated environment. Sandbox usage
-and inference incur charges.
-
-## Run
-
-From the repository root, set the names of your existing resources.
-
-```sh
-export SUBSCRIPTION="$(az account show --query id -o tsv)"
-export RG='<resource group>'
-export GROUP='<sandbox group>'
-export FOUNDRY='<Foundry account>'
-dotnet publish demos/shared/aca/Bridge -c Release -o dist/demo
-cd demos/vscode-aca
-dotnet run --file demo.cs -- check
-dotnet run --file demo.cs -- up
+```mermaid
+flowchart TB
+    setup["TypeScript demo operator<br/>Azure CLI identity"] -->|Group and developer| lib["ACA provisioning library"]
+    lib -->|Azure Sandboxes SDK| sandbox["Disposable sandbox"]
+    lib -->|Verified assignment and separate key callback| setup
+    setup -->|Write assignment and host.key| importKey["Import ACA Workspace"]
+    importKey -->|Save host key| store["VS Code Secret Storage"]
+    store --> bridge["VS Code extension<br/>TypeScript bridge"]
+    ms["VS Code Microsoft sign-in"] -->|Ingress bearer| bridge
+    bridge <-->|WSS with both credentials| port["ACA ingress"]
+    port <-->|Authorized upgrade| sandbox
+    sandbox -->|Managed identity on Responses route| foundry["Foundry"]
 ```
 
-Record the full `public-…` run ID as soon as it appears. Use the directory
-printed by `up`. Keep the host key and session files out of source control.
+## Start from scratch
+
+Use a development subscription. **This creates billable resources.** Run the operator steps on macOS or Linux with Node.js 24, npm and Azure CLI (`az`). Install the [desktop VSIX](../../extensions/vscode/SETUP.md#install-from-vsix) in VS Code 1.151 or later. Leave `remoteAhp.executable` empty. If you already have a group and want a fresh workspace without the demo fixture, use [Sandboxes](../../extensions/vscode/SETUP.md#sandboxes) directly.
+
+Install the two operator dependencies from the repository root. Skip this step if you have already run `bash scripts/install.sh`.
 
 ```sh
-RUN='<public-…>'
-D='<absolute directory printed by up>'
-../../dist/demo/RemoteAHP.Demo connect demo --sessions-file "$D/sessions.json" \
-  --foundry-account "$FOUNDRY" < "$D/host.key"
+npm --prefix packages/aca-provisioning ci --ignore-scripts
+npm --prefix demos/vscode-aca ci --ignore-scripts
+./demos/vscode-aca/run --help
 ```
 
-The demo bridge checks for 401 with missing and invalid Entra credentials
-and 403 without a host token. It then registers the model and prints a
-VS Code command. The public session uses an explicit `"network":"public"`
-marker. The packaged client's named ACA route still requires a private IP.
-
-1. Keep the bridge running and execute its VS Code command in another terminal.
-   Choose **Remote - AHP**, open `/workspace` and select Copilot with manual
-   permissions. The existing model display name is **ACA private nano** on
-   both routes.
-2. Ask the agent to run `dotnet run --no-build -- --treenode-filter '/*/*/*/AnonymousGet'`
-   once, with no edits or retries. Inspect the command and choose **Allow Once**.
-   Verify that the agent reports expected HTTP 401, actual 200 and exit code 2.
-3. Close the isolated editor and stop the bridge with Ctrl+C.
-
-## Evidence and cleanup
-
-From the same directory and Azure scope, collect evidence and **always run
-down**, including after a failed setup or interrupted turn.
+1. In VS Code run **Remote-AHP: Check Microsoft Sign-in for ACA**. Follow the [tenant and public client setup](../../extensions/vscode/SETUP.md#microsoft-sign-in) if needed. Resolve consent errors before creating resources.
+2. In the operator terminal use `az account show` to confirm the active subscription and account. The operator must be the user who will connect. The port policy grants access to that user's object ID in the selected tenant.
+3. Check permissions to create and remove a resource group, create a sandbox group, assign a managed identity, deploy Foundry, grant inference access, query the signed-in user and manage sandbox policies. The demo assigns **Container Apps SandboxGroup Data Owner** to the operator only on the new disposable group. It requests Global Standard capacity 60 for `gpt-5-nano` in East US 2.
+4. From the repository root, run the launcher. Foundry deployment can take several minutes. Leave this terminal running.
 
 ```sh
-dotnet run --file demo.cs -- evidence "$RUN"
-dotnet run --file demo.cs -- down "$RUN"
+./demos/vscode-aca/run
 ```
 
-Evidence counts allowed requests. Verify the identity separately in
-[Foundry logs](../../infra/attribution.kql). Confirm cleanup succeeded,
-then remove the temporary editor profile and run directory. The sandbox
-requests automatic deletion after one hour. Shared resources remain.
+The [operator](src/demo.ts) supplies a subscription-bound `AzureCliCredential` for management. The [provisioning library](../../packages/aca-provisioning/) uses the [Azure Sandboxes SDK](https://sandboxes.azure.com/docs/sandboxes/quickstart/setup-typescript-sdk) to create the sandbox, install the pinned host, restrict egress and generate a random 32-byte key. It starts the host with `--connection-token-file` and reads back the protected port. Only then does the [operator](src/state.ts) write the matching `host.key` and `sessions.json`. The [workspace](../../packages/aca-provisioning/assets/setup.sh) lives inside the developer container. Everything in this sandbox is disposable.
 
-For a local check without Azure, run `bash tests/demo-fixture.sh` from the
-repository root. It verifies the deliberate failure in a temporary workspace.
+## Import and reconnect
+
+1. In the signed-in editor run **Remote-AHP: Import ACA Workspace...**. Paste the printed absolute path to `sessions.json`. Enter the printed Foundry account. Compare the sandbox ID with the launcher, then select **Import and save**. The extension reads the adjacent owner-only `host.key`.
+2. Run **Remote-AHP: Connect to Host...** and choose **demo**. In the separate Agents window select **Remote - AHP**, then open `/workspace`. Trust only that disposable folder. Select Copilot, **ACA private nano**, **Folder** isolation and manual approvals. The model name is shared across both deployments. Worktree isolation tries to create `/workspace.worktrees`. The sandbox user can write inside `/workspace` but cannot create folders at the filesystem root.
+3. Ask Copilot to run exactly `node anonymous-get.mjs` once with no edits or retries. Inspect the command, choose **Allow Once**, and check the result. **AnonymousGet** expects HTTP 401, receives HTTP 200 and exits with code 2. This deliberate failure is the expected result.
+4. Press **Return once in the launcher** to delete the original local key. Leave the map in place. Close the Agents window, run **Remote-AHP: Disconnect** in the original window, then **Developer: Reload Window**.
+5. Connect to **demo** again. Verify that no host key prompt appears. Resume the same remote conversation and ask for the previous result without using any tools. Check **Remote-AHP: Show Connection Log** for the saved key, Microsoft token and successful upstream connection events.
+6. Close Agents, disconnect and run **Remote-AHP: Forget Saved Credential...** for **demo**. Press **Return again in the launcher**. Wait for the Foundry request count and `PASS disposable demo cleanup`. If you used a temporary Entra client, clear its preferences and arrange its removal separately.
+
+The [live run](../../docs/validation.md#public-endpoints) verified the TypeScript provisioning library, packaged 0.5.0 extension, Node fixture and same-chat follow-up. It resumed after a management credential fix. Use `run down` for an interrupted demo before starting a new one.
+
+## Recovery
+
+Press Ctrl+C in the launcher to interrupt and clean up. The interactive phase has a 50-minute limit. The sandbox also requests automatic deletion after one hour. Neither safeguard replaces confirmed resource group cleanup. If the workstation restarts or teardown fails, select the original subscription and run
+
+```sh
+./demos/vscode-aca/run down
+```
+
+The launcher's owner-only state is under `~/.local/state/remote-ahp/vscode-aca/`. It retains recovery metadata until cleanup succeeds. It checks the run label, group ownership tag and inventory before deleting anything in Azure. Unexpected resources block group deletion. Inspect those resources with the operator before retrying. Disconnect and forget the assignment separately in VS Code. Closing a window alone leaves Azure resources running.

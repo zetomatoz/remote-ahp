@@ -1,0 +1,33 @@
+{
+  "name": "@remote-ahp/aca-provisioning",
+  "version": "0.5.0",
+  "private": true,
+  "description": "Provision and remove Remote AHP workspaces in Azure Container Apps Sandboxes",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": "./dist/index.js",
+  "files": [
+    "dist",
+    "assets"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc",
+    "check:tests": "tsc --strict --noEmit --target ES2022 --module NodeNext test/*.test.ts",
+    "test": "npm run build && npm run check:tests && node --test test/*.test.ts",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "@azure/containerapps-sandbox": "2.0.0-beta.2",
+    "@azure/core-auth": "^1.9.0"
+  },
+  "devDependencies": {
+    "@azure/core-rest-pipeline": "^1.25.1",
+    "@types/node": "^22.20.8",
+    "typescript": "^5.9.3"
+  }
+}

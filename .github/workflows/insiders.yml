@@ -1,0 +1,49 @@
+name: VS Code Insiders VSIX
+
+on:
+  push:
+    tags: ['vscode-insiders-v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.repository == 'zetomatoz/remote-ahp'
+    uses: ./.github/workflows/clients.yml
+
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require a matching tag on main
+        run: |
+          git merge-base --is-ancestor HEAD origin/main
+          version=$(jq -er '.version' extensions/vscode/package.json)
+          test "$GITHUB_REF_NAME" = "vscode-insiders-v$version"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm --prefix extensions/vscode ci --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: remote-ahp-vscode-insiders
+          path: dist/insiders
+      - name: Verify the Insiders package
+        run: node extensions/vscode/verify-release.cjs dist/insiders insiders
+      - name: Share the experimental VSIX as a GitHub prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(jq -er '.version' extensions/vscode/package.json)
+          gh release create "$GITHUB_REF_NAME" "dist/insiders/remote-ahp-insiders-$version.vsix" \
+            --verify-tag --prerelease --title "Remote - AHP Insiders $version" \
+            --notes "Experimental VSIX for VS Code Insiders. [Installation and proposed API access](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/extensions/vscode/SETUP.md#insiders-vsix)."

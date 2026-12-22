@@ -1,0 +1,34 @@
+{
+  "name": "@remote-ahp/core",
+  "version": "0.5.0",
+  "private": true,
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "bin": {
+    "remote-ahp": "dist/cli.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc",
+    "test": "npm run build && node --test test/*.test.cjs",
+    "prepack": "npm run build && node -e \"require('node:fs').chmodSync('dist/cli.js', 0o755)\"",
+    "test:standalone": "npm run build && node --test test/standalone.cjs"
+  },
+  "dependencies": {
+    "@azure/identity": "^4.14.1",
+    "jsonc-parser": "^3.3.1",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/ws": "^8.18.2",
+    "typescript": "^5.9.3"
+  },
+  "description": "Shared Node.js WebSocket bridge and CLI for Remote AHP",
+  "license": "MIT"
+}

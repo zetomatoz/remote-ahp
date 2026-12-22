@@ -57,10 +57,10 @@ jobs:
       - run: npm ci --ignore-scripts
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: remote-ahp-vscode-*
+          name: remote-ahp-vscode
           path: dist/marketplace
-      - name: Verify all four VSIX packages
-        run: node verify-release.cjs ../../dist/marketplace
+      - name: Verify the Marketplace VSIX and exclude proposed APIs
+        run: node verify-release.cjs ../../dist/marketplace marketplace
       - name: Test trusted publishing without an upload
         if: github.event_name == 'workflow_dispatch'
         run: |
@@ -69,6 +69,8 @@ jobs:
           await getOIDCCredential('zetomatoz');
           console.log('Marketplace accepted the GitHub identity. No packages uploaded.');
           NODE
-      - name: Publish tested packages
+      - name: Publish the verified Marketplace package
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/vscode-v')
-        run: ./node_modules/.bin/vsce publish --oidc --skip-duplicate --packagePath ../../dist/marketplace/*/*.vsix
+        run: |
+          version=$(jq -er '.version' package.json)
+          ./node_modules/.bin/vsce publish --oidc --skip-duplicate --packagePath "../../dist/marketplace/remote-ahp-$version.vsix"

@@ -1,5 +1,0 @@
-mcr.microsoft.com
-*.data.mcr.microsoft.com
-update.code.visualstudio.com
-vscode.download.prss.microsoft.com
-api.nuget.org

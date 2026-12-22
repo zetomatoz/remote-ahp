@@ -1,0 +1,2 @@
+# The extension uploads these files verbatim to a Linux sandbox on every desktop OS.
+packages/aca-provisioning/assets/* text eol=lf

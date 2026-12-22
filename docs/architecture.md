@@ -1,184 +1,421 @@
 # Architecture
 
-An **AHP client** can be an IDE, a command-line tool or a custom app.
-The **Agent Host** is the AHP server. It exposes coding agents and manages
-their sessions. The client and host negotiate a shared protocol version
-and capabilities. The host determines which agents the client can use.
+[Why a bridge?](#why-a-bridge) · [Client integration](#integrating-an-ahp-client) · [Authentication](#authentication) · [Local token security](#local-token-security) · [VS Code example](#vs-code-example) · [Provisioning](#before-the-first-connection) · [Private networking](#private-networking) · [C4 diagrams](onboarding.md)
 
-The [native bridge](../src/RemoteAHP/Program.cs) runs beside the client.
-It opens a random IPv4 loopback port and issues a fresh local token.
-After the client connects, the [WebSocket bridge](../src/RemoteAHP/Transport/WebSocketBridge.cs)
-forwards JSON-RPC 2.0 text messages unchanged in both directions. Each
-socket pair ends together. On a normal close, the bridge forwards the status
-without exposing the peer's reason and waits up to five seconds for the
-acknowledgement. A fault cancels the other direction immediately. Other
-clients keep their own connections. The bridge never replays a turn.
+## Why a bridge?
 
-## Which connection path do I need?
+An **AHP client** is an IDE, command-line tool or application that speaks the [Agent Host Protocol](https://microsoft.github.io/agent-host-protocol/). The **Agent Host** runs agents and manages their sessions. Remote AHP helps the client open a connection to that host.
 
-| Where the host runs | What to use | What the workstation needs |
-| --- | --- | --- |
-| Any reachable AHP server with a supported WebSocket handshake | `connect wss://host/path` | Network access to the host and its chosen credential |
-| An Entra-protected port on a private ACA sandbox | `connect NAME` | Private DNS, a route to TCP 443, an allowed Azure identity and a host token |
-| Public ACA sandbox in the default demo | [Demo client](../demos/vscode-aca/) | Direct WSS, Azure CLI sign-in and the host token |
-| A Mac outside the demo VNet | [Separate demo client](../demos/vscode-aca/private-networking/README.md) | Temporary ACI relay and Azure CLI access for the experiment |
+**Can your client connect directly?** Yes, if the workstation can reach the server and the client can satisfy every check required to open the WebSocket. A secure WebSocket (WSS) encrypts the connection. A gateway in front of the host can also require proof of the caller's identity.
 
-For private ingress, a machine inside the VNet can skip the relay. The network alone cannot
-authenticate a developer to an Entra-protected port. A machine signed in
-to the tenant also needs a route to the endpoint and correct DNS.
-
-## Supported destinations
-
-[AHP supports several transports](https://microsoft.github.io/agent-host-protocol/specification/transport).
-Remote AHP uses WebSockets. The argument to `connect` selects the upstream
-before the bridge reads credentials. Both routes use the same loopback
-listener and forwarding code. Neither route retries through the other.
-
-- A URL selects the [direct connector](../src/RemoteAHP/Transport/DirectServer.cs).
-  It uses platform TLS validation for WSS and permits plain WS only on
-  loopback. It disables redirects, cookies and proxy discovery. It accepts
-  an explicit host token, bearer or anonymous connection. Azure Identity
-  is never initialized on this path.
-- A workspace name selects ACA. Its [session resolver](../src/RemoteAHP/Sessions/SessionResolver.cs)
-  accepts only `*.azurecontainerapps.io` hosts and private IPv4 addresses.
-  [Private ingress](../src/RemoteAHP/Transport/PrivateIngress.cs) connects to
-  `wss://HOST/` on port 443 using an Entra bearer and the host's `tkn`
-  query parameter.
-
-## Azure demos
-
-The [default demo](../demos/vscode-aca/) uses VS Code Agents as the client,
-a standalone Agent Host with Copilot CLI in the sandbox and Microsoft Foundry
-for inference. In the [verified run](validation.md#public-endpoints), VS Code
-prompted for approval on the Mac. Copilot CLI ran the command in the remote
-`/workspace` and returned the result over AHP. Foundry registration is
-optional when a host already has its own model configuration.
-
-The [demo session reader](../demos/shared/aca/Bridge/DemoSession.cs) selects
-direct WSS only for a public session marked `"network":"public"`. It accepts
-a single DNS label under `eastus2.adcproxy.io`. An [unlinked sandbox group](https://sandboxes.azure.com/docs/sandboxes/private-endpoints)
-uses this regional domain and can omit the environment ID, default domain
-and public access fields. A private
-session requires the pinned address and a sibling `relay.id`. Neither route
-falls back to the other. The packaged client only accepts private named sessions.
+The **WebSocket handshake** starts with an HTTP request asking the server to switch to WebSocket. If a gateway rejects that request, the client never gets to send its first AHP message. Remote AHP can make that request on the client's behalf and include the credentials the gateway and host expect.
 
 ```mermaid
-flowchart LR
-  client[VS Code Agents] -->|Loopback| app[RemoteAHP.Demo]
-  app -->|WSS and Entra| port[Public ACA ingress]
-  port -->|HTTP upgrade| host[Agent Host]
-  host --> agent[Copilot CLI]
-  agent --> files["/workspace"]
-  agent -->|Responses| proxy[ACA egress]
-  proxy -->|Managed identity| foundry[Public Foundry endpoint]
+flowchart TB
+    question{"Can the workstation reach the endpoint?"}
+    question -->|No| route["Arrange approved network access first"]
+    question -->|Yes| auth{"Can the AHP client supply all credentials<br/>during the handshake?"}
+    auth -->|Yes| native["Connect directly"]
+    auth -->|No| supported{"Does Remote AHP support the handshake?"}
+    supported -->|Yes| use["Use the local bridge"]
+    supported -->|No| adapter["A different adapter or gateway is needed"]
+    style use fill:#dbeafe,stroke:#2563eb,color:#172554
 ```
 
-## Access boundaries
+### Where does the bridge run?
 
-| Connection | What the client or platform checks |
-| --- | --- |
-| AHP client to bridge | Random token in a private pipe, endpoint file or isolated VS Code profile. The remote token stays out of the profile. |
-| Workstation to ACA | The public demo uses DNS directly. The private connector verifies DNS and pins TCP to the configured IP. TLS verifies the hostname. The WebSocket handshake carries a bearer for `https://auth.adcproxy.io`. Proxy discovery and redirects are disabled. |
-| Ingress to Agent Host | WSS terminates at ACA. The host checks the per-task token sent in the request target. Treat access logs as sensitive. |
-| Agent to Foundry | The demo allows a POST on one hostname and path. The egress proxy removes API keys and sets Authorization from the workload identity. Foundry sees that identity. |
-
-An agent can run commands as its developer account. The adapter checks
-message framing and a 16 MiB limit. It does not authorize individual
-tool actions. Any process allowed to reach the transformed route in
-the sandbox can use its identity. Use dedicated sandboxes and least
-privilege. An already-open socket does not guarantee immediate revocation.
-
-## Authentication
-
-For ACA, the [CLI](../src/RemoteAHP/Program.cs) constructs one
-[Azure Identity provider](../src/RemoteAHP/Authentication/AzureIdentityProvider.cs)
-for the session. [Private ingress](../src/RemoteAHP/Transport/PrivateIngress.cs)
-requests an access token through
-[`IAccessTokenProvider`](../src/RemoteAHP/Authentication/IAccessTokenProvider.cs)
-for every authenticated upgrade. The [Azure endpoint definitions](../src/RemoteAHP/AzureEndpoints.cs) keep
-the sandbox scope and Foundry URL separate. The [ACA ingress documentation](https://sandboxes.azure.com/docs/sandboxes/sandbox/ingress-auth)
-identifies `https://auth.adcproxy.io` as the resource for the port. The
-Azure SDK requests `https://auth.adcproxy.io/.default` from Entra. This
-string identifies the intended recipient of the token. The WebSocket
-opens to the sandbox hostname in the session map. Direct URLs cannot
-select this credential or change its audience.
-An expired or malformed token fails the handshake. Renewing credentials
-does not change the identity on an open socket.
+The bridge runs on the client machine. It opens a **loopback** address on `127.0.0.1`, so the client can connect to a service on the same machine. For each local client connection, the bridge opens a separate connection to the selected remote host.
 
 ```mermaid
-sequenceDiagram
-    participant Client as AHP client
-    participant Bridge as remote-ahp
-    participant SDK as Azure Identity
-    participant ACA as Private ACA ingress
-    participant Host as Agent Host
-    Client->>Bridge: Local WebSocket and loopback token
-    Bridge->>SDK: Request ingress access token
-    SDK-->>Bridge: Access token and expiry
-    Bridge->>ACA: WSS upgrade with Entra bearer and host token
-    ACA->>ACA: Authorize tenant and principal
-    ACA->>Host: Forward upgrade without Entra bearer
-    Host->>Host: Verify host token
-    Host-->>Client: AHP over the established bridge
+flowchart TB
+    subgraph local["Client machine"]
+        client["AHP client"]
+        bridge["Remote AHP bridge"]
+        provider["Credential provider"]
+        client <-->|Local WebSocket| bridge
+        bridge -->|Request credentials| provider
+    end
+    bridge <-->|WSS| gateway["Gateway, if required"]
+    gateway <-->|Authorized connection| host["Agent Host"]
+    bridge <-->|WSS without a gateway| host
 ```
 
-## Other identity providers
-
-A future IdentityServer integration needs a gateway that trusts the
-issuer. The native client could use authorization code with PKCE and
-request an access token for that gateway. The gateway would authorize
-the user for a specific task, audit the assignment and obtain its own
-Entra token for ACA. The gateway would need a separate credential for
-the Agent Host. ACA would see the gateway's identity.
-
-Keep gateway destinations and token audiences bound to trusted
-configuration. The ACA route accepts only ACA hostnames
-and uses Entra. It has no OIDC gateway or automatic authentication
-fallback after an ingress rejection.
-
-## Where the workspace lives
-
-![Example layout with two VS Code tasks using separate .NET workspaces in Azure.](workspaces.svg)
-
-The [fixture setup](../demos/vscode-aca/setup.sh) creates a Linux developer container
-inside a sandbox and stages a pinned VS Code build. The host runs as
-`acadev`. Files live under the container's `/workspace`, separate from the
-outer sandbox filesystem shown in the portal. Export any work before
-deleting a real workspace. The disposable fixture is safe to discard.
-
-## Workstations without private routing
-
-The explicit [demo relay](../demos/shared/aca/private-networking/relay.cs) runs on Azure Container
-Instances (ACI) in the VNet. The Mac reaches the public ACI management
-endpoint, which carries a framed TCP stream. The relay verifies private
-DNS and opens only the configured ingress IP on port 443. The Mac still
-negotiates TLS with ACA and supplies its own Entra and host credentials.
-The relay has no assigned Azure identity or host token. Two distinct file
-descriptors separate the terminal stream from runtime console handling.
-
-Only the [demo executable](../demos/shared/aca/Bridge/) includes the ACI stream and
-deliberate authorization failures. The production CLI and bundled extension
-contain neither component. Avoid the relay where public management
-endpoints are forbidden. Software downloads,
-Azure management and identity services have separate network requirements.
+The diagram shows two alternative routes. The bridge uses the route you select. If the handshake fails, the bridge stops that connection attempt. It never retries against a different destination.
 
 <a id="integrating-an-editor"></a>
 
 ## Integrating an AHP client
 
-Run the bridge on the same machine as the client. When launching a child
-process, pass arguments without a shell and use the [private pipe](connect.md#private-pipe).
-For a separately launched bridge, use a new [endpoint file](connect.md#endpoint-file)
-in a private directory. Both methods return a local WebSocket URL.
+Choose how to run the [shared TypeScript library](../packages/remote-ahp/src/index.ts). The application running it supplies credentials, gives the client a private local WebSocket URL and stops the bridge when the session ends.
 
-A different sandbox platform can expose a reachable WSS path with an
-anonymous handshake, a `tkn` query token or an HTTP bearer. Both peers
-must support AHP over JSON-RPC 2.0 text messages. A provider that mandates
-a proprietary tunnel, custom handshake, mTLS client certificate or an
-outbound HTTP proxy needs an adapter or gateway. Foundry registration
-is optional and specific to the Azure route.
+| Integration | How the client gets the local URL | Who supplies credentials |
+| --- | --- | --- |
+| [Embed the library](../packages/remote-ahp/#embed-the-library) in a Node.js application | Read `url` from the result of `connect()` | The application supplies `credential` for a server secret and `accessToken` for Azure ingress |
+| Launch the [Node.js CLI](../packages/remote-ahp/src/cli.ts) as a child process | Read one JSON line from a [private pipe](connect.md#private-pipe) with `--stdio` | The parent supplies the server secret on stdin when required. The CLI uses Azure Identity for Azure ingress. |
+| Run the CLI separately | Read a new [private endpoint file](connect.md#endpoint-file) created with `--endpoint-file PATH` | The operator supplies the secret on redirected stdin when required. The CLI handles Azure sign-in. |
 
-The client handles AHP initialization, session selection and tool approval
-prompts. Stop the bridge when the session ends. Keep editor-specific
-features such as the [VS Code profile](connect.md#vs-code-agents) separate
-from authentication and forwarding.
+For example, a JVM application can launch the CLI without a shell, read the URL from the pipe, then use its own WebSocket library to connect. Only the URL travels back through the pipe. The conversation travels over the WebSocket.
+
+The client and host negotiate the AHP version and capabilities. The client handles session selection and tool approval prompts. A client that speaks a different protocol needs a translator. The bridge forwards AHP messages unchanged.
+
+## Which connection path do I need?
+
+The client integration and the remote destination are independent choices. The commands below show how the CLI selects a destination. Even `connect URL` starts a local bridge. In that mode the bridge goes straight to the server without looking up an Azure workspace.
+
+| Destination | CLI example | Requirements |
+| --- | --- | --- |
+| Direct AHP server | `remote-ahp connect wss://host/path` | Network access and the server's chosen authentication mode |
+| Private Azure Container Apps (ACA) sandbox | `remote-ahp connect fix` | Approved private route, matching DNS, Microsoft Entra access and the host key |
+| Public ACA demo in East US 2 | `remote-ahp connect demo` | WSS access to regional ingress, Entra access and the host key |
+
+### Supported destinations
+
+The [resolver](../packages/remote-ahp/src/target.ts) selects the upstream before calling the credential provider. The [transport](../packages/remote-ahp/src/transport.ts) keeps TLS hostname verification enabled and disables redirects. It creates its own HTTP agents. Environments that require a forward proxy need separate validation.
+
+- A direct URL permits anonymous access, a `tkn` query token or a bearer header. Plain WS is limited to loopback. No Azure SDK or map is required.
+- A private named entry accepts an environment hostname under `azurecontainerapps.io` with a private IPv4 address. The bridge verifies every DNS answer and pins the connection to the assigned IP.
+- The public demo requires `"network":"public"` and exactly one DNS label under `eastus2.adcproxy.io`. Both ACA routes use Entra and the host key. A failed private connection never falls back to public.
+
+A server that requires a proprietary tunnel, a client TLS certificate or a custom handshake needs additional integration. Check [the connection guide](connect.md) for client and server options.
+
+## Authentication
+
+The local and remote connections have separate credentials. Each time the bridge starts, it generates a **local token** and includes it in the URL it gives the client. The bridge checks this token locally. It never forwards it to the remote host.
+
+The remote credentials depend on the deployment. A direct server might accept a single key. In the ACA deployment below, the bridge must pass two remote checks in one request.
+
+### Local token security
+
+**The bridge checks possession of the token. It cannot tell which application presented it.** The [listener](../packages/remote-ahp/src/index.ts) accepts connections on `127.0.0.1` and checks a random 256-bit token on each local WebSocket request. Knowing the port number alone is insufficient.
+
+Anyone who can reach the listener and read the complete local URL can open another connection while that bridge is running. On ACA the bridge supplies the remote credentials for that connection. The other application could therefore act as an AHP client with the developer's access without ever learning the Entra token or the Agent Host key. The remote host's permissions still apply.
+
+Treat the local URL as a secret. A client embedding the library can keep it in memory. A client launching the CLI can read it through a [private pipe](connect.md#private-pipe). The endpoint file and the [temporary VS Code profile](#where-the-local-token-is-exposed) both put a readable copy on the filesystem.
+
+### Example with Entra-protected ACA ingress
+
+**Ingress** is the gateway in front of the sandbox port. It checks who can reach the port. The Agent Host behind it checks a separate key.
+
+| Credential | Who checks it? | Where does it come from? |
+| --- | --- | --- |
+| Local token | The bridge on the workstation | The bridge generates one each time it starts. It expires with that bridge. |
+| Entra access token | ACA ingress | The bridge asks the selected identity provider for a valid token each time it opens a remote WebSocket. |
+| Agent Host key | The Agent Host in the sandbox | The [provisioning process](#who-creates-the-host-key) gives the host and the authorized developer matching copies. The key can be reused until it changes. |
+
+```mermaid
+sequenceDiagram
+    participant Client as AHP client
+    participant Bridge as remote-ahp
+    participant SDK as Identity provider
+    participant ACA as ACA ingress
+    participant Host as Agent Host
+    Client->>Bridge: Local WebSocket and loopback token
+    Bridge->>SDK: Request ingress access token
+    SDK-->>Bridge: Current access token
+    Bridge->>ACA: One WSS handshake with Entra token and host key
+    ACA->>ACA: Authorize tenant and principal
+    ACA->>Host: Forward upgrade without Entra bearer
+    Host->>Host: Verify host key
+    Host-->>ACA: Accept upgrade
+    ACA-->>Bridge: WebSocket established
+    Client->>Bridge: AHP initialize
+    Bridge->>Host: Forward through established connection
+```
+
+The bridge requests `https://auth.adcproxy.io/.default` for ACA. This scope identifies the service that will check the token. The network connection goes to the sandbox hostname from the [session map](connect.md#session-map). A direct URL cannot change the ACA token audience.
+
+### What travels on the wire?
+
+In the ACA example, the [transport](../packages/remote-ahp/src/transport.ts) puts the Entra token in the `Authorization` header and the host key in the `tkn` query parameter. Both travel inside TLS. These placeholders show part of the handshake.
+
+```http
+GET /?tkn=<host-key> HTTP/1.1
+Host: <sandbox-port-hostname>
+Authorization: Bearer <entra-access-token>
+Connection: Upgrade
+Upgrade: websocket
+```
+
+[ACA ingress](https://sandboxes.azure.com/docs/sandboxes/sandbox/ingress-auth) checks the bearer and removes it before forwarding the request. The host compares `tkn` with the key it loaded at startup. Either check can reject the connection. A new token cannot change the identity of an already open socket.
+
+Keep remote credentials and complete request URLs out of logs, command arguments and settings. The request URL can expose the host key even when the network connection is encrypted.
+
+## VS Code example
+
+### Why the native connection needs help with ACA
+
+In **VS Code desktop 1.151.1**, the built-in Agent Host connection accepts a WSS address and adds the configured connection token as `tkn`. The `chat.remoteAgentHosts` address configuration has no way to request an Entra token and add an `Authorization` header. Signing in to VS Code alone leaves the header missing.
+
+This limitation applies to that VS Code connection method. Another AHP client that can supply both credentials during the handshake can connect to the same ACA port directly, provided it has the required network access.
+
+### Which window does what?
+
+Both editions use the [same TypeScript client](../extensions/vscode/src/client.ts) to select a destination, obtain credentials and start or stop the bridge. Each edition has a separate extension identity, so it owns its own saved assignments and secrets.
+
+**Marketplace edition.** The [stable entry point](../extensions/vscode/src/extension.ts) starts the bridge in the original editor window and opens a separate Agents window. Keep the original window open. Closing or reloading it stops the bridge, even if the remote sandbox is still running. This diagram shows that two-window flow.
+
+```mermaid
+flowchart TB
+    subgraph original["Original VS Code window"]
+        bridge["Remote AHP extension and bridge"]
+        secrets["VS Code Secret Storage"]
+        microsoft["Microsoft sign-in"]
+        secrets -->|Saved host key| bridge
+        microsoft -->|Entra access token| bridge
+    end
+    agents["Agents window"] <-->|Local WebSocket with temporary token| bridge
+    bridge <-->|WSS with Entra token and host key| aca["ACA ingress"]
+    aca <-->|Request with host key| server["Agent Host"]
+```
+
+**Insiders edition.** Run **Remote-AHP Insiders: Connect to Host...** [inside Agents](../extensions/vscode/SETUP.md#insiders-vsix). This window hosts the extension, bridge and AHP client. Its extension host owns the [in-memory registration](#can-vs-code-agents-keep-the-token-out-of-settings). Disconnect, reload or closing this window ends the local bridge.
+
+### Why reconnect works after deleting `host.key`
+
+Suppose you imported the ACA workspace named `demo`. The file `sessions.json` tells the extension **where to connect**. VS Code Secret Storage keeps **the host key** for that destination.
+
+1. **Import once.** You confirm the sandbox ID. The [import command](../extensions/vscode/src/importWorkspace.ts) copies the key from `host.key` into Secret Storage. After VS Code confirms the import, press Return in the demo launcher to remove the local key file. Keep `sessions.json` in place. The server keeps its own copy of the key.
+2. **Select the workspace.** When you choose `demo`, the extension checks the sandbox ID, hostname and any private IP against the imported assignment. A changed destination cannot use the saved key.
+3. **Sign in if asked.** The extension asks VS Code for a [Microsoft session](https://code.visualstudio.com/api/references/vscode-api#authentication) and then reads the saved host key. Your Microsoft account proves who you are to ACA. The host key proves you have the secret the Agent Host expects.
+4. **Agents connects locally.** The Marketplace edition writes the bridge's local address and temporary token to a [separate settings file](../packages/remote-ahp/src/profile.ts). The Insiders edition registers them in memory. The Agents client needs neither the remote host key nor the Entra token to reach the bridge.
+5. **The bridge connects to ACA.** For every new remote WebSocket, the [extension](../extensions/vscode/src/authentication.ts) asks VS Code for a valid token for the same Microsoft account without opening a sign-in dialog. The bridge sends that token and the saved host key together.
+
+**What changes when you disconnect?** Both editions stop the bridge, invalidating its local token. The Marketplace edition tries to remove the temporary settings file. Insiders disposes the registration. The host key stays in Secret Storage. Select `demo` again in the same edition to start a new bridge with a new local token and the same host key. [See the Marketplace reconnect test](validation.md#public-endpoints).
+
+**What if you sign out of Microsoft?** If VS Code can no longer supply a token for the chosen account, the extension stops the bridge. Sign in again to reconnect. The saved host key remains available. The extension never silently switches accounts or tries Azure CLI.
+
+### Where does VS Code look for the key?
+
+| How you selected the host | How the integrated extension finds its key |
+| --- | --- |
+| Created with Sandboxes | Validates the saved assignment, checks the original Microsoft account and reads its destination-specific secret. No local assignment file is required. |
+| Imported ACA workspace | Reads Secret Storage for the verified destination. If the saved key is missing, reimport the assignment. |
+| Manually configured host with `credentialFile` | Reads that file on every bridge launch. If the file is missing or invalid, the connection fails. |
+| Manually entered or configured host without a key file | Looks in Secret Storage. If no key is saved, it prompts you to supply one and lets you choose whether to save it. |
+
+If you set `remoteAhp.executable` or `remoteAhpInsiders.executable`, that edition launches an external CLI over private pipes. The extension supplies the required host key from a file or prompt, and the CLI handles Azure authentication. The edition still determines how Agents receives the local token. Clear the override to use imported assignments and integrated Microsoft sign-in.
+
+### Where the local token is exposed
+
+**An application that can read the temporary profile can use the bridge while it runs.** The [profile writer](../packages/remote-ahp/src/profile.ts) saves the local address and plaintext `connectionToken` in `User/settings.json` under `chat.remoteAgentHosts`. The [Marketplace edition](../extensions/vscode/src/extension.ts) and the [CLI's default VS Code mode](../packages/remote-ahp/src/cli.ts) both use this file. The separate Agents window reads it to discover the bridge.
+
+The writer requests `0700` for the `User` directory and `0600` for the file. On [macOS](https://developer.apple.com/library/archive/documentation/FileManagement/Conceptual/FileSystemProgrammingGuide/FileSystemDetails/FileSystemDetails.html), these permissions normally exclude other users, but another unrestricted application running as you can read the file. On Windows, check the directory and file access control lists because [Node's Unix mode bits](https://nodejs.org/docs/latest-v24.x/api/fs.html#file-modes) do not provide the same guarantees.
+
+The [public ACA test](validation.md#public-endpoints) demonstrated this boundary. A second AHP client used the running extension's temporary profile to connect. Deleting the original `host.key` after import has no effect on this local token.
+
+### Can VS Code Agents keep the token out of settings?
+
+**Yes, with the experimental [Insiders VSIX](../extensions/vscode/SETUP.md#insiders-vsix) and explicit API access.** The [Insiders entry point](../extensions/vscode/src/insiders.ts) passes a name, an address without credentials and a separate `connectionToken` to [`vscode.chat.registerRemoteAgentHost`](https://github.com/microsoft/vscode/pull/348728). During the [live ACA test](validation.md#local-token-checks), file monitoring through editor exit found no plaintext local token or `chat.remoteAgentHosts` entry in the isolated Insiders directories. This check cannot rule out operating system writes such as swap or crash dumps.
+
+```mermaid
+flowchart TB
+    subgraph current["Marketplace edition"]
+        original["Original window runs bridge"] -->|Writes local address and token| file["Temporary settings.json"]
+        file -->|Read at startup| agents["Agents window"]
+        agents -->|Local WebSocket| original
+    end
+    subgraph proposed["Insiders VSIX with proposed API access"]
+        local["Extension runs bridge inside Agents"] -->|Registers address and token| registry["In-memory host registry"]
+        registry --> client["Agents client in the same window"]
+        client -->|Local WebSocket| local
+    end
+```
+
+**The registration belongs to one window.** Insiders checks [`workspace.isAgentManaged`](https://code.visualstudio.com/updates/v1_150) before prompting. It requires Agents, remote host support and manual approval settings. The extension leaves the user's settings untouched. A missing API or failed registration ends the attempt. The Insiders bundle excludes the profile writer and the separate window launcher.
+
+**Reconnection creates a new registration.** The extension unregisters the host on disconnect, sign-out or deactivation. Reconnecting generates a fresh local token. [VS Code tracks sessions by address](https://github.com/microsoft/vscode/blob/main/src/vscode-dts/vscode.proposed.remoteAgentHost.d.ts), so a change of port can affect whether the same conversation reappears. In the [live Insiders run](validation.md#live-public-aca-demo), the port changed and the same conversation returned. VS Code asked for folder trust again. The saved host key required no further input. The bridge never submits an earlier turn again.
+
+**Why two packages?** Microsoft [supports sharing a VSIX for testing proposed APIs](https://code.visualstudio.com/api/advanced-topics/using-proposed-api#sharing-extensions-using-the-proposed-api) and advises against Marketplace publication. The [packager](../extensions/vscode/package.cjs) creates a separate manifest and bundle for each edition. [CI](../.github/workflows/clients.yml) checks both packages and publishes separate build artifacts. Only the stable artifact enters the [Marketplace workflow](../.github/workflows/marketplace.yml). Insiders uses a [GitHub prerelease](../.github/workflows/insiders.yml).
+
+### Choosing a mitigation
+
+| Requirement | Practical choice | Remaining limitation |
+| --- | --- | --- |
+| Reduce exposure with the Marketplace edition | Use a trusted workstation, restrict profile access, and run **Disconnect** as soon as work ends. Clean up stale test profiles after crashes. | Closing only the Agents window may leave the bridge running. Deleting a file cannot revoke a token already copied. |
+| Forbid local token files | Use the Insiders VSIX if your organization permits the proposal, or a client that accepts the URL in memory or over a private pipe. | The Marketplace edition still writes the file even when installed in Insiders. Process memory can reach swap or crash dumps. Avoid command arguments, environment variables and clipboard history. |
+| Keep profile files off persistent storage | A managed launcher could use a private memory-backed filesystem with swap and backups addressed by policy. For example, Linux [tmpfs](https://docs.kernel.org/filesystems/tmpfs.html) can use swap by default. | The file remains readable to applications with the same file access. This option needs platform validation. |
+| Protect against untrusted applications running as the same user | Isolate the client and bridge together in a dedicated OS account or managed VM with restricted application access. | In-memory registration removes the settings-file exposure. It still uses a bearer token on loopback and provides no proof of the calling application's identity. |
+
+Keep the local token check. Removing it would let any application that can reach the port use the bridge. A single-use token would require a way to deliver a fresh token for each retry and additional connection. In our [failed handshake test](validation.md#in-memory-host-registration), Agents made three attempts with the same token.
+
+## Before the first connection
+
+The operator prepares a running Agent Host, makes it reachable and gives the developer the destination and any required secrets. One person can perform both roles. Starting a bridge assumes the remote host is ready.
+
+### Who owns provisioning?
+
+An AHP client needs a running host and the credentials for that host. The same person can create and connect to a sandbox, or an operator can deliver a prepared assignment. **Connect** never provisions infrastructure.
+
+**VS Code example with Sandboxes.** Both editions ship the [Sandboxes command](../extensions/vscode/src/sandboxes.ts). It owns confirmation, progress, cancellation, saved connections and recovery. Selecting **Create Sandbox...** loads the [ACA adapter](../extensions/vscode/src/sandboxes/aca.ts). It uses the editor's Microsoft provider and the same [provisioning library](../packages/aca-provisioning/) as the demo. Neither the CLI nor the connection library loads the Azure Sandboxes SDK.
+
+```mermaid
+flowchart TB
+    create["Sandboxes · Create"] --> picker["Provider registry"]
+    picker --> aca["ACA adapter"]
+    aca --> inspect["Verify signed-in developer and existing group"]
+    inspect --> consent["Review exposure, cost and lifetime"]
+    consent -->|Approve| provision["Provision Agent Host in a new sandbox"]
+    provision -.->|Label before creation, then sandbox ID| recovery["Local recovery record"]
+    provision --> verified["Verify effective Entra port policy"]
+    verified -->|Host key| secrets["VS Code Secret Storage"]
+    secrets -->|Key saved| ready["Publish named connection"]
+    ready --> connect["Connect to Host"]
+    recovery -.->|Separate confirmation| remove["Delete matching sandbox"]
+```
+
+**What changes on reconnect?** Setup obtains Microsoft Graph access to identify the developer, reads the group through Azure Resource Manager and requests a separate sandbox management token. Reconnecting needs the ingress session and saved key only. The extension validates the stored destination through the same resolver used by file imports. A changed account or destination stops the attempt. The [setup guide](../extensions/vscode/SETUP.md#sandboxes) covers the required scopes and network choices.
+
+**How does another platform fit?** Register a built-in provider with a stable ID and a lazy loader. Its `prepare` method gathers platform inputs and returns a plan for review. Its `create` callback reports progress, checkpoints ownership and delivers a verified destination and key separately. Its `remove` method verifies ownership before deleting the resource. A provider can deliver a direct authenticated WebSocket host or an ACA assignment. A platform with a different handshake will also need support in the transport layer.
+
+### Separate demo operator
+
+In the ACA demo, the [operator](../demos/vscode-aca/src/demo.ts) manages the terminal, local files and billable resources. The [ACA provisioning library](../packages/aca-provisioning/) works in one existing sandbox group. It accepts a management credential and two callbacks. One records recovery information. The other gives the caller the verified assignment and host key to store separately.
+
+```mermaid
+flowchart TB
+    subgraph operator["Operator process"]
+        demo["Demo launcher<br/>Prompts and cleanup"]
+        admin["Azure CLI<br/>Group, roles and Foundry"]
+        provision["ACA provisioning library<br/>Azure Sandboxes SDK"]
+        journal["Recovery record<br/>Group, label and ID"]
+        demo --> admin
+        demo -->|Management credential and plan| provision
+        provision -->|Checkpoint| journal
+    end
+    admin -->|Create or verify| group["East US 2 sandbox group"]
+    provision -->|Create and configure| sandbox["Sandbox in the group"]
+    group --> sandbox
+    provision -->|Verified entry and key callback| demo
+    demo -->|Map and protected key file| adapter["Client integration"]
+    adapter -->|Connect via the TypeScript bridge| sandbox
+```
+
+The [Azure Sandboxes SDK](https://sandboxes.azure.com/docs/sandboxes/quickstart/setup-typescript-sdk) uses a management token for sandbox operations. A developer who only connects needs permission on the port and a host key. They need no permission to create or delete sandboxes.
+
+### How a workspace becomes ready
+
+```mermaid
+sequenceDiagram
+    participant Op as Setup program
+    participant ACA as ACA sandbox
+    participant Host as Agent Host
+    participant Dev as Developer workstation
+    Op->>ACA: Create sandbox with no exposed ports
+    Op->>ACA: Install host and restrict egress
+    Op->>Op: Generate a random host key
+    Op->>ACA: Upload key to a restricted file
+    ACA->>Host: Start with explicit path to key file
+    Host-->>ACA: Listen on internal port 8080
+    Op->>ACA: Expose port with Entra access policy
+    ACA-->>Op: Return the port hostname and policy
+    Op->>Op: Verify effective port policy
+    Op-->>Dev: Deliver assignment and save the matching key
+```
+
+### Who creates the host key?
+
+The following steps describe **the ACA provisioning library** used by Sandboxes and the demo. Creating a sandbox in the Azure portal alone does not run this code.
+
+1. **Create.** Once host setup finishes and egress is restricted, the [library](../packages/aca-provisioning/src/workspace.ts) generates 32 random bytes in memory and encodes them as hex.
+2. **Install.** Setup uploads the key to `/opt/acawss/host.key` in the outer sandbox. The [startup script](../packages/aca-provisioning/assets/start.sh) copies it to `/home/acadev/host.key` inside the developer container, removes the staging copy and restricts access to the host user.
+3. **Start.** The script passes `--connection-token-file "$HOME/host.key"` to the server. This flag tells the host which file to read. The filename itself has no special meaning.
+4. **Save locally.** After checking the protected port, the library calls `saveKey` with the verified destination and the matching key. **Sandboxes** saves the key directly to Secret Storage and keeps the assignment in local extension state. The [demo adapter](../demos/vscode-aca/src/state.ts) writes an owner-only `host.key` beside `sessions.json` under `~/.local/state/remote-ahp/vscode-aca/`. The launcher prints the absolute path to the map.
+
+For a separately prepared assignment, use an approved channel to deliver the map and key. The [VS Code example](#vs-code-example) imports the key once. The [standalone CLI](connect.md#private-pipe) reads a key from standard input when it starts.
+
+The demo [port policy](../packages/aca-provisioning/src/policy.ts) allows the signed-in operator's tenant and object ID. If someone else will connect, authorize **that developer** on the port. Sharing a key alone cannot grant access. A user who can read the host account's files can also read its key. Keep the key out of source control, tickets, settings and logs, including host startup logs and HTTP request targets.
+
+The [workspace lifecycle proposal](aca-workspace-design.md) covers automated delivery, rotation and revocation. These remain operator responsibilities in the current release.
+
+## Private networking
+
+A private ACA deployment adds a network requirement. The workstation must already have an approved route to the sandbox. The bridge can verify a destination but cannot create that route.
+
+```mermaid
+flowchart TB
+    pc["Developer workstation"]
+    dns["Private DNS"]
+    pe["Private Endpoint in the VNet"]
+    proxy["ACA ingress proxy<br/>Terminates TLS and checks Entra access"]
+    host["Agent Host in the sandbox<br/>Checks the host key"]
+    service["Internal API or model endpoint"]
+    pc -.->|Resolve the sandbox port hostname| dns
+    dns -.->|Return the approved private IP| pc
+    pc <-->|TCP 443 over a connected network| pe
+    pe <-->|Azure Private Link| proxy
+    proxy <-->|Upgrade to the exposed HTTP port| host
+    host -->|Agent uses separately allowed egress| service
+    style proxy fill:#fef3c7,stroke:#d97706,color:#78350f
+    style host fill:#dcfce7,stroke:#16a34a,color:#14532d
+```
+
+1. **Can this machine reach the port?** The [Private Endpoint](https://sandboxes.azure.com/docs/sandboxes/private-endpoints) belongs to the Container Apps environment linked to the sandbox group. For private-only access, disable public network access there. Provide private DNS and a route from the workstation, for example over a corporate VPN or ExpressRoute. The bridge checks the DNS answers against the map and pins TCP to that IP while retaining the hostname for TLS and routing.
+2. **Is this identity allowed?** The [per-port policy](https://sandboxes.azure.com/docs/sandboxes/sandbox/ingress-auth) checks the Entra tenant and allowed principals outside the sandbox. With both object ID and email lists empty, access extends to the whole tenant. Check the effective policy after deployment.
+3. **Does the bridge have the host key?** The Agent Host checks the key on the forwarded request. A match proves possession of the key. Ingress checks the individual user's identity.
+
+Private ingress governs traffic into the sandbox. Access from the agent to a database or model endpoint needs its own outbound route and permissions. Prompts, tool output and file contents can travel back to the client over AHP. Review those data flows and local chat storage under your organization's policy even when the checkout stays remote.
+
+### Workstations without private routing
+
+Use an approved VPN, VDI or routed workstation. The [historical validation](validation.md#live-private-aca-and-foundry-demo) describes a retired Azure Container Instances relay. A successful sign-in alone cannot establish private connectivity.
+
+## Azure demos
+
+**Example deployment with VS Code Agents and Foundry.** The [default demo](../demos/vscode-aca/) uses public, Entra-protected ingress, a standalone Agent Host with Copilot CLI in the sandbox and Microsoft Foundry for inference. The [private variant](../demos/vscode-aca/private-networking/) uses the same extension with a private route and a different provisioning setup.
+
+```mermaid
+flowchart TB
+    client[VS Code Agents] -->|Loopback| app[VS Code extension]
+    app -->|WSS with Entra token<br/>and host key| port[Public ACA ingress]
+    port -->|HTTP upgrade| host[Agent Host]
+    host --> agent[Copilot CLI]
+    agent --> files["/workspace"]
+    agent -->|Responses| proxy[ACA egress]
+    proxy -->|Managed identity| foundry[Public Foundry endpoint]
+```
+
+[Optional model registration](connect.md#foundry) opens a separate WebSocket before the bridge starts accepting clients. On a quick reconnect, the previous registration may still exist. The bridge checks the provider, source ID, display name and full definition before rejoining. A different account or an additional source stops setup.
+
+### Access boundaries
+
+| Connection | What the client or platform checks |
+| --- | --- |
+| AHP client to bridge | The bridge checks the local token. The [temporary VS Code profile](#where-the-local-token-is-exposed) can expose it to other applications running as the same user. |
+| Workstation to ACA | The public demo uses DNS directly. The private connector verifies DNS and pins TCP to the configured IP. TLS verifies the hostname. The WebSocket handshake carries a bearer for `https://auth.adcproxy.io`. Proxy discovery and redirects are disabled. |
+| Ingress to Agent Host | WSS terminates at ACA. The host checks the host key sent in the request target. Treat access logs as sensitive. |
+| Agent to Foundry | The demo allows a POST on one hostname and path. The egress proxy removes API keys and sets `Authorization` from the workload identity. Foundry sees that identity. |
+
+An agent can run commands as its developer account. Any process allowed to reach the Foundry route in this sandbox can use the workload identity. Use dedicated sandboxes and least privilege. Revoking access may leave an existing WebSocket open.
+
+### Where the workspace lives
+
+![Example layout with two VS Code tasks using separate workspaces in Azure.](workspaces.svg)
+
+The [workspace setup](../packages/aca-provisioning/assets/setup.sh) creates a Linux developer container inside a sandbox and stages a pinned VS Code build. The host runs as `acadev`. Files live under the container's `/workspace`, separate from the outer sandbox filesystem shown in the portal. The demo uses **Folder** isolation. Creating a sibling Git worktree under `/workspace.worktrees` requires write access to the container root, which `acadev` lacks. Export any work before deleting a real workspace. The disposable fixture is safe to discard.
+
+## After the handshake
+
+Once both sockets are open, the [WebSocket bridge](../packages/remote-ahp/src/index.ts) forwards JSON-RPC 2.0 text messages unchanged in both directions. Each socket pair ends together. On a normal close, the bridge forwards the status without exposing the peer's reason and waits up to five seconds for the acknowledgement. A fault cancels the other direction immediately. Other clients keep their own connections. The bridge never replays a turn.
+
+The bridge checks message framing, enforces a 16 MiB message limit and bounds pending writes. The client and host remain responsible for tool approvals.
+
+### Where to look when a connection fails
+
+| Symptom | First check |
+| --- | --- |
+| Local endpoint is ready but no agent appears | Check that the bridge is still running and that it opened a remote WebSocket. A listening local port alone proves only local readiness. |
+| VS Code Agents loses the local connection | Check that the original VS Code window is still open. Inspect the [extension log](../extensions/vscode/README.md#troubleshooting) for the upstream connection and Microsoft session events. |
+| Private DNS mismatch or TCP timeout | Verify the hostname, configured IP and approved route from the workstation. An Azure sign-in cannot establish that route. |
+| ACA handshake rejected | Check the selected tenant, principal and port policy, then verify the assigned key matches the running host. Never print either credential. |
+| Connected but no usable model | Check host model configuration, inference identity and egress. [Optional Foundry registration](connect.md#foundry) uses a separate connection. |
+| Connection drops during a command | Inspect the remote workspace before retrying. The command may have completed. |
+
+### How does federation relate to identity?
+
+A host delegating work to another host must still authenticate its own upstream connection. User access to ingress, permission to delegate work and a workload identity for model inference are separate decisions. This bridge does not delegate tasks or pass the developer’s Microsoft access token to Foundry.
+
+## Other identity providers
+
+A future IdentityServer integration needs a gateway that trusts the issuer. An AHP client could use authorization code with PKCE and request an access token for that gateway. The gateway would authorize the user for a specific task, audit the assignment and obtain its own Entra token for ACA. The gateway would need a separate credential for the Agent Host. ACA would see the gateway's identity.
+
+Keep gateway destinations and token audiences bound to trusted configuration. The ACA route accepts only ACA hostnames and uses Entra. It has no OIDC gateway or automatic authentication fallback after an ingress rejection.

@@ -1,18 +1,28 @@
 # Maintaining Remote AHP
 
-## C# changes
+Keep both TypeScript libraries editor-independent. The CLI and VS Code extension share `@remote-ahp/core` for transport, destination checks and teardown. They supply their own credential callbacks. Both VSIX files include an on-demand [Sandboxes](extensions/vscode/src/sandboxes.ts) provider for ACA. Keep `@remote-ahp/aca-provisioning` and the Azure Sandboxes SDK out of the CLI, bridge and editor activation bundles. Only an explicit sandbox management operation may load the provider. The demo owns disposable group creation, role grants, model deployment, the terminal and local handoff files.
 
-- Prefer simple control flow and composition. Add an abstraction or dependency when it solves a concrete problem in this codebase.
-- Keep argument handling in `Commands` and startup wiring in `Program.cs`. Preserve the short `connect NAME` path for ACA and VS Code. A direct `connect URL` must work without Azure credentials or a session map.
-- Keep Azure identity and private ingress separate from AHP messages and WebSocket forwarding. Keep demo provisioning and relays out of the shipped client.
-- Preserve cancellation, disposal and shutdown behavior. Keep host tokens and private endpoint URLs out of logs and error messages.
-- Keep NativeAOT enabled for the default client. Investigate trimming and AOT warnings before adding suppressions.
-- Before substantial refactoring, run the relevant checks and add coverage for any behavior they miss. Keep behavior changes separate from mechanical cleanup.
+## Choose the relevant project skill
 
-## Dependencies and validation
+- [Core and CLI](.agents/skills/remote-ahp-core/SKILL.md) covers map validation, private DNS, WSS, cancellation and registration.
+- [VS Code](.agents/skills/remote-ahp-vscode/SKILL.md) covers sign-in, credential storage, reconnect and the Marketplace and Insiders VSIX files.
+- [ACA provisioning and demo](.agents/skills/remote-ahp-aca/SKILL.md) covers the Azure SDK, group ownership, policy verification and recovery.
 
-- Put direct NuGet versions in [Directory.Packages.props](Directory.Packages.props). Use versionless package references in the consuming projects. Keep the broker conditional. The sandbox receives a copy of the same props file.
-- Run `dotnet build RemoteAHP.slnx` and `dotnet format RemoteAHP.slnx --verify-no-changes --no-restore`. Build changed file-based apps separately with `dotnet build path/to/file.cs`.
-- Run `dotnet test --solution RemoteAHP.slnx` for the offline TUnit suite. For client changes, also run the [native build and offline checks](docs/connect.md#native-build) against the published binary.
-- Run `bash scripts/coverage.sh` for the [coverage report and thresholds](docs/validation.md#measuring-c-coverage).
-- The [standalone Agent Host test](docs/validation.md#standalone-agent-host) and the deliberate failure in `demos/shared/fixture` are opt-in. Run `bash tests/demo-fixture.sh` to verify that `AnonymousGet` expects 401, receives 200 and exits with code 2. No Azure resources are needed.
+## Invariants
+
+- Preserve `connect NAME` and the Azure-free `connect URL`. Keep direct, explicitly public ACA and private ACA destinations distinct. Never fall back to a different identity or route after failure.
+- Keep host tokens, private endpoints, access tokens, profile contents and raw upstream errors out of logs. Never put credentials in settings, process arguments, exception text or test snapshots.
+- Keep the existing disposable loopback token file confined to the Marketplace and default CLI launchers. Only Insiders may use the `remoteAgentHost` proposal. It must stop on failure without writing a profile. Keep the Marketplace and Insiders packages, release tags and upload jobs separate.
+- Keep manual approvals and bounded forwarding. Exercise disconnect while authentication is pending. Never replay a remote command on reconnect.
+- Keep the management identity, developer ingress identity and inference identity separate. Save a recovery checkpoint before creating a sandbox and again after learning its ID. Deliver the key through `saveKey` only after verifying the restricted port.
+- In Sandboxes, require an approved plan before creation and separate confirmation before deletion. Check ownership before removal and preserve recovery state until absence is verified. Use VS Code Secret Storage directly. Never write a workstation host key file during self-service setup.
+
+## Documentation
+
+Write each Markdown paragraph or list item on one source line and let the reader's editor wrap it. Preserve meaningful line breaks in tables, code and diagrams. Explain the AHP client contract first and label examples that depend on a particular client, version or deployment.
+
+## Validation
+
+Use Node 24 for development. Run `bash scripts/install.sh` for all four `npm ci --ignore-scripts` installs, `bash scripts/check.sh` for offline checks and packaging, and `bash scripts/coverage.sh` for the separate coverage gates. Write a regression test for behavior changes. See [validation](docs/validation.md) for the optional standalone host and separately authorized live demo. Keep release uploads separate from local installs.
+
+Test both packaged entry points with `npm --prefix extensions/vscode run test:vsix` after packaging. The [optional macOS Insiders test](docs/validation.md#insiders-vsix) uses a fresh profile and a loopback mock. It needs no sign-in or Azure deployment.

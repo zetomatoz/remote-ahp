@@ -1,132 +1,46 @@
-# Desktop packages
+# Desktop installation
 
-Choose the package for the machine running your AHP client. Download the
-archive and its matching `.sha256` from the [latest release](https://github.com/zetomatoz/remote-ahp/releases/latest).
-If you access a Windows VDI from a Mac, run the client and Remote AHP
-inside the VDI. The bridge listens on that machine's loopback interface.
-Its DNS, private route and Entra session determine whether the sandbox
-is reachable.
-
-| Workstation | Package | Sign-in |
+| Use | Artifact | Requirements |
 | --- | --- | --- |
-| Apple Silicon Mac | `remote-ahp-osx-arm64.tar.gz` | Azure CLI or another [Azure credential](connect.md#azure-authentication) |
-| Windows x64 | `remote-ahp-win-x64.zip` or `remote-ahp-win-x64-portable.zip` | Azure CLI, PowerShell or another configured credential |
-| Windows x64 with broker | `remote-ahp-win-x64-portable-broker.zip` | OS broker or VS Code Azure Resources account |
-| Linux x64 or ARM64 | `remote-ahp-linux-x64.tar.gz` or `remote-ahp-linux-arm64.tar.gz` | Same credential chain as macOS |
+| VS Code desktop | `remote-ahp-0.6.0.vsix` | VS Code 1.151 or later on Windows, macOS or Linux. The editor supplies the runtime. |
+| VS Code Insiders | `remote-ahp-insiders-0.6.0.vsix` | [Enable the proposed API](../extensions/vscode/SETUP.md#insiders-vsix) for this ID and run Connect inside Agents. See [validation by version](validation.md#insiders-vsix). |
+| CLI and embedded library | `remote-ahp-core-0.5.0.tgz` | Node.js 22 or later. CI uses Node.js 24. |
+| ACA workspace provisioning | `remote-ahp-aca-provisioning-0.5.0.tgz` | Node.js 22 or later and an explicit sandbox management credential. |
+| Disposable demo operator | [Launcher](../demos/vscode-aca/run) in the checkout | macOS or Linux, Node.js 24, npm and Azure CLI. |
 
-All packages include the .NET runtime. No SDK or compiler is needed to
-run them. Portable builds are self-contained .NET publishes. NativeAOT
-builds omit `-portable` from the filename. The Linux targets use glibc.
-The [validation record](validation.md#platform-checks) lists what ran on
-each system.
+## Install from source
+
+To build both VSIX files, install the extension and both library lockfiles with Node.js 24 and npm. Keep the source directories together while building.
+
+```sh
+npm --prefix packages/remote-ahp ci --ignore-scripts
+npm --prefix packages/aca-provisioning ci --ignore-scripts
+npm --prefix extensions/vscode ci --ignore-scripts
+npm --prefix extensions/vscode run package
+code --install-extension dist/remote-ahp-0.6.0.vsix --force
+```
+
+The package step creates both VSIX files in `dist/`. The last command installs the Marketplace edition. For in-memory registration follow the [Insiders setup](../extensions/vscode/SETUP.md#insiders-vsix) instead. Reload existing editor windows after installation. Clear any obsolete executable override before testing integrated Microsoft sign-in.
+
+To build only the CLI and library from the repository root, install the core lockfile, then run
+
+```sh
+mkdir -p dist
+(cd packages/remote-ahp && npm pack --pack-destination ../../dist)
+npm install --global ./dist/remote-ahp-core-0.5.0.tgz
+remote-ahp --help
+```
+
+Use a project-local install to [embed the library](../packages/remote-ahp/#embed-the-library). The tarball needs access to its npm dependencies at installation time. Use your approved registry or mirror. Check PATH for older copies of the same command before troubleshooting.
+
+To prepare a sandbox, use [Sandboxes](../extensions/vscode/SETUP.md#sandboxes) in an existing group or follow the [demo operator setup](../demos/vscode-aca/). Both VSIX files include the [provisioning package](../packages/aca-provisioning/) and its bootstrap assets. For a full development checkout, `bash scripts/install.sh` installs all four lockfiles.
+
+## CI artifacts
+
+The [desktop workflow](../.github/workflows/clients.yml) targets macOS ARM64, Windows x64, Linux x64 and Linux ARM64. Download `remote-ahp-vscode` for the Marketplace edition or `remote-ahp-vscode-insiders` for the experimental edition. The CLI and provisioning artifacts are `remote-ahp-node` and `remote-ahp-aca-provisioning`. Local testing, [Insiders GitHub prereleases](../extensions/vscode/SETUP.md#distribute-an-insiders-build) and [Marketplace publishing](../extensions/vscode/SETUP.md#publish-a-marketplace-release) are separate operations.
 
 ## Windows VDI
 
-Use an approved local directory that only your account can write to.
-The release packages are unsigned. Follow your organization's software
-approval process if application control requires a signed package.
-Keep the ZIP and matching `.sha256` together. Use a trusted source for
-the expected hash. A matching checksum alone does not prove who built it.
+Use the VSIX through your managed software channel. Confirm the Microsoft provider can sign in with the approved tenant, application and redirect URI. Profiles must retain Secret Storage for reuse across logins. On non-persistent desktops verify this with your platform team. Protect the directory holding any assignment files with the current user's ACL.
 
-Start with the native ZIP for Azure CLI or PowerShell sign-in. For a
-Windows broker or VS Code account, use `remote-ahp-win-x64-portable-broker`.
-Open PowerShell in the download directory and set `$name` to the package
-name without `.zip`. If you use the GitHub Actions artifact instead of a
-release download, first unzip the outer archive to find the packages.
-
-```powershell
-$name = 'remote-ahp-win-x64'
-$zip = ".\$name.zip"
-$expected = ((Get-Content -LiteralPath "$zip.sha256" -Raw) -split '\s+')[0]
-if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $expected) {
-    throw 'Package checksum mismatch'
-}
-Expand-Archive -LiteralPath $zip -DestinationPath ".\$name"
-Set-Location -LiteralPath ".\$name"
-.\remote-ahp.exe --help
-```
-
-The help output identifies the broker build. Developers can run the
-[offline checks](connect.md#native-build) from a source checkout.
-The broker ZIP also contains `msalruntime.dll`. Leave it beside the executable.
-
-For a live connection, get the [session map and host token](connect.md#session-map)
-from your platform team. Keep the token in a user-restricted directory,
-outside shared or synced folders. The following example assumes an
-approved Azure CLI account signed in on this VDI. It creates a private
-[endpoint file](connect.md#endpoint-file) for a client running on the VDI.
-
-```powershell
-$env:AZURE_TOKEN_CREDENTIALS = 'AzureCliCredential'
-$config = Join-Path $HOME '.config\remote-ahp'
-Get-Content -LiteralPath (Join-Path $config 'fix.key') |
-    .\remote-ahp.exe connect fix --endpoint-file (Join-Path $config 'fix.local.json')
-```
-
-Use a single line of ASCII text in `fix.key`. PowerShell pipes it to
-stdin. Leave the bridge running while your client reads the private
-`url` field from `fix.local.json`. Delete the file after reading it.
-For the disposable editor profile, follow the [VS Code Agents example](connect.md#vs-code-agents).
-
-If Azure CLI is unavailable, choose an [approved sign-in mechanism](connect.md#azure-authentication).
-For an existing Azure PowerShell session, try `AzurePowerShellCredential`.
-For the broker package, select `BrokerCredential` or `VisualStudioCodeCredential`
-as appropriate for your environment.
-
-If the local test passes but the remote host fails, check that the VDI
-resolves the configured hostname to the expected private address and has
-a route to TCP 443. The direct connection needs private network access.
-Stop the bridge when finished.
-
-## macOS and Linux
-
-From the download directory, set `name` to the archive name without
-`.tar.gz`. On Linux, use `remote-ahp-linux-x64` or `remote-ahp-linux-arm64`
-and replace `shasum -a 256 -c` with `sha256sum -c`.
-
-```sh
-name=remote-ahp-osx-arm64
-shasum -a 256 -c "$name.tar.gz.sha256"
-tar -xzf "$name.tar.gz"
-"./$name/remote-ahp" --help
-```
-
-With an authorized [Azure identity](connect.md#azure-authentication)
-and [session map](connect.md#session-map), start the bridge in a terminal.
-
-```sh
-config="$HOME/.config/remote-ahp"
-"./$name/remote-ahp" connect fix --endpoint-file "$config/fix.local.json" < "$config/fix.key"
-```
-
-Read the [endpoint file](connect.md#endpoint-file) in your client, then
-delete the file. Keep the bridge running until you disconnect. See the
-[VS Code Agents example](connect.md#vs-code-agents) for the optional profile.
-
-## Build and test
-
-From the repository root, use PowerShell 7.4 or newer, the .NET 10 SDK
-and the [NativeAOT toolchain](https://learn.microsoft.com/en-us/dotnet/core/deploying/native-aot/)
-for the build host. A matching host runs the offline CLI checks against the
-packaged executable before writing an archive under `dist/platforms/`.
-
-```powershell
-./scripts/package.ps1
-```
-
-To build for another OS from a Mac, use `-Portable`. Microsoft documents
-the [NativeAOT cross-compilation limits](https://learn.microsoft.com/en-us/dotnet/core/deploying/native-aot/cross-compile).
-A cross-publish skips execution. Test on the destination platform.
-
-```powershell
-./scripts/package.ps1 -Rid win-x64 -Portable
-./scripts/package.ps1 -Rid win-x64 -Portable -Broker
-./scripts/package.ps1 -Rid linux-x64 -Portable
-./scripts/package.ps1 -Rid linux-arm64 -Portable
-```
-
-The [client workflow](../.github/workflows/clients.yml) runs NativeAOT
-builds and offline tests on macOS ARM64, Windows x64 and both Linux
-architectures. Its Windows job also tests both portable variants.
-It needs no Azure credentials. The workflow stores short-lived build
-artifacts. It does not sign binaries or create a public release.
+For private ACA, verify DNS and TCP 443 from the VDI. A VPN on a separate device may give the VDI no access. If you need the CLI, install Node separately and pass the host key through a private process pipe. Production VDI sign-in, private access and corporate proxy policies need an environment-specific test.

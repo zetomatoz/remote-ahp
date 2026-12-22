@@ -1,5 +1,29 @@
 # Remote - AHP changelog
 
+## 0.6.0
+
+- [Try the complete workflow](https://github.com/zetomatoz/remote-ahp/blob/vscode-v0.6.0/extensions/vscode/SANDBOXES.md) from Microsoft sign-in through reconnect and cleanup.
+- Upgrading from Marketplace 0.3.1 installs one universal TypeScript extension. Clear any previous `remoteAhp.executable` override to use integrated sign-in and Sandboxes.
+- Use **Sandboxes...** to create and delete a disposable Agent Host in an existing Azure Container Apps sandbox group. Both editions include the on-demand ACA adapter.
+- Sign in with Microsoft through VS Code, verify the selected user's port access and save the host key directly in Secret Storage. Reconnect by name without a session map or local key file.
+- Review private or public ingress and optional Foundry access before creation. Retry interrupted cleanup from the same profile.
+
+## 0.5.0
+
+- Build a separate Insiders VSIX with in-memory host registration, its own commands and settings, and no file-based fallback. The Marketplace edition continues to launch a separate Agents window.
+- Import one ACA workspace, confirm its sandbox ID and save its host key in VS Code Secret Storage.
+- Check Microsoft sign-in with an optional tenant and approved public application ID. Clear the preferences separately from saved keys.
+- Reconnect using the saved assignment after the local key file is gone. Reject changed destinations.
+- Support explicitly public East US 2 ACA ports alongside privately routed ports. Both use the same integrated bridge.
+- Rejoin matching Foundry registrations after disconnect and reject conflicting sources.
+- Share a single TypeScript library with the standalone Node CLI.
+
+## 0.4.0
+
+- Embedded the shared TypeScript bridge and packaged a single desktop VSIX.
+- Added integrated Microsoft sign-in for private ACA and optional VS Code SecretStorage for host credentials.
+- Retained explicit external executable overrides with independent authentication.
+
 ## 0.3.1
 
 - Added the AI and Azure Marketplace categories alongside Other.
@@ -10,9 +34,3 @@
 - Improved WebSocket shutdown when a client or remote Agent Host disconnects.
 - Added checks for invalid host URLs and authentication options before the extension prompts for a credential.
 - Moved the experimental Azure Container Instances relay into a separate demo executable.
-
-Remove the obsolete ACI setting from saved hosts. For off-network
-demos, follow the [demo setup instructions](https://github.com/zetomatoz/remote-ahp/blob/main/demos/vscode-aca/private-networking/README.md#testing-through-the-vs-code-extension)
-to configure `remoteAhp.executable` in a separate VS Code profile.
-Direct WebSocket connections and private Azure sessions can continue to use
-the bundled bridge.

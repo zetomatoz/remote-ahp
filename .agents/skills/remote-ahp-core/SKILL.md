@@ -1,0 +1,18 @@
+---
+name: remote-ahp-core
+description: Refactor or test the Remote AHP TypeScript library, CLI and WebSocket transport. Use for destination parsing, protocol forwarding, contributor registration, cancellation or package changes.
+---
+
+# Remote AHP core
+
+Start in `packages/remote-ahp/src`. Follow one connection from `target.ts` through `index.ts` and `transport.ts`. Keep VS Code out of the library. Only the CLI adapter loads Azure Identity. A direct URL works without an Azure identity or map.
+
+- Exercise both sides of a loopback relay. Preserve unknown JSON-RPC fields and whitespace. Bound payloads and pending writes. Reject bad local paths before connecting upstream.
+- Keep private DNS validation and IP pinning together. Keep the original TLS hostname. Public ACA is an explicit regional map entry and never a private fallback.
+- Compare the complete model definition before rejoining a draining Foundry registration. Test a different account under the same source ID and a disconnect while a provider hangs.
+- Use fixed events for diagnostics. Verify a synthetic secret and endpoint never reach stderr, settings or thrown messages. Use `localEndpoint` to validate loopback URLs. Only the Marketplace and default CLI launchers may put the disposable loopback credential in a generated profile. Insiders receives the address and token separately in memory. Keep the profile writer removable from its bundle.
+- Run `npm --prefix packages/remote-ahp test`. Rebuild and exercise both VSIX files whenever changing the core API. Verify that the Insiders bundle excludes the profile writer and stable excludes experimental registration. Check the packed CLI in a clean directory when changing distribution.
+
+## Assignment contract
+
+The independent `packages/aca-provisioning` package produces an ACA entry and delivers its key separately. Keep management SDKs, operator commands and key creation out of the bridge. When changing the session shape, check both `src/target.ts` in the core and `src/policy.ts` in provisioning. Exercise both routes through both file import and inline sandbox assignments. Reuse the same strict session validation. Reject mixed destinations and never load the provisioning SDK to connect. Use `bash scripts/install.sh`, `bash scripts/check.sh` and `bash scripts/coverage.sh` for the full Node 24 checks.

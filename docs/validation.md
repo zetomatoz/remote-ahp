@@ -1,320 +1,134 @@
 # Desktop validation
 
+## Sandboxes in 0.6.0
+
+The [Sandboxes tests](../extensions/vscode/test/sandboxes.test.cjs) exercise both extracted VSIX files. They use the real bundled ACA library, Azure SDK and bootstrap assets with a simulated VS Code API and HTTP endpoints. They cover approval, public and private network choices, optional Foundry, separate token scopes, changed accounts, key storage, reconnect after reactivation, cancellation, cleanup and ownership mismatch. The Insiders reconnect test opens a real loopback WebSocket and checks the attempted upstream upgrade. The simulated upstream ends the request there.
+
+**Live validation is pending for editor provisioning.** The 0.5.0 trials below used the standalone operator for creation. To validate the new flow with approval, follow the [manual Sandboxes walkthrough](../extensions/vscode/SANDBOXES.md) on a disposable group, verify a real AHP session, reload and reconnect without a file import. Delete the sandbox and verify that the original group and its other resources remain intact.
+
 ## Public endpoints
 
-**The [default demo](../demos/vscode-aca/) passed end to end on December 21,
-2026.** A signed-out VS Code Agents profile on macOS connected to a fresh
-East US 2 ACA sandbox. Copilot CLI used `gpt-5-nano` on public Foundry and
-ran the approved command once in `/workspace`.
+On December 22, 2026 (UTC), **the packaged 0.5.0 extension reconnected after the source key was deleted**. VS Code 1.151.1 on macOS connected to a disposable, public, Entra-protected ACA sandbox in East US 2. The installed extension bundle matched the local VSIX byte for byte.
 
-### What the operator approved
+| Check | Observation |
+| --- | --- |
+| Setup | The [TypeScript provisioning library](../packages/aca-provisioning/) used the Azure Sandboxes SDK to create the sandbox, stage Agent Host and the [Node fixture](../demos/shared/fixture/anonymous-get.mjs), install the host key and verify the port policy. |
+| Microsoft sign-in | VS Code acquired ingress tokens using a temporary single-tenant public client with individual delegated consent. Azure CLI handled management only. |
+| First connection | Imported the assignment once and selected **demo**. The extension logged a saved key read, a Microsoft token from VS Code and a successful upstream connection. |
+| Remote execution | Copilot CLI with Foundry `gpt-5-nano` ran `node anonymous-get.mjs` once in `/workspace` with one manual approval. The intentional failure expected HTTP 401, received 200 and exited with code 2. |
+| Reconnect | Confirmed `host.key` was absent and `sessions.json` remained. Disconnected, reloaded the editor window and selected **demo**. VS Code read Secret Storage and provided the ingress token again. The upstream connection succeeded without a key prompt. |
+| Continuity | The session and chat IDs matched. The restored turn had a different ID, so the test checked the original prompt and tool output. The follow-up recalled 401, 200 and 2 with zero tool calls. |
+| Inference | The sandbox recorded three allowed HTTPS POSTs to the Foundry Responses route. Billing and caller attribution require separate evidence. |
+| Cleanup | Forgot the assignment, cleared the test client preferences and kept Microsoft signed in. Confirmed removal of the demo group, local run directory, app registration, service principal and delegated grant. The Microsoft ingress service principal remains. |
 
-With manual permissions enabled, the operator selected **Allow Once** for
-the following command.
+**How the test ran.** The [operator](../demos/vscode-aca/src/demo.ts) needed two Azure CLI fixes. The signed-in user lookup rejects `--subscription`, and management token requests accept only one of `--subscription` and `--tenant`. A temporary runner checked ownership, the deployed model and empty sandbox inventory before resuming on the same foundation. The standard `./demos/vscode-aca/run down` command completed cleanup.
+
+The packaged extension handled import, sign-in, bridge startup, disconnect, reload and reconnect in VS Code. An AHP test client sent both turns through that bridge because the isolated Agents window was inaccessible to the UI driver. The default worktree session failed before executing any tool. The [reproduction guide](../demos/vscode-aca/) uses folder isolation.
+
+The December 21 development build trial separately verified key reuse after a workstation restart. That tenant rejected the default VS Code client with AADSTS65002. See [Microsoft sign-in](../extensions/vscode/SETUP.md#microsoft-sign-in) for the dedicated client setup.
+
+## Insiders VSIX
+
+### Live public ACA demo
+
+On December 22, 2026 (UTC), **Remote - AHP Insiders 0.5.0 reconnected without a host key prompt**. Both turns ran in the actual Agents window on macOS ARM64, using a disposable VS Code 1.152.0-insider profile (build `c8a9e84ff2ee`). The installed entry point matched the packaged VSIX byte for byte.
+
+1. The [TypeScript operator](../demos/vscode-aca/) provisioned public, Entra-protected ACA ingress and Foundry in East US 2. The first sandbox failed during setup and was removed. A fresh run succeeded with temporary diagnostics that reported setup phases. Azure CLI handled management only.
+2. In [Insiders Agents](../extensions/vscode/INSIDERS.md), the extension imported **demo** once. On both connections it read the host key from Secret Storage, obtained ingress tokens through VS Code Microsoft sign-in with an individually authorized single-tenant client, registered the bridge in memory and connected to Agent Host.
+3. Copilot CLI used **ACA private nano** (Foundry `gpt-5-nano`) with manual approval. In this build, **Branch** worked directly in `/workspace`. Choosing **Allow Once** ran `node anonymous-get.mjs` once. The deliberate failure expected HTTP 401, received 200 and exited with code 2.
+4. The operator deleted the workstation's `host.key` and retained `sessions.json`. After **Disconnect**, **Developer: Reload Window** and **Connect to Host...**, the loopback port changed. Opening the previous conversation prompted for folder trust again. The session and chat IDs matched, and the restored chat contained the original prompt and tool output. The follow-up recalled all three numbers with zero tool calls.
+5. The sandbox recorded four allowed Foundry Responses POSTs. The extension forgot the assignment and cleared the test sign-in preferences. Cleanup removed both disposable resource groups, local run directories, the temporary client app, its service principal, the user grant and the isolated Insiders installation and profile.
+
+### Local token checks
+
+**No plaintext local bridge token was observed in the monitored files.** File watchers and 1,563 scans covered the disposable user data, extensions and temporary directories through editor exit. Across 224 files there were no read or watcher errors, no temporary bridge profile, no `chat.remoteAgentHosts` entry and no matching `tkn` or `connectionToken` values. A second check for new 64-character hex strings found destination lookup hashes and session metadata hashes. A separate test passed an inert marker through the same registration API. Eleven scans, including one after exit, found no plaintext marker.
+
+These checks cover the observed files on this build. They cannot exclude brief writes between reads, other directories, swap or crash dumps. The [local bridge token](architecture.md#can-vs-code-agents-keep-the-token-out-of-settings) is separate from the server's `host.key`, which the operator intentionally writes for import.
+
+### Repeatable desktop and offline checks
+
+The [desktop smoke test](../extensions/vscode/test/smoke-insiders.cjs) installed the VSIX in a disposable profile, enabled the proposal for `zetomatoz.remote-ahp-insiders` and used the real Agents window. Two Connect and Disconnect cycles reached a local mock host. Both sent an AHP `initialize` from `vscode-agents-window`, neither forwarded the local token, both sockets closed and `chat.remoteAgentHosts` remained empty. The mock did not provide a model or a full session.
+
+After building both packages, run the following optional check on a Mac with Insiders installed. Set `REMOTE_AHP_INSIDERS_APP` to the absolute path of the Insiders `.app` if it is outside `/Applications`. The test opens a separate window and removes its own profile.
 
 ```sh
-dotnet run --no-build -- --treenode-filter '/*/*/*/AnonymousGet'
+npm --prefix extensions/vscode run test:insiders
 ```
 
-The [fixture](../demos/shared/fixture/AccessTests.cs) deliberately allows
-anonymous access to `/report`. The test expects HTTP 401 and receives 200.
-Copilot correctly identified `AccessTests.AnonymousGet`, both status codes,
-the assertion at `AccessTests.cs:19` and exit code 2. VS Code showed one
-terminal invocation and a completed session. The failed assertion is the
-expected outcome of this demo.
+The offline tests exercise both packaged editions with simulated VS Code authentication and real loopback sockets. They check fresh local tokens, saved key reuse after deleting `host.key`, sign-out and rejection of changed assignments. They also check that Insiders refuses missing API access, handles disconnect during sign-in and closes the listener after a rejected registration without creating a profile.
 
-### Network and inference evidence
+## In-memory host registration
 
-| Check | Observed result |
+On December 22, 2026 (UTC), a temporary test extension ran inside the **VS Code desktop 1.151.1 Agents window on macOS**. It used fresh user data and extension directories, the compiled [Remote AHP core](../packages/remote-ahp/src/index.ts) and a mock Agent Host on loopback. The test used no Azure resources, Microsoft sign-in or real host keys. The [shipped profile flow](architecture.md#where-the-local-token-is-exposed) remains unchanged.
+
+| Check | Observation |
 | --- | --- |
-| Public route | The unlinked sandbox group used regional `adcproxy.io` ingress. Foundry had public access enabled, local keys disabled and no private endpoints. No customer VNet, private DNS or ACI relay was needed. |
-| Access controls | Missing and invalid Entra bearers each returned 401. A valid bearer without the host token returned 403. |
-| Model | The demo bridge registered `gpt-5-nano` over AHP 1.2.0. The picker label **ACA private nano** is shared by both network variants. |
-| Requests | ACA recorded two allowed POSTs to `/openai/v1/responses`. Foundry recorded two model requests during the single tool turn. |
-| Tokens | Foundry reported 51,413 input and 1,944 output tokens, 53,357 total. |
-| Cleanup | The controller removed the sandbox and host key. The temporary Azure resource group, VS Code profile and local run directory were confirmed absent. |
+| API access | Calling `vscode.chat.registerRemoteAgentHost` without proposed API access failed. Declaring `remoteAgentHost` in the test manifest alone also failed. Enabling the proposal for that test extension explicitly succeeded. |
+| Actual client | The Agents window supplied the expected synthetic `tkn` to a local test listener and sent an AHP `initialize` identifying itself as `vscode-agents-window`. |
+| Bridge restart | The test registered the bridge, received `initialize` at the mock host, disposed the registration and closed the bridge. It repeated this with a new bridge and a different token. The mock received neither the local query token nor an authorization header on either connection. |
+| Handshake failure | A separate mock returned HTTP 503. Agents made three attempts with the same synthetic token during the observation period. A retry can reuse the token. |
+| Profile | `chat.remoteAgentHosts` remained empty. Checks of the isolated profile files found neither bridge token in plaintext while running or after disposal. The separate synthetic-marker tests also found no marker in the profiles after exit or in captured process output. |
 
-The dedicated account started at zero requests. No direct probes ran during
-this turn. The sandbox egress rule supplied a user-assigned managed identity.
-Aggregate metrics cannot identify the caller. Confirming its object ID in
-[Foundry request logs](../infra/attribution.kql) remains open for the public path.
+To repeat the experiment with a local mock host, use an [isolated extension test](https://code.visualstudio.com/api/working-with-extensions/testing-extension).
 
-An earlier smoke test used a separate sandbox and account. Its two direct
-Responses requests are excluded from the counts above.
+1. Launch with `--agents` and fresh `--user-data-dir` and `--extensions-dir` directories. Enable remote hosts and automatic connection. Keep `chat.remoteAgentHosts` empty.
+2. Set `capabilities.agentsWindow.supported` to `true` and declare `enabledApiProposals: ["remoteAgentHost"]` in the test extension. Compare normal launch with [development opt-in](https://code.visualstudio.com/api/advanced-topics/using-proposed-api) via `--enable-proposed-api=<test-extension-id>` scoped to the disposable test.
+3. Call `connect()` with a direct loopback mock. From the returned local URL, pass the host and port as `address` and the `tkn` value as `connectionToken` to the [registration API](https://github.com/microsoft/vscode/blob/main/src/vscode-dts/vscode.proposed.remoteAgentHost.d.ts). Check the client identity in `initialize` at the mock. Dispose, close and repeat.
+4. Check only the disposable profile for the test value while connected and after disposal. Use an inert marker for post-exit and error checks. Record only pass or fail for token comparisons.
 
-## Private networking · December 20, 2026
+These checks cover local authentication and the first AHP message. They do not establish that a full session resumes after changing addresses, that the separate profile can access the original Microsoft session and Secret Storage, or that the OS never writes process memory to swap or crash dumps. The [architecture guide](architecture.md#choosing-a-mitigation) distinguishes avoiding a token file from isolating applications.
 
-**Two completed desktop turns on macOS arm64.** VS Code Agents 1.151.1
-connected through the NativeAOT client to a standalone VS Code 1.151.0
-Agent Host in East US 2. Each run used a separate sandbox and a temporary
-ACI management relay. Both used the same private Foundry account.
-[Reproduction and cleanup](../demos/vscode-aca/private-networking/README.md)
+## Live private ACA and Foundry demo
 
-The recorded desktop demos used xUnit. Their commands and exit codes are
-historical. The [current TUnit demo](../demos/vscode-aca/private-networking/README.md) returns exit code 2
-for the same deliberate assertion failure.
-
-The [default public demo](../demos/vscode-aca/) has separate offline checks.
-[Provisioning tests](../tests/RemoteAHP.IntegrationTests/Demo/ProvisioningTests.cs)
-resolve real staged files from the documented directory and simulate Azure for
-both paths. Public mode rejects private networking dependencies, anonymous
-ingress, incorrect principals and unexpected domains. Live results below
-apply to the earlier private setup only.
-
-## What passed
-
-| Check | Observed result |
-| --- | --- |
-| Ingress controls | Missing and invalid Entra credentials returned 401. A valid Entra identity without the host credential returned 403. |
-| Model registration | AHP 1.2.0 discovered the private GPT-5 nano deployment. |
-| Desktop | Signed-out profile, ACA Agent, remote `/workspace`, Copilot, ACA private nano and manual permissions. |
-| Tool | One Allow Once approval per turn for `dotnet test --no-restore --filter AnonymousGet`. |
-| Answer | Both turns identified `AccessTests.AnonymousGet`, expected HTTP 401, actual HTTP 200 and exit code 1. The fixture deliberately omits authorization. |
-| Inference | Each sandbox recorded two allowed HTTPS POSTs to the private account's `/openai/v1/responses` route. |
-| Cleanup | Verified removal of both labelled sandboxes, tagged ACI clients, temporary deployments, local host credentials and disposable profiles. The normal editor profile reopened. |
-
-## Editor usage
-
-| Desktop turn | Duration | Input | Cached input | Output |
-| --- | ---: | ---: | ---: | ---: |
-| Initial port | 39 s | 51,156 | 28,032 | 1,355 |
-| Final build | 16 s | 50,817 | 25,344 | 1,079 |
-
-Cached input is a subset of input. The final executable's SHA-256 was
-`293f1c86595e3fe979e156006eed81bf15d922a45292ac43e34bf5030535c716`.
-
-The [Foundry request records](../infra/attribution.kql) independently
-matched all four calls to the sandbox managed identity with status 200.
-Input and output totals matched VS Code for each turn. This verifies
-workload attribution. Per-user billing remains unverified.
-
-## Limitations
-
-Early attempts exposed terminal echo, reconnects during desktop use and a
-timeout when polling the full root state. The final implementation isolates
-the relay's terminal descriptors and keeps the contributing socket open
-by draining notifications. Fresh host state was used on retry.
-
-Around the end of the second session, the relay reported a
-`FormatException` and VS Code scheduled a reconnect. The UI showed a
-completed turn and the expected result. The precise cause of the
-disconnect is unresolved. The unrelated GitHub sandbox model picker
-also reported a loading error in the signed-out profile.
-
-The demo used a public first hop. Direct corporate routing, live Linux
-and Windows sessions, simultaneous users, workstation managed identity,
-automatic token rotation and long-running reliability remain unverified.
-Earlier experiments are archived in Git at `ca1a8b6`.
+Earlier private trials on December 20 used a temporary ACI management relay. Two runs each recorded two allowed inference POSTs. [Foundry request records](../infra/attribution.kql) matched all four successful calls to the sandbox identity. A previous extension trial also exercised manual tool approval. These historical results apply to that deployment and relay. The [current private demo](../demos/vscode-aca/private-networking/) requires direct routing and separate validation on the intended workstation.
 
 ## Running checks from this checkout
 
-Run these commands from the repository root with the .NET 10 SDK. The first
-runs the offline TUnit suite. The second selects just the CLI cases.
-The third verifies the intentional demo failure in an isolated workspace.
+Use Node 24, npm and Bash on macOS or Linux. From the repository root
 
 ```sh
-dotnet test --solution RemoteAHP.slnx
-dotnet test --project tests/RemoteAHP.IntegrationTests --treenode-filter '/*/*/CliTests/*'
-bash tests/demo-fixture.sh
+bash scripts/install.sh
+bash scripts/check.sh
 ```
 
-By default, the solution skips the demo failure and the [standalone Agent
-Host test](#standalone-agent-host). The integration suite uses the client
-built by the project reference. Follow the [native build instructions](connect.md#native-build)
-to test the packaged client instead. The bridge test starts the packaged
-executable and checks a fragmented JSON-RPC round trip. The Foundry
-registration fixture runs locally without inference. The ACI relay and
-live ingress checks now live in the separate [demo client](../demos/shared/aca/Bridge/).
+After dependency installation, this needs no Azure account, remote host or model. It tests the clients, provisioning library, demo operator, coverage reporter, shell syntax and intentional HTTP failure. It packs the CLI and provisioning library separately, builds both VSIX files and runs [bundle tests](../extensions/vscode/test-vsix.cjs) on the extracted entry points. `REMOTE_AHP_EXTENSION` and `REMOTE_AHP_INSIDERS_EXTENSION` select the corresponding extracted `extension/` directories for individual editor tests. Run `npm --prefix extensions/vscode run test:vsix` to verify the packages in `dist/` again.
 
-On macOS ARM64, the refactored CLI passed 68 checks. The bridge extracted
-from the VSIX passed the external WebSocket round trip and all six extension
-tests. A local VS Code Agent Host negotiated AHP 1.2.0, answered a ping and
-returned three agents with Azure credentials disabled. The demo controller
-also completed setup, evidence collection and cleanup with simulated Azure
-CLI responses. These checks did not exercise live ACA or Foundry.
+The [release verifier](../extensions/vscode/verify-release.cjs) checks the extension ID, version, commands, settings, proposed API declaration, entry point, separate ACA module and bootstrap files. The Marketplace check rejects an Insiders bundle. The Insiders check requires exactly `remoteAgentHost` and rejects the profile writer. Both checks run on every platform in [Desktop clients](../.github/workflows/clients.yml). The real desktop test is separate.
 
-The results below describe earlier builds. New packages omit the old
-self-test and relay options. Replace the old ACI setting
-with the [demo executable override](../demos/vscode-aca/private-networking/README.md#testing-through-the-vs-code-extension)
-only for off-network development.
+| Suite | What it checks |
+| --- | --- |
+| [Core and CLI](../packages/remote-ahp/test/) | Auth modes, private DNS pinning, public routing, exact forwarding, bounded messages, endpoint delivery, contributor lifetime, cancellation and shutdown |
+| [VS Code](../extensions/vscode/test/) | Selected account, tenant and app hints, sign-out, storage consent, import, changed assignments, file removal, reactivation and forget |
+| [SDK provisioning](../packages/aca-provisioning/test/workspace.test.ts) | SDK serialization with a simulated HTTP transport, file staging, port policy, egress, DNS, cancellation and rollback |
+| [Operator](../demos/vscode-aca/test/demo.test.ts) | Simulated Azure CLI and sandbox operations, private links, restricted files, interrupted setup, concurrency and guarded recovery |
+| [Assignment contract](../tests/assignment.test.mts) | The actual bridge resolver reads the operator's public and private session maps before and after local key deletion |
+| [HTTP fixture](../tests/demo-fixture.sh) | Loopback server, missing authorization, expected 401, actual 200 and exit 2 |
 
-## Measuring C# coverage
+## Coverage
 
-From the repository root run `bash scripts/coverage.sh` with the .NET 10 SDK,
-Python 3.10 or newer and Bash. The script runs the managed unit and integration
-tests plus isolated demo commands. No Azure credentials are needed. Use Linux
-with loopback port 443 available for the full file-descriptor relay scenario.
-The macOS run checks the relay DNS guard and skips the Linux adapter exchange.
+After dependency installation, run Node's built-in test coverage on compiled modules. The reports exclude bundled third-party code.
 
-GitHub Actions collects coverage once, then checks production, demo and
-overall thresholds in separate steps. Each step reports its own result in
-the job summary, even if another scope falls below its threshold.
+```sh
+bash scripts/coverage.sh
+```
 
-Open `TestResults/coverage/production.html` for the client or
-`TestResults/coverage/demo.html` for the demo controller and transport.
-The combined report remains at `TestResults/coverage/index.html`. All three
-reports include annotated source. GitHub Actions publishes them alongside
-the combined Coverlet JSON and Cobertura XML in `remote-ahp-coverage`.
-The report counts a source line or branch once even when the same file is
-compiled into two programs. Raw assembly totals count both copies of
-`DemoCommand.cs`. The intentional failure fixture and test code are excluded.
-The separate platform jobs exercise the shipped executables.
+The [workflow](../.github/workflows/clients.yml) reports three independent checks. The combined result weights measured lines by count. Tests and the deliberate failure fixture are excluded.
 
-| Scope | Minimum lines | Minimum branches |
-| --- | ---: | ---: |
-| Client | 95% | 90% |
-| Demo controller, shared commands and demo.cs | 85% | — |
-| Demo bridge and relay.cs | 80% | — |
-| All application code | 90% | — |
+| Scope | Minimum |
+| --- | --- |
+| Production TypeScript compiled to JS | 95% lines and 90% branches |
+| Provisioning library and demo operator | 85% lines |
+| Overall | 90% combined lines |
 
-Change the floors in [coverage-report.py](../scripts/coverage-report.py) as
-coverage improves. The job checks unrounded results and fails if an application
-assembly is missing.
-
-## Local verification
-
-The earlier desktop demo build passed 23 checks in [the native CLI suite](https://github.com/zetomatoz/remote-ahp/blob/3579dfe86f76cdc9d22f4545276b332b23b5615d/tests/check.cs).
-They cover destination rejection, duplicate session entries, incompatible
-identity options, missing credentials, redacted argument errors and the
-local WebSocket self-test. The Azure demo uses Azure CLI on the Mac and
-managed identity on sandbox egress.
-
-The Bicep templates compiled locally. The installed Bicep version emitted
-BCP081 for the managed environment and sandbox group API versions in
-`infra/main.bicep`. The demo used existing resources. It did not validate
-a new foundation deployment.
-
-## Modular client verification
-
-Both macOS arm64 NativeAOT variants passed the [47 CLI checks](https://github.com/zetomatoz/remote-ahp/blob/3579dfe86f76cdc9d22f4545276b332b23b5615d/tests/check.cs)
-and the loopback self-test. The default variant ships as a single executable.
-The broker variant includes an MSAL library. See the [build commands](connect.md#native-build).
-
-The tests start local listeners with synthetic host credentials and check
-credential selection, conflicting options and the endpoint JSON. An injected
-credential verifies the ACA scope, cancellation, repeated requests and
-invalid token handling. A separate local Azure CLI fixture returned a
-synthetic token through the native SDK provider.
-
-The desktop turns above predate this refactor. Live sign-in, private ACA
-access and Foundry inference have yet to be repeated with the new client.
-
-## Platform checks
-
-| Package | Where it ran | Result |
-| --- | --- | --- |
-| macOS ARM64 NativeAOT | Apple Silicon Mac | 47 CLI checks passed |
-| Linux ARM64 portable | Ubuntu 24.04 ARM64 container | 47 CLI checks passed |
-| Linux x64 portable | Ubuntu 24.04 under x64 emulation on the Mac | 47 CLI checks passed |
-| Windows x64 portable, standard and broker | Cross-published on the Mac | ZIP contents, checksums and PE architecture verified |
-
-The Linux tests used the packaged executables with networking disabled
-apart from loopback. Both processed a fragmented JSON-RPC exchange. The
-checks also feed CRLF-terminated host tokens and exercise paths containing
-spaces. The Windows self-test checks the endpoint file's access control
-list on the target machine.
-
-### GitHub Actions
-
-The [v0.1.0 release build](https://github.com/zetomatoz/remote-ahp/actions/runs/50653221780)
-ran on commit `1cf38bf` with the .NET 10 SDK. The
-[build workflow](../.github/workflows/clients.yml) ran the CLI suite
-against each executable before packaging it.
-
-| Runner | Package | Result |
-| --- | --- | --- |
-| [Windows x64](https://github.com/zetomatoz/remote-ahp/actions/runs/50653221780/job/156299266787) | NativeAOT, portable, portable with broker | 47 checks passed per package |
-| [macOS ARM64](https://github.com/zetomatoz/remote-ahp/actions/runs/50653221780/job/156299267169) | NativeAOT | 47 checks passed |
-| [Ubuntu x64](https://github.com/zetomatoz/remote-ahp/actions/runs/50653221780/job/156299267244) | NativeAOT | 47 checks passed |
-| [Ubuntu ARM64](https://github.com/zetomatoz/remote-ahp/actions/runs/50653221780/job/156299267242) | NativeAOT | 47 checks passed |
-
-These offline checks exercise credential selection with synthetic input.
-A managed Windows VDI demo still needs to verify corporate sign-in,
-private DNS and routing, and a real agent turn against Foundry.
+Coverage reports go under `tests/results/coverage/`. Inspect `production.lcov`, `demo.lcov` and `demo/index.html` there. The [TypeScript reporter](../scripts/coverage-report.mts) fails if an expected module is absent. Coverage is separate from the four platform test jobs and from live Azure validation.
 
 ## Standalone Agent Host
 
-On Apple Silicon with .NET 10 and VS Code installed, [build the native
-bridge](connect.md#native-build) from this checkout. The [headless test](../tests/RemoteAHP.EndToEndTests/)
-uses the VS Code CLI to start a separate Agent Host bound to loopback.
-The CLI may download a matching server on first use. No tunnel, IDE window,
-Azure session or model credentials are required.
+This optional integration check starts a local VS Code Agent Host and connects through the CLI with a random host key and no Azure credentials. The VS Code CLI may download its matching server. Use its executable path.
 
 ```sh
-REMOTE_AHP_EXE="$PWD/dist/osx-arm64/remote-ahp" \
-  REMOTE_AHP_AGENT_HOST="/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code-tunnel" \
-  dotnet test --project tests/RemoteAHP.EndToEndTests
+export REMOTE_AHP_AGENT_HOST="/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code-tunnel"
+npm --prefix packages/remote-ahp run test:standalone
 ```
 
-The test starts a new host with a temporary token, launches the bridge
-with a direct URL and `--auth token --stdio`, and connects a .NET WebSocket
-client to the returned endpoint. It sets an invalid Azure credential
-selector for the bridge to catch accidental Azure initialization.
-It stops the child processes and removes the temporary test directory.
-
-On macOS ARM64 with VS Code 1.151.1, the client negotiated AHP 1.2.0,
-received a ping response and found three agents in the root subscription.
-The agent count depends on the host. This covers protocol interoperability
-through discovery. No model turn, tool approval or remote TLS deployment
-was exercised.
-
-The v0.2.0 native build also passed 66 offline CLI checks. Its self-test
-checks anonymous, bearer and URL-encoded host-token handshakes on loopback.
-The release results above refer to v0.1.0.
-
-## Remote - AHP extension 0.1.0
-
-The packaged VSIX ran in VS Code 1.151.1 on Apple Silicon with the
-v0.2.0 native bridge. **Remote-AHP: Connect to Host...** selected the
-demo alias. The bridge verified all three ingress denials, registered
-the private Foundry model and opened an upstream WebSocket from the
-automatically launched Agents window.
-
-Desktop automation could address only the first VS Code process. For the
-interactive portion we copied the generated connection settings into the
-disposable controller profile and opened Agents there. This second client
-connected to the same extension-managed bridge. We verified both fixture
-files in `/workspace`, Copilot, **ACA private nano** and manual permissions.
-After one approval for `dotnet test --no-restore --filter AnonymousGet`,
-the agent reported `AccessTests.AnonymousGet`, expected 401, actual 200,
-exit 1. Sandbox egress recorded two allowed Foundry Responses POSTs.
-
-The status bar disconnect stopped the bridge and removed the generated
-settings. Cleanup removed the test profiles, sandbox, ACI relay and demo
-deployment. This run used the public ACI management hop. Direct private
-workstation routing and the Windows and Linux extension UI remain untested.
-
-## Bundled VSIX 0.2.0
-
-On Apple Silicon, VS Code installed the `darwin-arm64` package in a fresh
-profile. The installed executable retained its execute permission and
-matched the staged NativeAOT binary byte for byte. Its self-test and the
-extension's discovery and shutdown test passed with an empty PATH.
-All six extension tests and 66 native CLI checks passed.
-
-The [standalone test](#standalone-agent-host) used that installed binary
-to negotiate AHP 1.2.0, ping the local VS Code Agent Host and discover
-three agents. This test exercised the packaged bridge without a separate
-CLI installation.
-
-### Live private ACA and Foundry demo
-
-On December 20, 2026, we installed the Apple Silicon VSIX in a clean
-VS Code profile with no other extensions and no `remoteAhp.executable`
-override. The log confirmed startup of the bundled bridge, the three
-ingress denials (401, 401, 403), private model registration and an
-upstream WebSocket from the extension-launched Agents window.
-
-Desktop automation could control only the first VS Code process. We
-copied the generated connection settings into the disposable controller
-profile and opened a second Agents window there. It used the same bridge
-and temporary ACI management relay. We verified the two fixture files
-under `/workspace`, Copilot, **ACA private nano** and manual permissions.
-
-One **Allow Once** approval ran `dotnet test --no-restore --filter AnonymousGet`.
-The 29-second turn reported the intentional failure in
-`AccessTests.AnonymousGet`, expected HTTP 401, actual 200 and exit code 1.
-Sandbox egress recorded two allowed Foundry Responses POSTs. Disconnect
-stopped the bridge and removed the generated settings. Teardown verified
-removal of the relay, sandbox and demo deployment. We deleted both test
-profiles. See the [demo instructions](../demos/vscode-aca/private-networking/README.md#testing-through-the-vs-code-extension).
+To check a packed install, set `REMOTE_AHP_CLI` to the absolute installed `@remote-ahp/core/dist/cli.js`. On macOS the installed tarball negotiated AHP 1.2.0, completed ping and listed three agents. No model turn is required for this test. Host startup output can contain its key and must remain private.

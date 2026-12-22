@@ -1,0 +1,213 @@
+import { connect as startBridge, TokenProvider } from '@remote-ahp/core';
+import { accountKey, guid, microsoft, MicrosoftConfig, readCredential, secretKey } from './authentication';
+import { imported, importWorkspace, forget } from './importWorkspace';
+import { sandboxes, sandboxHosts, forgetSandboxKey, type SandboxHost } from './sandboxes';
+import vscode = require('vscode');
+import { readFile } from 'node:fs/promises';
+import { Host, authModes, executable, isWebSocket, launch, plan } from './bridge';
+
+function isSandbox(host: Host): host is SandboxHost { return 'recordId' in host; }
+export interface Client {
+    namespace: string;
+    name: string;
+    category: string;
+    check?: () => string | undefined;
+    register(url: string, signal: AbortSignal, log: (message: string) => void): Promise<void> | void;
+}
+
+async function choose(hosts: Host[], title: string): Promise<Host | undefined> {
+    const pick = await vscode.window.showQuickPick([
+        ...hosts.map(host => isSandbox(host) ? { label: host.name, description: 'Sandbox', host } :
+            { label: host.target, description: 'savedKey' in host ? 'Imported ACA workspace' : '', host }),
+        { label: 'Enter a session name or WebSocket URL...', description: '', host: undefined }
+    ], { title, placeHolder: 'Choose a trusted Agent Host' });
+    if (!pick || pick.host) return pick?.host;
+
+    const target = (await vscode.window.showInputBox({
+        prompt: 'Azure session name or trusted WebSocket URL without credentials',
+        placeHolder: 'fix or wss://agents.example.org/ahp'
+    }))?.trim();
+    if (!target) return;
+    if (!isWebSocket(target)) return { target };
+
+    const auth = await vscode.window.showQuickPick(authModes, { title: 'Server authentication' });
+    if (auth === 'none' || auth === 'token' || auth === 'bearer') return { target, auth };
+}
+
+export function activateClient(context: vscode.ExtensionContext, client: Client) {
+    const { name, namespace } = client;
+    const output = vscode.window.createOutputChannel(name, { log: true });
+    const log = (s: string) => output.info(s);
+    const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 50);
+    status.command = namespace + '.disconnect';
+    status.tooltip = 'Disconnect ' + name;
+    let stop: (() => void) | undefined;
+    let busy = false;
+    let operation: AbortController | undefined;
+    const configured = () => [...imported(context), ...vscode.workspace.getConfiguration(namespace).get<Host[]>('hosts', [])];
+    const hosts = () => [...sandboxHosts(context), ...configured()];
+
+    async function start(host: Host, override: string, signal: AbortSignal, disconnect: () => void) {
+        const { args, needsSecret } = plan(host);
+        if (override) {
+            if ('savedKey' in host || host.assignment) {
+                log('Clear ' + namespace + '.executable to use integrated sign-in for a saved workspace.');
+                throw Error();
+            }
+            const exe = executable(override);
+            const secret = !needsSecret ? '' : host.credentialFile ?
+                (await readFile(host.credentialFile, 'utf8')).trimEnd() :
+                await vscode.window.showInputBox({ password: true, prompt: 'Enter the credential for this connection' });
+            if (needsSecret && !secret) throw Error();
+            signal.throwIfAborted();
+            log('Starting the configured executable. It manages its own Azure sign-in.');
+            const { child, ready } = launch(exe, args, secret ?? '', log);
+            signal.addEventListener('abort', () => child.kill(), { once: true });
+            child.once('close', disconnect);
+            return ready;
+        }
+        let token: TokenProvider | undefined;
+        const bridge = await startBridge(host, {
+            signal,
+            async credential(destination) {
+                if ('savedKey' in host && host.savedKey !== secretKey(destination)) throw Error('Assignment changed.');
+                if (destination.kind === 'aca') {
+                    log('Requesting a VS Code Microsoft session for ' + destination.network + ' ACA ingress.');
+                    const identity = isSandbox(host) ? host.identity : undefined;
+                    token = await microsoft(vscode, signal, disconnect,
+                        identity ?? context.globalState.get<MicrosoftConfig>(accountKey), identity?.account);
+                }
+                if ('savedKey' in host) {
+                    const saved = await context.secrets.get(secretKey(destination));
+                    if (!saved) throw Error('Reimport the assignment.');
+                    log('Using saved Agent Host key from VS Code Secret Storage.');
+                    return saved;
+                }
+                return readCredential(vscode, context.secrets, destination, host.credentialFile);
+            },
+            async accessToken(request) {
+                if (!token) throw Error();
+                const value = await token(request);
+                log('Received an ACA access token from VS Code.');
+                return value;
+            },
+            log(event) {
+                if (event === 'connected') log('Connected to Agent Host.');
+                else {
+                    log('Connection failed. Check network access, sign-in and the host key.');
+                    output.show(true);
+                }
+            }
+        });
+        void bridge.closed.then(disconnect);
+        return bridge.url;
+    }
+
+    async function connect(selected?: Host) {
+        if (busy || stop || operation) {
+            void vscode.window.showInformationMessage('Disconnect the current Remote - AHP bridge first.');
+            return;
+        }
+        busy = true;
+        try {
+            const issue = client.check?.();
+            if (issue) {
+                void vscode.window.showErrorMessage(issue);
+                return;
+            }
+            const config = vscode.workspace.getConfiguration(namespace);
+            const override = config.get<string>('executable', '');
+            const host = selected ?? await choose(hosts(), name);
+            if (!host) return;
+            const controller = new AbortController();
+            const { signal } = controller;
+            const disconnect = () => {
+                if (stop !== disconnect) return;
+                stop = undefined;
+                controller.abort();
+                status.hide();
+                log('Bridge stopped.');
+            };
+            stop = disconnect;
+            status.text = '$(sync~spin) ' + name;
+            status.show();
+
+            const url = await start(host, override, signal, disconnect);
+            if (stop !== disconnect) return;
+            await client.register(url, signal, log);
+            if (stop === disconnect) status.text = '$(remote) ' + name;
+        } catch {
+            stop?.();
+            log('Connection cancelled or failed. Check the destination, Microsoft sign-in for ACA and the host credential.');
+            output.show(true);
+        } finally { busy = false; }
+    }
+
+    async function manage() {
+        if (busy || stop || operation) {
+            void vscode.window.showInformationMessage('Disconnect or finish the current operation before managing sandboxes.');
+            return;
+        }
+        const controller = operation = new AbortController();
+        let selected;
+        try {
+            const issue = client.check?.() ?? (vscode.workspace.getConfiguration(namespace).get('executable') ?
+                'Clear ' + namespace + '.executable before creating a sandbox.' : undefined);
+            selected = await sandboxes(context, configured(), controller, issue);
+        } catch {
+            void vscode.window.showErrorMessage('Could not open Sandboxes. Check the extension storage.');
+        } finally { operation = undefined; }
+        if (selected && !controller.signal.aborted) await connect(selected);
+    }
+
+    context.subscriptions.push(
+        vscode.commands.registerCommand(namespace + '.sandboxes', manage),
+        vscode.commands.registerCommand(namespace + '.importWorkspace', async () => {
+            if (operation) return;
+            try { await importWorkspace(context, client.category, sandboxHosts(context).map(host => host.name)); }
+            catch { void vscode.window.showErrorMessage('Could not import the workspace. Check the session map and owner-only host.key.'); }
+        }),
+        vscode.commands.registerCommand(namespace + '.resetSignIn', async () => {
+            await context.globalState.update(accountKey, undefined);
+            void vscode.window.showInformationMessage('Cleared the tenant and client ID for future connections. Your Microsoft account stays signed in.');
+        }),
+        vscode.commands.registerCommand(namespace + '.checkSignIn', async () => {
+            const check = new AbortController();
+            try {
+                const current = context.globalState.get<MicrosoftConfig>(accountKey, {});
+                const promptId = (prompt: string, value = '') => vscode.window.showInputBox({
+                    title: 'Microsoft sign-in for ACA', prompt, value,
+                    validateInput: text => !text.trim() || guid.test(text.trim()) ? undefined : 'Enter a GUID.'
+                });
+                const tenant = await promptId('Azure tenant ID or blank for the default organization', current.tenant);
+                if (tenant === undefined) return;
+                const clientId = tenant.trim() ? await promptId(
+                    'Approved public application client ID or blank for the default VS Code application', current.clientId) : '';
+                if (clientId === undefined) return;
+                const config = { tenant: tenant.trim() || undefined, clientId: clientId.trim() || undefined };
+                const token = await microsoft(vscode, check.signal, () => check.abort(), config);
+                await token(check.signal);
+                await context.globalState.update(accountKey, config);
+                void vscode.window.showInformationMessage('Remote - AHP received an ACA ingress token from VS Code. Port access still needs a connection test.');
+            } catch (error) {
+                const code = error instanceof Error && error.message.match(/\bAADSTS[0-9]+\b/)?.[0];
+                void vscode.window.showErrorMessage('Remote - AHP could not confirm Microsoft sign-in for ACA.' +
+                    (code ? ' ' + code : '') + ' Check the Microsoft Authentication output in VS Code.');
+            } finally { check.abort(); }
+        }),
+        vscode.commands.registerCommand(namespace + '.connect', () => connect()),
+        vscode.commands.registerCommand(namespace + '.disconnect', () => stop?.()),
+        vscode.commands.registerCommand(namespace + '.forget', async () => {
+            try {
+                if (operation) return;
+                const host = await choose(hosts(), name);
+                if (!host) return;
+                if (isSandbox(host)) await forgetSandboxKey(context, host);
+                else await forget(context, host);
+                void vscode.window.showInformationMessage('Cleared the saved credential. Active connections are unchanged.');
+            } catch { void vscode.window.showErrorMessage('Could not clear the credential. Check the host configuration.'); }
+        }),
+        vscode.commands.registerCommand(namespace + '.log', () => output.show()),
+        { dispose() { operation?.abort(); stop?.(); } }, status, output
+    );
+}

@@ -2,7 +2,7 @@
   "name": "remote-ahp",
   "displayName": "Remote - AHP",
   "description": "Connect VS Code Agents to remote workspaces on your own infrastructure over AHP. No SSH or separate CLI required.",
-  "version": "0.3.1",
+  "version": "0.6.0",
   "publisher": "zetomatoz",
   "license": "MIT",
   "repository": {
@@ -38,6 +38,11 @@
         "category": "Remote-AHP"
       },
       {
+        "command": "remoteAhp.sandboxes",
+        "title": "Sandboxes...",
+        "category": "Remote-AHP"
+      },
+      {
         "command": "remoteAhp.disconnect",
         "title": "Disconnect",
         "category": "Remote-AHP"
@@ -45,6 +50,26 @@
       {
         "command": "remoteAhp.log",
         "title": "Show Connection Log",
+        "category": "Remote-AHP"
+      },
+      {
+        "command": "remoteAhp.forget",
+        "title": "Forget Saved Credential...",
+        "category": "Remote-AHP"
+      },
+      {
+        "command": "remoteAhp.checkSignIn",
+        "title": "Check Microsoft Sign-in for ACA",
+        "category": "Remote-AHP"
+      },
+      {
+        "command": "remoteAhp.importWorkspace",
+        "title": "Import ACA Workspace...",
+        "category": "Remote-AHP"
+      },
+      {
+        "command": "remoteAhp.resetSignIn",
+        "title": "Clear ACA Sign-in Preferences",
         "category": "Remote-AHP"
       }
     ],
@@ -55,7 +80,7 @@
           "type": "string",
           "scope": "machine",
           "default": "",
-          "description": "Optional absolute path to a managed remote-ahp v0.2.0 or newer. Leave empty to use the included native bridge."
+          "description": "Optional absolute path to an external bridge with independent Azure authentication. Leave empty for integrated VS Code sign-in."
         },
         "remoteAhp.hosts": {
           "type": "array",
@@ -87,7 +112,7 @@
               },
               "foundryAccount": {
                 "type": "string",
-                "description": "Optional model registration on a fresh Azure host."
+                "description": "Optional model registration on an empty or matching Azure host."
               },
               "credentialFile": {
                 "type": "string",
@@ -100,24 +125,34 @@
     }
   },
   "scripts": {
-    "build": "tsc",
+    "build": "npm --prefix ../../packages/remote-ahp run build && npm --prefix ../../packages/aca-provisioning run build && tsc --noEmit && node build.cjs",
     "test": "npm run build && node --test test/*.test.cjs",
     "vscode:prepublish": "npm run build",
-    "package": "node package.cjs"
+    "package": "npm run build && node package.cjs",
+    "test:vsix": "node test-vsix.cjs",
+    "test:insiders": "node test/smoke-insiders.cjs"
   },
   "files": [
-    "out/*.js",
+    "out/extension.js",
+    "out/sandboxes/aca.js",
+    "out/assets/bootstrap-hosts.txt",
+    "out/assets/resolve.sh",
+    "out/assets/setup.sh",
+    "out/assets/stage-host.sh",
+    "out/assets/start.sh",
+    "out/THIRD-PARTY-NOTICES.txt",
     "README.md",
     "CHANGELOG.md",
     "LICENSE",
-    "out/native/remote-ahp*",
-    "out/native/NOTICE",
     "media/icon.png"
   ],
   "devDependencies": {
+    "@remote-ahp/aca-provisioning": "file:../../packages/aca-provisioning",
+    "@remote-ahp/core": "file:../../packages/remote-ahp",
     "@types/node": "^22.0.0",
     "@types/vscode": "1.100.0",
     "@vscode/vsce": "4.1.1",
+    "esbuild": "^0.28.2",
     "typescript": "^5.9.3"
   },
   "icon": "media/icon.png",

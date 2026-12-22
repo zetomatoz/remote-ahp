@@ -1,92 +1,19 @@
-# Remote - AHP roadmap
+# Remote AHP roadmap
 
-A developer should be able to change editors, agents or sandbox providers
-without changing how the client connects. Keep the bridge small enough to
-ship as one native executable and keep provider-specific authentication
-out of the [WebSocket forwarding path](architecture.md#supported-destinations).
+## What works today
 
-## Where we are
+The [VS Code extension](../extensions/vscode/) and [standalone CLI](../packages/remote-ahp/) share one TypeScript bridge. Public ACA sign-in, key import and reconnect were [verified with Copilot CLI](validation.md#public-endpoints). Both VS Code editions now include [Sandboxes](../extensions/vscode/SETUP.md#sandboxes). The first provider shares the [ACA provisioning library](../packages/aca-provisioning/) with the TypeScript demo operator.
 
-| Scope | What works | What remains open |
-| --- | --- | --- |
-| [CLI 0.2.0](https://github.com/zetomatoz/remote-ahp/releases/tag/v0.2.0) and [VS Code extension](https://marketplace.visualstudio.com/items?itemName=zetomatoz.remote-ahp) | Named ACA workspaces and direct WebSocket URLs. The extension bundles the native bridge. | A full turn against an independently implemented AHP server. |
-| [Default public demo](../demos/vscode-aca/) | [Copilot CLI ran the approved test once](validation.md#public-endpoints) and correctly reported the deliberate failure. Cleanup was verified. | Automate setup and verify the caller identity in Foundry logs. |
-| [Private ACA and Foundry demo](validation.md#live-private-aca-and-foundry-demo) | VS Code approved a command and received the expected test failure. Foundry attributed inference to the sandbox identity. | The Mac used a temporary ACI relay. Direct access from a corporate network still needs a live test. |
-| [Source tree](validation.md#running-checks-from-this-checkout) | The packaged bridge runs without the self-test server or ACI relay code. Tests and demo tools have separate entry points. | Release the cleanup after package and live validation. |
+The [Insiders VSIX](validation.md#insiders-vsix) used VS Code Microsoft sign-in and resumed the same live ACA chat after a bridge port change. The host key came from Secret Storage. VS Code asked for folder trust again.
 
-## Make the public demo repeatable
+## Next validation milestones
 
-The [VS Code and ACA demo](../demos/vscode-aca/) defaults to direct public
-ingress and public Foundry inference. The [private networking variant](../demos/vscode-aca/private-networking/)
-keeps the ACI hop for machines outside the VNet. Both use the same
-[ACA controller](../demos/shared/aca/Controller/) and [fixture](../demos/shared/fixture/).
+Track stabilization of [remoteAgentHost](https://github.com/microsoft/vscode/pull/348728) before moving in-memory registration to the Marketplace edition.
 
-1. Automate the public sandbox group, Foundry deployment and identity
-   separately from the private Bicep templates. Use an unlinked sandbox
-   group with the default regional ingress domain.
-2. Use the [verified public turn](validation.md#public-endpoints) as the
-   acceptance test. Preserve the ingress denial checks, one manual approval,
-   one `AnonymousGet` run and verified teardown. Keep live runs separate from
-   offline checks on each push.
-3. Match the caller object ID in Foundry request logs to the sandbox identity.
-   Record setup time and cost before scheduling repeat runs.
-4. Publish a versioned OCI image with the .NET SDK and Agent Host to reduce
-   bootstrap downloads. Evaluate public ACA support in the packaged client
-   separately, preserving explicit private IP pinning for existing maps.
+1. Verify the [Sandboxes command](validation.md#sandboxes-in-060) in both packaged editions against a live approved group. Check creation, model registration, reconnect, cancellation and removal without a key file. Correlate the [Foundry request records](../infra/attribution.kql) with the sandbox identity. Record setup time and cost.
+2. Repeat on a [managed Windows workstation](platforms.md#windows-vdi) with private DNS and direct TCP 443 access. Test the tenant's broker flow, sign-out, token expiry and host key rotation. Verify private Foundry access and revocation during a long-running session.
+3. Exercise [managed identity](connect.md#direct-managed-identity-on-an-azure-vm) from an approved Azure VM. Verify correct principal selection and rejection of incorrect credentials without logging request targets.
+4. Implement the [managed assignment proposal](aca-workspace-design.md). Keep creation rights with the operator. Support delivery to another developer, rotation, expiry and cleanup without exposing a key in chat.
+5. Test a second AHP client and an independently implemented WSS host. Keep the CLI pipe and endpoint file compatible. Evaluate an ACP adapter separately for IDEs that require protocol translation.
 
-## Vary one component at a time
-
-- **Docker Sandboxes** — Keep the VS Code Agent Host and .NET fixture.
-  Replace ACA lifecycle and ingress with a Docker workspace and a reachable
-  AHP WebSocket. Document model credentials independently of ACA egress.
-- **Another agent harness** — Keep the ACA sandbox and network configuration.
-  Swap Copilot CLI for another harness available through a compatible AHP
-  host. Verify agent discovery, model configuration, permissions and the same
-  approved command. The current model registration is Copilot-specific.
-- **Another client** — Repeat the same approval with a headless client and
-  compare results with VS Code.
-
-## C# maintenance
-
-- [ConnectCommand](../src/RemoteAHP/Commands/ConnectCommand.cs) selects one
-  destination and one endpoint delivery method before reading credentials.
-- [BridgeHost](../src/RemoteAHP/BridgeHost.cs) owns the local listener and
-  optional model registration. [WebSocketBridge](../src/RemoteAHP/Transport/WebSocketBridge.cs)
-  handles each client independently and allows the peer to acknowledge a close.
-- The [registration client](../src/RemoteAHP/Transport/JsonRpcClient.cs) correlates
-  replies. [Foundry registration](../src/RemoteAHP/Models/FoundryRegistration.cs)
-  holds a separate socket so the model stays available across editor connections.
-- [Bridge checks](../tests/RemoteAHP.IntegrationTests/Bridge/) and [CLI checks](../tests/RemoteAHP.IntegrationTests/Cli/CliTests.cs)
-  run outside the shipped executable. The [demo tools](../demos/vscode-aca/README.md)
-  share their own process runner and stay outside the shipped client.
-
-## Prove interoperability
-
-The [standalone test](validation.md#standalone-agent-host) negotiates AHP,
-pings a local VS Code Agent Host and discovers its agents without Azure
-credentials. The next milestone is to repeat the VS Code tool approval with a
-headless client.
-
-1. Run a headless client against a host with a configured model. Discover
-   the bridge first through a [private pipe](connect.md#private-pipe), then
-   through an [endpoint file](connect.md#endpoint-file). Approve one command
-   and verify the result without an installed IDE or Foundry registration.
-2. Repeat against an independent server over WSS on another sandbox
-   platform. Record the authentication method, AHP version, capabilities
-   and tool result. Document any gateway requirements for
-   [other identity providers](architecture.md#other-identity-providers).
-3. Compare the IDE and headless client on the same host. Change the
-   agent and model provider separately so failures can be isolated.
-
-## Verify private Azure access
-
-- From a [managed Windows desktop](platforms.md#windows-vdi), verify
-  corporate sign-in, private DNS and a full turn over TCP 443 without ACI.
-- Repeat from a [privately routed Azure VM](connect.md#direct-managed-identity-on-an-azure-vm)
-  with managed identity. Confirm that ingress and the Agent Host each
-  reject missing or invalid credentials.
-- Run two sessions with separate checkouts. Swap their host tokens and
-  verify rejection. Revoke access during a live session and record when
-  it takes effect. Exercise reconnects and token expiry during a long turn.
-
-[Project overview](../README.md) · [Architecture and access boundaries](architecture.md)
+[Overview](../README.md) · [Architecture](architecture.md) · [Test evidence](validation.md)
