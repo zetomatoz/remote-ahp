@@ -6,7 +6,7 @@
 
 Think GitHub Codespaces, self-hosted and agent-native. Remote AHP brings together on-demand sandbox provisioning, enterprise identity and secure connectivity from any client that speaks the [Agent Host Protocol (AHP)](https://microsoft.github.io/agent-host-protocol/).
 
-![Remote AHP provisions a sandbox and opens a secure WebSocket through an optional private endpoint. An AI gateway illustrates access to models and tools. The amber dotted path shows how the egress proxy could inject Git credentials or model API keys without exposing them to the sandbox.](docs/remote-ahp.svg)
+![Remote AHP provisions a sandbox and opens a secure WebSocket through an optional private endpoint. The sandbox platform can provide optional ingress and egress proxies. The egress proxy forwards approved requests to a separate AI gateway. The amber dotted path shows how the egress proxy could inject Git credentials or model API keys without exposing them to the sandbox.](docs/remote-ahp.svg)
 
 **Reading the diagram.** The built-in integration uses ACA Sandboxes and Microsoft Entra ID. For Microsoft Foundry, the [egress policy](packages/aca-provisioning/src/policy.ts) adds a managed identity token to approved requests. The amber dotted path shows a proposed way to handle Git credentials and model API keys. Remote AHP would save a [sandbox-group secret](https://sandboxes.azure.com/docs/sandboxes/sandbox/egress) so the proxy could add credentials to matching requests after they leave the sandbox.
 
