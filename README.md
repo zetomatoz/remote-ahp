@@ -4,11 +4,11 @@
 
 **Give every coding agent a remote development environment on infrastructure you control. No SSH required.**
 
-Think GitHub Codespaces, self-hosted and agent-native. Remote AHP brings together on-demand sandbox provisioning, enterprise identity and secure connectivity from any compatible AHP client.
+Think GitHub Codespaces, self-hosted and agent-native. Remote AHP brings together on-demand sandbox provisioning, enterprise identity and secure connectivity from any client that speaks the [Agent Host Protocol (AHP)](https://microsoft.github.io/agent-host-protocol/).
 
-![An AHP client connects to Remote AHP over a token-protected local WebSocket. JSON-RPC travels over a secure WebSocket to the Agent Host Server and its agent harness inside a remote dev container. No SSH required.](docs/remote-ahp.svg)
+![Remote AHP connects an AHP client to an AI sandbox. Identity providers supply access tokens. JSON-RPC travels over WSS on port 443 through private ingress to the AHP Server inside a dev container. No SSH needed.](docs/remote-ahp.svg)
 
-\* VS Code for the Web requires a browser integration that can reach the local bridge and negotiate the [Agent Host Protocol (AHP)](https://microsoft.github.io/agent-host-protocol/). The Marketplace extension runs in VS Code desktop.
+The built-in provider provisions Azure Container Apps sandboxes using Microsoft Entra ID. [Docker Sandboxes](https://www.docker.com/products/docker-sandboxes/) illustrates another platform you could integrate. [Any OIDC provider](docs/architecture.md#other-identity-providers) needs a gateway that trusts its issuer. [ACP](https://agentclientprotocol.com/) agents need a compatible host adapter.
 
 - **Prepare the remote environment.** [Create a sandbox](#sandboxes) from VS Code and let the extension install the Agent Host and configure its connection token. You can also [connect to an existing host](#connect) running a compatible agent harness.
 - **Authenticate both the developer and the connection.** On Azure Container Apps (ACA), Remote AHP obtains a Microsoft Entra access token for each connection. ACA checks the developer’s identity. The Agent Host verifies its own [connection token](docs/sandboxes.md#host-token-lifecycle).

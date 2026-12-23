@@ -1,51 +1,140 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="420" viewBox="0 0 1120 420" role="img" aria-labelledby="title desc">
-  <title id="title">Remote AHP connects your client to a remote coding agent without SSH</title>
-  <desc id="desc">An AHP-compatible client uses a token-protected local WebSocket to reach Remote AHP. JSON-RPC flows in both directions over a secure WebSocket to the Agent Host Server. The server runs a compatible agent harness inside a dev container in a remote sandbox.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="540" viewBox="0 0 1200 540" role="img" aria-labelledby="title desc">
+  <title id="title">Remote AHP connects a local client to a remote coding agent without SSH</title>
+  <desc id="desc">Remote AHP provisions a sandbox and acquires an identity token. A secure channel carries JSON-RPC over WSS on port 443. Private ingress checks the access token and the AHP Server checks the host token. Azure Container Apps and Microsoft Entra ID are the built-in example.</desc>
   <defs>
     <style>
-      text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; font-size: 19px; fill: #172e48 }
+      text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; font-size: 19px; fill: #172e48; text-anchor: middle }
       .heading { font-size: 24px; font-weight: 700 }
       .label { font-size: 20px; font-weight: 600 }
+      .small { font-size: 17px }
       .blue { fill: #154da1 }
       .teal { fill: #086554 }
       .white { fill: #fff }
-      .icon { fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round }
+      .line { fill: none; stroke: #205bb4; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round }
     </style>
+    <!-- VS Code (Devicon) and Copilot (Octicons)
+MIT License
+
+Copyright (c) 2015 konpa
+Copyright (c) 2026 GitHub Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+-->
+    <!-- https://github.com/devicons/devicon/blob/master/icons/vscode/vscode-original.svg -->
+    <symbol id="code" viewBox="0 0 128 128"><mask id="code-a" width="128" height="128" x="0" y="0" maskUnits="userSpaceOnUse" style="mask-type:alpha"><path fill="#fff" fill-rule="evenodd" d="M90.767 127.126a7.968 7.968 0 0 0 6.35-.244l26.353-12.681a8 8 0 0 0 4.53-7.209V21.009a8 8 0 0 0-4.53-7.21L97.117 1.12a7.97 7.97 0 0 0-9.093 1.548l-50.45 46.026L15.6 32.013a5.328 5.328 0 0 0-6.807.302l-7.048 6.411a5.335 5.335 0 0 0-.006 7.888L20.796 64 1.74 81.387a5.336 5.336 0 0 0 .006 7.887l7.048 6.411a5.327 5.327 0 0 0 6.807.303l21.974-16.68 50.45 46.025a7.96 7.96 0 0 0 2.743 1.793Zm5.252-92.183L57.74 64l38.28 29.058V34.943Z" clip-rule="evenodd"/></mask><g mask="url(#code-a)"><path fill="#0065A9" d="M123.471 13.82 97.097 1.12A7.973 7.973 0 0 0 88 2.668L1.662 81.387a5.333 5.333 0 0 0 .006 7.887l7.052 6.411a5.333 5.333 0 0 0 6.811.303l103.971-78.875c3.488-2.646 8.498-.158 8.498 4.22v-.306a8.001 8.001 0 0 0-4.529-7.208Z"/><g filter="url(#code-b)"><path fill="#007ACC" d="m123.471 114.181-26.374 12.698A7.973 7.973 0 0 1 88 125.333L1.662 46.613a5.333 5.333 0 0 1 .006-7.887l7.052-6.411a5.333 5.333 0 0 1 6.811-.303l103.971 78.874c3.488 2.647 8.498.159 8.498-4.219v.306a8.001 8.001 0 0 1-4.529 7.208Z"/></g><g filter="url(#code-c)"><path fill="#1F9CF0" d="M97.098 126.882A7.977 7.977 0 0 1 88 125.333c2.952 2.952 8 .861 8-3.314V5.98c0-4.175-5.048-6.266-8-3.313a7.977 7.977 0 0 1 9.098-1.549L123.467 13.8A8 8 0 0 1 128 21.01v85.982a8 8 0 0 1-4.533 7.21l-26.369 12.681Z"/></g><path fill="url(#code-d)" fill-rule="evenodd" d="M90.69 127.126a7.968 7.968 0 0 0 6.349-.244l26.353-12.681a8 8 0 0 0 4.53-7.21V21.009a8 8 0 0 0-4.53-7.21L97.039 1.12a7.97 7.97 0 0 0-9.093 1.548l-50.45 46.026-21.974-16.68a5.328 5.328 0 0 0-6.807.302l-7.048 6.411a5.336 5.336 0 0 0-.006 7.888L20.718 64 1.662 81.386a5.335 5.335 0 0 0 .006 7.888l7.048 6.411a5.328 5.328 0 0 0 6.807.303l21.975-16.681 50.45 46.026a7.959 7.959 0 0 0 2.742 1.793Zm5.252-92.184L57.662 64l38.28 29.057V34.943Z" clip-rule="evenodd" opacity="0.25" style="mix-blend-mode:overlay"/></g><defs><filter id="code-b" width="144.744" height="113.408" x="-8.41115" y="22.5944" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feColorMatrix in="SourceAlpha" result="hardAlpha" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0"/><feOffset/><feGaussianBlur stdDeviation="4.16667"/><feColorMatrix values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.25 0"/><feBlend in2="BackgroundImageFix" mode="overlay" result="effect1_dropShadow_1_36"/><feBlend in="SourceGraphic" in2="effect1_dropShadow_1_36" result="shape"/></filter><filter id="code-c" width="56.6667" height="144.007" x="79.6667" y="-8.0035" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feColorMatrix in="SourceAlpha" result="hardAlpha" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0"/><feOffset/><feGaussianBlur stdDeviation="4.16667"/><feColorMatrix values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.25 0"/><feBlend in2="BackgroundImageFix" mode="overlay" result="effect1_dropShadow_1_36"/><feBlend in="SourceGraphic" in2="effect1_dropShadow_1_36" result="shape"/></filter><linearGradient id="code-d" x1="63.9222" x2="63.9222" y1="0.329902" y2="127.67" gradientUnits="userSpaceOnUse"><stop stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs></symbol>
+    <!-- https://github.com/primer/octicons/blob/main/icons/copilot-24.svg -->
+    <symbol id="copilot" viewBox="0 0 24 24"><path d="M23.922 16.992c-.861 1.495-5.859 5.023-11.922 5.023-6.063 0-11.061-3.528-11.922-5.023A.641.641 0 0 1 0 16.736v-2.869a.841.841 0 0 1 .053-.22c.372-.935 1.347-2.292 2.605-2.656.167-.429.414-1.055.644-1.517a10.195 10.195 0 0 1-.052-1.086c0-1.331.282-2.499 1.132-3.368.397-.406.89-.717 1.474-.952 1.399-1.136 3.392-2.093 6.122-2.093 2.731 0 4.767.957 6.166 2.093.584.235 1.077.546 1.474.952.85.869 1.132 2.037 1.132 3.368 0 .368-.014.733-.052 1.086.23.462.477 1.088.644 1.517 1.258.364 2.233 1.721 2.605 2.656a.832.832 0 0 1 .053.22v2.869a.641.641 0 0 1-.078.256ZM12.172 11h-.344a4.323 4.323 0 0 1-.355.508C10.703 12.455 9.555 13 7.965 13c-1.725 0-2.989-.359-3.782-1.259a2.005 2.005 0 0 1-.085-.104L4 11.741v6.585c1.435.779 4.514 2.179 8 2.179 3.486 0 6.565-1.4 8-2.179v-6.585l-.098-.104s-.033.045-.085.104c-.793.9-2.057 1.259-3.782 1.259-1.59 0-2.738-.545-3.508-1.492a4.323 4.323 0 0 1-.355-.508h-.016.016Zm.641-2.935c.136 1.057.403 1.913.878 2.497.442.544 1.134.938 2.344.938 1.573 0 2.292-.337 2.657-.751.384-.435.558-1.15.558-2.361 0-1.14-.243-1.847-.705-2.319-.477-.488-1.319-.862-2.824-1.025-1.487-.161-2.192.138-2.533.529-.269.307-.437.808-.438 1.578v.021c0 .265.021.562.063.893Zm-1.626 0c.042-.331.063-.628.063-.894v-.02c-.001-.77-.169-1.271-.438-1.578-.341-.391-1.046-.69-2.533-.529-1.505.163-2.347.537-2.824 1.025-.462.472-.705 1.179-.705 2.319 0 1.211.175 1.926.558 2.361.365.414 1.084.751 2.657.751 1.21 0 1.902-.394 2.344-.938.475-.584.742-1.44.878-2.497Z"/><path d="M14.5 14.25a1 1 0 0 1 1 1v2a1 1 0 0 1-2 0v-2a1 1 0 0 1 1-1Zm-5 0a1 1 0 0 1 1 1v2a1 1 0 0 1-2 0v-2a1 1 0 0 1 1-1Z"/></symbol>
+    <!-- https://github.com/simple-icons/simple-icons/blob/develop/icons/openid.svg -->
+    <symbol id="openid" viewBox="0 0 24 24"><title>OpenID</title><path d="M14.54.889l-3.63 1.773v18.17c-4.15-.52-7.27-2.78-7.27-5.5 0-2.58 2.8-4.75 6.63-5.41v-2.31C4.42 8.322 0 11.502 0 15.332c0 3.96 4.74 7.24 10.91 7.78l3.63-1.71V.888m.64 6.724v2.31c1.43.25 2.71.7 3.76 1.31l-1.97 1.11 7.03 1.53-.5-5.21-1.87 1.06c-1.74-1.06-3.96-1.81-6.45-2.11z"/></symbol>
+    <!-- https://github.com/agentclientprotocol/agent-client-protocol/blob/main/docs/logo/light.svg -->
+    <symbol id="acp" viewBox="0 0 160 61"><g clip-path="url(#acp-a)"><path fill="#000" d="M130.75.385c5.428 0 10.297 2.81 13.011 7.511l14.214 24.618-.013-.005c2.599 4.504 2.707 9.932.28 14.513-2.618 4.944-7.862 8.015-13.679 8.015h-31.811c-.452 0-.873-.242-1.103-.637a1.268 1.268 0 0 1 0-1.274l3.919-6.78c.223-.394.65-.636 1.102-.636h28.288a5.622 5.622 0 0 0 4.925-2.849 5.615 5.615 0 0 0 0-5.69l-14.214-24.617a5.621 5.621 0 0 0-4.925-2.848 5.621 5.621 0 0 0-4.925 2.848l-14.214 24.618a6.267 6.267 0 0 0-.319.643.998.998 0 0 1-.069.14L101.724 54.4l-.823 1.313-2.529 4.39a1.27 1.27 0 0 1-1.103.636h-7.83c-.452 0-.873-.242-1.102-.637-.23-.394-.23-.879 0-1.274l2.188-3.791H66.803c-3.32 0-6.454-1.122-8.818-3.167a17.141 17.141 0 0 1-3.394-3.96 1.261 1.261 0 0 1-.091-.137L34.2 12.573a5.622 5.622 0 0 0-4.925-2.849 5.621 5.621 0 0 0-4.924 2.85L10.137 37.19a5.615 5.615 0 0 0 0 5.69 5.63 5.63 0 0 0 4.925 2.841h29.862a1.276 1.276 0 0 1 1.102 1.912l-3.912 6.778a1.27 1.27 0 0 1-1.102.638H14.495c-3.32 0-6.454-1.128-8.817-3.173-5.906-5.104-7.36-12.883-3.62-19.363L16.267 7.89C18.872 3.385 23.517.583 28.697.39c.184-.006.356-.006.534-.006 5.378 0 10.45 3.007 13.246 7.85l12.986 22.372L68.58 7.891C71.186 3.385 75.83.582 81.01.39c.185-.006.358-.006.536-.006 4.453 0 8.71 2.039 11.672 5.588.337.407.388.98.127 1.446l-3.765 6.6a1.268 1.268 0 0 1-2.205.006l-.847-1.465a5.623 5.623 0 0 0-4.926-2.848 5.622 5.622 0 0 0-4.924 2.848L62.464 37.18a5.614 5.614 0 0 0 0 5.689 5.628 5.628 0 0 0 4.925 2.842H95.91L117.76 7.87c2.714-4.683 7.575-7.486 12.99-7.486Z"/></g><defs><clipPath id="acp-a"><path fill="#fff" d="M0 .385h160v60.36H0z"/></clipPath></defs></symbol>
+    <!-- https://az-icons.com/icon/container-apps-sandboxes -->
+    <symbol id="aca" viewBox="0 0 18 18"><defs><linearGradient id="aca-uuid-649323e4-d7e2-49f2-8b47-7952ce5ef16c" x1="-603.41" x2="-603.41" y1="-216.5" y2="-223.61" gradientTransform="matrix(1 0 0 -1 617.13 -205.76)" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#4aa647"/><stop offset="1" stop-color="#8de971"/></linearGradient><linearGradient id="aca-uuid-eed1a555-1702-4072-9490-260ade4a4587" x1="-603.4" x2="-603.4" y1="-222.13" y2="-215.62" gradientTransform="matrix(1 0 0 -1 617.13 -205.76)" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#4aa647"/><stop offset="1" stop-color="#8de971"/></linearGradient><clipPath id="aca-uuid-ffcafe67-f333-47e9-9ad6-a3066f4faa81"><path fill="none" d="M.5.5h17v17H.5z"/></clipPath></defs><g clip-path="url(#aca-uuid-ffcafe67-f333-47e9-9ad6-a3066f4faa81)"><path fill="#552f99" d="m16.32 9.52-1.52.88c-.24-.14-.54-.27-1.09-.27h-.02c-.24 0-.42.03-.59.07-.09.03-.18.06-.25.09-.16.08-.28.16-.41.24-.05.03-.09.07-.15.09-.08.05-.16.09-.27.13L9.89 9.52c.06-.11.16-.22.28-.29l.4-.23.47-.27.16-.09.48-.27.62-.36.32-.19.09-.05c.12-.07.26-.1.39-.1s.26.04.39.1l2.14 1.24.4.23c.12.08.23.18.28.29Z"/><path fill="#773adc" d="M12.32 2.8v2.94c0 .26-.14.52-.39.67L9.39 7.87c-.12.07-.25.1-.39.1v-3.7l3.21-1.86c.07.12.1.25.1.39Z"/><path fill="#8650e4" d="M13.11 6.63v3.56c-.09.03-.18.06-.25.09-.05 0-.09-.03-.13-.05l-.41-.24-1.74-1-.4-.24a.75.75 0 0 1-.38-.66V5.15c0-.14.04-.26.1-.39l3.21 1.85Z"/><path fill="#9765ec" d="M9 4.26v3.7a.9.9 0 0 1-.39-.1L6.07 6.4a.76.76 0 0 1-.39-.67V2.79c0-.14.04-.26.1-.39l3.21 1.86Z"/><path fill="#6635bb" d="M8.21 9.91v2.94c0 .26-.14.52-.39.67l-2.54 1.46c-.12.07-.25.1-.39.1v-3.7L8.1 9.52c.07.12.1.25.1.39Z"/><path fill="#552f99" d="m8.1 9.52-3.21 1.86-3.21-1.86c.07-.11.16-.22.28-.28L4.5 7.78c.25-.13.54-.13.78 0l2.54 1.46c.12.08.23.17.28.28m2.77 1.47c-.13.1-.22.26-.22.43v1.38l-.38.22-.37.22-.91.52-3.21-1.86c.06-.11.16-.22.28-.29l.4-.23.47-.27.16-.09.48-.27.94-.55.09-.05c.12-.07.25-.09.39-.09s.26.03.39.09l.41.24.47.27.6.35Z"/><path fill="#773adc" d="M8.21 5.17v2.94c0 .26-.14.52-.39.67l-2.54 1.46c-.12.07-.25.1-.39.1v-3.7L8.1 4.78c.07.12.1.25.1.39Z"/><path fill="#6635bb" d="M10.65 13.48c0 .1 0 .22.03.32.09.82.6 1.55 1.17 2.12l-2.47 1.43c-.12.07-.25.1-.39.1v-3.7l.91-.52.37-.22.38-.22v.68Z"/><path fill="#773adc" d="M12.2 7.15c.07.12.1.25.1.39v2.94s0 .1-.02.14c-.08.05-.16.09-.27.13-.18.07-.42.11-.81.13h-.06c-.11 0-.21.06-.28.11-.13.1-.22.26-.22.43v.46l-.39.22-.88.51c-.12.07-.25.1-.39.1V9l.9-.52.37-.22.93-.54.48-.27.52-.3Z"/><path fill="#6635bb" d="M16.32 9.52c.07.12.1.25.1.39v1.01a.4.4 0 0 0-.18-.04c-.77-.02-1-.19-1.26-.36-.06-.04-.12-.09-.19-.12l1.52-.88Z"/><path fill="#773adc" d="M16.32 4.78c.07.12.1.25.1.39v2.94c0 .26-.14.52-.39.66l-.4.24-1.95 1.12c-.24 0-.43.03-.59.07V6.64l3.21-1.85Z"/><path fill="#9462eb" d="M9 13.75v3.7a.9.9 0 0 1-.39-.1l-2.54-1.46a.76.76 0 0 1-.39-.67v-2.94c0-.14.04-.26.1-.39l3.21 1.86Zm-4.11-2.38v3.7a.9.9 0 0 1-.39-.1l-2.54-1.46a.76.76 0 0 1-.39-.67V9.9c0-.14.04-.26.1-.39l3.21 1.86ZM9 9v3.7a.9.9 0 0 1-.39-.1l-2.54-1.46a.76.76 0 0 1-.39-.67V7.53c0-.14.04-.26.1-.39L8.99 9ZM4.89 6.63v3.7a.9.9 0 0 1-.39-.1L1.96 8.77a.76.76 0 0 1-.39-.67V5.16c0-.14.04-.26.1-.39l3.21 1.86Z"/><path fill="#b796f9" d="M8.53 14.02v2.73l-.94-.54v-2.74zm-1.43-.83v2.74l-.94-.56v-2.74zm-2.68-1.55v2.73l-.94-.54v-2.74zm-1.43-.82v2.74L2.05 13v-2.74zm5.54-1.55V12l-.94-.54V8.72zM7.1 8.45v2.74l-.94-.56V7.89zM4.42 6.9v2.73l-.94-.54V6.35zm-1.43-.82v2.74l-.94-.56V5.52z" opacity=".55"/><path fill="#9c6cfe" d="M8.61 5.4c.25-.13.54-.13.78 0l2.54 1.46c.12.08.23.17.28.28L9 9 5.79 7.14c.07-.11.16-.22.28-.28zM4.5 3.03c.25-.13.54-.13.78 0l2.54 1.46c.12.08.23.17.28.28L4.89 6.63 1.68 4.77c.07-.11.16-.22.28-.28zm8.22 0c.25-.13.54-.13.78 0l2.54 1.46c.12.08.23.17.28.28l-3.21 1.86L9.9 4.77c.07-.11.16-.22.28-.28zM8.61.65c.25-.13.54-.13.78 0l2.54 1.46c.12.08.23.17.28.28L9 4.25 5.79 2.39c.07-.11.16-.22.28-.28z"/><path fill="url(#aca-uuid-649323e4-d7e2-49f2-8b47-7952ce5ef16c)" d="M16.41 13.48c0 1.71-2.13 3.08-2.61 3.36q-.09.045-.18 0c-.47-.28-2.61-1.65-2.61-3.36v-2.05c0-.09.08-.16.17-.17 1.65-.04 1.28-.75 2.52-.75s.87.71 2.52.75c.09 0 .17.08.17.17v2.05Z"/><path fill="url(#aca-uuid-eed1a555-1702-4072-9490-260ade4a4587)" d="M16.19 13.49c0 1.56-1.95 2.83-2.38 3.08-.06.03-.11.03-.17 0-.42-.25-2.38-1.52-2.38-3.08V11.6c0-.09.08-.14.14-.14 1.52-.04 1.18-.69 2.31-.69s.79.64 2.31.69c.09 0 .14.08.14.14v1.89h.02Z"/></g></symbol>
+    <!-- https://commons.wikimedia.org/wiki/File:Microsoft_Entra_ID_color_icon.svg -->
+    <symbol id="entra" viewBox="0 0 18 18"><path d="m3.802,14.032c.388.242,1.033.511,1.715.511.621,0,1.198-.18,1.676-.487,0,0,.001,0,.002-.001l1.805-1.128v4.073c-.286,0-.574-.078-.824-.234l-4.374-2.734Z" fill="#225086"/>
+  <path d="m7.853,1.507L.353,9.967c-.579.654-.428,1.642.323,2.111,0,0,2.776,1.735,3.126,1.954.388.242,1.033.511,1.715.511.621,0,1.198-.18,1.676-.487,0,0,.001,0,.002-.001l1.805-1.128-4.364-2.728,4.365-4.924V1s0,0,0,0c-.424,0-.847.169-1.147.507Z" fill="#6df"/>
+  <polygon points="4.636 10.199 4.688 10.231 9 12.927 9.001 12.927 9.001 12.927 9.001 5.276 9 5.275 4.636 10.199" fill="#cbf8ff"/>
+  <path d="m17.324,12.078c.751-.469.902-1.457.323-2.111l-4.921-5.551c-.397-.185-.842-.291-1.313-.291-.925,0-1.752.399-2.302,1.026l-.109.123h0s4.364,4.924,4.364,4.924h0s0,0,0,0l-4.365,2.728v4.073c.287,0,.573-.078.823-.234l7.5-4.688Z" fill="#074793"/>
+  <path d="m9.001,1v4.275s.109-.123.109-.123c.55-.627,1.377-1.026,2.302-1.026.472,0,.916.107,1.313.291l-2.579-2.909c-.299-.338-.723-.507-1.146-.507Z" fill="#0294e4"/>
+  <polygon points="13.365 10.199 13.365 10.199 13.365 10.199 9.001 5.276 9.001 12.926 13.365 10.199" fill="#96bcc2"/></symbol>
+    <linearGradient id="channel" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0" stop-color="#9ac6f9"/>
+      <stop offset="0.32" stop-color="#eff7ff"/>
+      <stop offset="0.7" stop-color="#d4e9ff"/>
+      <stop offset="1" stop-color="#85b3ed"/>
+    </linearGradient>
   </defs>
-  <rect width="1120" height="420" rx="20" fill="#f8fafc"/>
-  <g text-anchor="middle">
-    <rect x="16" y="16" width="390" height="388" rx="18" fill="#e9f1ff" stroke="#aac6f3"/>
-    <text class="heading blue" x="211" y="58">Your workstation</text>
-    <rect x="36" y="80" width="350" height="134" rx="12" fill="#fff" stroke="#aac6f3"/>
-    <text class="label" x="211" y="113">Any AHP-compatible client</text>
-    <text x="211" y="151">VS Code · Agents Window</text>
-    <text x="211" y="182">VS Code for the Web* · CLI</text>
-    <path d="M78 224v73m-7-66 7-7 7 7m-14 59 7 7 7-7" class="icon" color="#205bb4"/>
-    <text x="239" y="253" class="blue">Token-protected</text>
-    <text x="239" y="278" class="blue">local WebSocket</text>
-    <rect x="36" y="307" width="350" height="75" rx="12" fill="#164ea6"/>
-    <text class="heading white" x="211" y="353">Remote AHP</text>
+  <rect width="1200" height="540" rx="20" fill="#f8fafc"/>
+  <rect x="16" y="16" width="408" height="362" rx="18" fill="#e9f1ff" stroke="#aac6f3"/>
+  <text class="heading blue" x="220" y="55">Your workstation</text>
+  <rect x="36" y="74" width="368" height="106" rx="12" fill="#fff" stroke="#aac6f3"/>
+  <text class="heading" x="220" y="109">AHP Client</text>
+  <use xlink:href="#code" x="62" y="128" width="28" height="28"/>
+  <text x="138" y="149">VS Code</text>
+  <use xlink:href="#copilot" x="233" y="128" width="28" height="28"/>
+  <text x="319" y="149">Copilot CLI</text>
+  <path class="line" d="M64 188v45m-6-39 6-6 6 6m-12 33 6 6 6-6"/>
+  <text class="blue" x="238" y="217">Token-protected local WebSocket</text>
+  <rect x="36" y="241" width="368" height="117" rx="12" fill="#164ea6"/>
+  <text class="heading white" x="220" y="276">Remote AHP</text>
+  <text class="white" x="220" y="309">Provision remote sandboxes</text>
+  <text class="white" x="220" y="336">Acquire access tokens</text>
 
-    <rect x="714" y="16" width="390" height="388" rx="18" fill="#dff6ef" stroke="#8bcabc"/>
-    <text class="heading teal" x="909" y="58">Remote sandbox</text>
-    <rect x="734" y="80" width="350" height="302" rx="13" fill="#fff" stroke="#8bcabc"/>
-    <text class="label teal" x="909" y="115">Dev container</text>
-    <text x="909" y="148">Project code and build tools</text>
-    <rect x="754" y="179" width="310" height="183" rx="12" fill="#086554"/>
-    <text class="heading white" x="909" y="222">Agent Host Server</text>
-    <rect x="774" y="246" width="270" height="96" rx="9" fill="#ecfdf7"/>
-    <text class="label teal" x="909" y="287">Any compatible</text>
-    <text class="label teal" x="909" y="313">agent harness</text>
+  <path class="line" d="M220 361v62m-6-56 6-6 6 6m-12 50 6 6 6-6"/>
+  <rect x="16" y="426" width="696" height="98" rx="16" fill="#fff" stroke="#bbcde5"/>
+  <text class="label" x="364" y="458">Identity providers</text>
+  <use xlink:href="#entra" x="85" y="476" width="30" height="30"/>
+  <text x="218" y="498">Microsoft Entra ID</text>
+  <path d="M364 476v30" stroke="#bbcde5"/>
+  <use xlink:href="#openid" x="418" y="478" width="26" height="26" fill="#bd6200"/>
+  <text x="557" y="498">Any OIDC provider</text>
 
-    <g class="icon" color="#154da1" transform="translate(560 87)">
-      <path d="M0-32 27-21v19Q27 19 0 33Q-27 19-27-2v-19Z" fill="#e9f1ff"/>
-      <path d="M-12 0l9 9 16-19" stroke-width="4"/>
-    </g>
-    <text x="560" y="159" class="heading">No SSH required</text>
-    <text x="560" y="192">No SSH keys or port 22</text>
-    <text x="560" y="268" class="label blue">JSON-RPC over</text>
-    <text x="560" y="296" class="label blue">secure WebSocket</text>
-    <path d="M388 324H752M401 314l-13 10 13 10m338-20 13 10-13 10" fill="none" stroke="#205bb4" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
-    <text x="560" y="362" class="blue">WSS · TLS</text>
+  <rect x="736" y="16" width="448" height="508" rx="18" fill="#dff6ef" stroke="#8bcabc"/>
+  <text class="heading teal" x="960" y="55">AI Sandbox</text>
+  <use xlink:href="#aca" x="756" y="74" width="31" height="31"/>
+  <text class="small" x="879" y="95">Azure Container Apps</text>
+  <!-- Sandboxes navigation icon from https://www.docker.com/products/docker-sandboxes/ -->
+  <g transform="translate(978 73) scale(1.9)" fill="none" stroke="#0866d5" stroke-width="1.3" stroke-linejoin="round">
+    <path d="M8 2.5l3 1.7v3.4L8 9.3 5 7.6V4.2z M4.5 8.5l3 1.7v3.4l-3 1.7-3-1.7v-3.4z M11.5 8.5l3 1.7v3.4l-3 1.7-3-1.7v-3.4z"/>
   </g>
+  <text class="small" x="1090" y="95">Docker Sandboxes</text>
+  <rect x="894" y="126" width="273" height="378" rx="14" fill="#fff" stroke="#8bcabc"/>
+  <text class="heading teal" x="1030" y="166">Dev container</text>
+  <text x="1030" y="199">Code and build tools</text>
+  <rect x="908" y="226" width="245" height="263" rx="12" fill="#086554"/>
+  <text class="label white" x="1030" y="264">AHP Server</text>
+  <text class="small white" x="1030" y="299">Checks the host token</text>
+  <rect x="922" y="326" width="217" height="148" rx="10" fill="#ecfdf7"/>
+  <text class="label teal" x="1030" y="363">Coding Agent</text>
+  <use xlink:href="#copilot" x="951" y="384" width="30" height="30"/>
+  <text x="1052" y="406">Copilot</text>
+  <use xlink:href="#acp" x="940" y="431" width="54" height="21"/>
+  <text class="small" x="1060" y="447">via adapter</text>
+  <rect x="751" y="241" width="125" height="202" rx="13" fill="#fff" stroke="#63b9a4"/>
+  <g stroke="#086554" fill="none" stroke-width="3">
+    <rect x="801" y="276" width="25" height="21" rx="4"/>
+    <path d="M806 276v-7a7.5 7.5 0 0 1 15 0v7"/>
+  </g>
+  <text class="label teal" x="813" y="328">Private</text>
+  <text class="label teal" x="813" y="352">ingress</text>
+  <text class="small" x="813" y="391">Checks the</text>
+  <text class="small" x="813" y="414">access token</text>
+  <path d="M877 318h30m-24-6-6 6 6 6m18-12 6 6-6 6" class="line" style="stroke:#086554"/>
+
+  <path d="M404 263h33q12 0 12-12v-57q0-12 12-12h271" class="line" stroke-dasharray="2 8"/>
+  <path d="M722 173l12 9-12 9" class="line"/>
+  <text class="label blue" x="589" y="164">Sandbox provisioning</text>
+  <text class="label blue" x="580" y="241">JSON-RPC over</text>
+  <text class="label blue" x="580" y="267">secure WebSocket</text>
+  <rect x="404" y="297" width="347" height="42" rx="5" fill="url(#channel)" stroke="#427abf" stroke-width="2"/>
+  <g fill="#205bb4">
+    <rect x="401" y="291" width="10" height="54" rx="4"/>
+    <rect x="744" y="291" width="10" height="54" rx="4"/>
+  </g>
+  <path class="line" d="M438 318h98m-88-8-10 8 10 8m171-8h98m-10-8 10 8-10 8"/>
+  <circle cx="578" cy="318" r="30" fill="#164ea6" stroke="#f8fafc" stroke-width="3"/>
+  <g stroke="#fff" fill="none" stroke-width="2.7">
+    <rect x="567" y="315" width="22" height="16" rx="3"/>
+    <path d="M571 315v-5a7 7 0 0 1 14 0v5m-7 5v6"/>
+  </g>
+  <text class="small blue" x="578" y="379">WSS - TLS - port 443</text>
+  <path d="M580 35l24 10v17q0 19-24 31-24-12-24-31V45Z" fill="#e9f1ff" stroke="#154da1" stroke-width="3"/>
+  <path d="M569 62l8 8 15-17" class="line"/>
+  <text class="heading" x="580" y="129">No SSH needed</text>
 </svg>
