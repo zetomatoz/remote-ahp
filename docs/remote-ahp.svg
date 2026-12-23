@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="540" viewBox="0 0 1200 540" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="2880" height="1320" shape-rendering="geometricPrecision" viewBox="0 0 1440 660" role="img" aria-labelledby="title desc">
   <title id="title">Remote AHP connects a local client to a remote coding agent without SSH</title>
-  <desc id="desc">Remote AHP provisions a sandbox and acquires an identity token. A secure channel carries JSON-RPC over WSS on port 443. Private ingress checks the access token and the AHP Server checks the host token. Azure Container Apps and Microsoft Entra ID are the built-in example.</desc>
+  <desc id="desc">Remote AHP provisions an AI sandbox and connects through optional private ingress. The AHP server runs a coding agent in a dev container. An egress proxy authorizes outbound requests. The dotted amber route shows proposed storage of Git credentials and model API keys outside the sandbox for injection by the proxy.</desc>
   <defs>
     <style>
       text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; font-size: 19px; fill: #172e48; text-anchor: middle }
@@ -59,82 +59,133 @@ SOFTWARE.
       <stop offset="0.7" stop-color="#d4e9ff"/>
       <stop offset="1" stop-color="#85b3ed"/>
     </linearGradient>
+    <!-- Docker brand symbol from https://www.docker.com/app/uploads/brand/logo/docker-mark-ether.svg -->
+    <symbol id="docker" viewBox="0 0 1251.74 754.67"><path d="m1077.76 0c-75.81 0-137.27 61.46-137.27 137.27-.01-75.81-61.47-137.27-137.28-137.27h-173.98v110.51c0 84.77 68.72 153.49 153.49 153.49h86.97v82.26h-84.37c-131.59 0-238.28-106.66-238.28-238.25v-108.01h-323.58c-123.42 0-223.46 100.03-223.46 223.43v307.8c0 123.4 100.04 223.43 223.46 223.43h561.87c123.42 0 223.46-100.03 223.46-223.43v-267.23h89.46c84.77 0 153.49-68.72 153.49-153.49v-110.51z" fill="#101010"/></symbol>
+    <linearGradient id="bridge" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#145ad0"/><stop offset="1" stop-color="#0c337e"/>
+    </linearGradient>
+    <style>
+      .pipe { stroke:#087460; stroke-width:3; fill:none; stroke-linecap:round; stroke-linejoin:round }
+      .key { stroke:#a65a0d; stroke-width:3; fill:none; stroke-linecap:round; stroke-linejoin:round }
+      .amber { fill:#884606 }
+    </style>
   </defs>
-  <rect width="1200" height="540" rx="20" fill="#f8fafc"/>
-  <rect x="16" y="16" width="408" height="362" rx="18" fill="#e9f1ff" stroke="#aac6f3"/>
-  <text class="heading blue" x="220" y="55">Your workstation</text>
-  <rect x="36" y="74" width="368" height="106" rx="12" fill="#fff" stroke="#aac6f3"/>
-  <text class="heading" x="220" y="109">AHP Client</text>
-  <use xlink:href="#code" x="62" y="128" width="28" height="28"/>
-  <text x="138" y="149">VS Code</text>
-  <use xlink:href="#copilot" x="233" y="128" width="28" height="28"/>
-  <text x="319" y="149">Copilot CLI</text>
-  <path class="line" d="M64 188v45m-6-39 6-6 6 6m-12 33 6 6 6-6"/>
-  <text class="blue" x="238" y="217">Token-protected local WebSocket</text>
-  <rect x="36" y="241" width="368" height="117" rx="12" fill="#164ea6"/>
-  <text class="heading white" x="220" y="276">Remote AHP</text>
-  <text class="white" x="220" y="309">Provision remote sandboxes</text>
-  <text class="white" x="220" y="336">Acquire access tokens</text>
+  <rect width="2880" height="1320" shape-rendering="geometricPrecision" rx="20" fill="#f8fafc"/>
 
-  <path class="line" d="M220 361v62m-6-56 6-6 6 6m-12 50 6 6 6-6"/>
-  <rect x="16" y="426" width="696" height="98" rx="16" fill="#fff" stroke="#bbcde5"/>
-  <text class="label" x="364" y="458">Identity providers</text>
-  <use xlink:href="#entra" x="85" y="476" width="30" height="30"/>
-  <text x="218" y="498">Microsoft Entra ID</text>
-  <path d="M364 476v30" stroke="#bbcde5"/>
-  <use xlink:href="#openid" x="418" y="478" width="26" height="26" fill="#bd6200"/>
-  <text x="557" y="498">Any OIDC provider</text>
+  <!-- Local client and bridge -->
+  <rect x="16" y="16" width="350" height="454" rx="18" fill="#e9f1ff" stroke="#aac6f3"/>
+  <text class="heading blue" x="191" y="56">Your workstation</text>
+  <rect x="32" y="76" width="318" height="104" rx="12" fill="white" stroke="#aac6f3"/>
+  <text class="label" x="191" y="109">AHP Client</text>
+  <use xlink:href="#code" x="46" y="122" width="36" height="36"/>
+  <text x="123" y="148">VS Code</text>
+  <use xlink:href="#copilot" x="184" y="122" width="36" height="36"/>
+  <text x="275" y="148">Copilot CLI</text>
+  <path class="line" d="M66 190v54m-6-48 6-6 6 6m-12 42 6 6 6-6"/>
+  <text class="blue" x="207" y="211">Token-protected</text>
+  <text class="blue" x="207" y="234">local WebSocket</text>
+  <rect x="28" y="253" width="326" height="200" rx="16" fill="url(#bridge)" stroke="#99c8ff" stroke-width="4"/>
+  <text x="191" y="304" style="font-size:35px;font-weight:750;fill:white">Remote AHP</text>
+  <path d="M57 324H325" stroke="#7cacfa"/>
+  <text class="white" x="191" y="356">Provision sandboxes</text>
+  <text class="white" x="191" y="389">Acquire access tokens</text>
+  <text class="white" x="191" y="422">Connect to agents</text>
 
-  <rect x="736" y="16" width="448" height="508" rx="18" fill="#dff6ef" stroke="#8bcabc"/>
-  <text class="heading teal" x="960" y="55">AI Sandbox</text>
-  <use xlink:href="#aca" x="756" y="74" width="31" height="31"/>
-  <text class="small" x="879" y="95">Azure Container Apps</text>
-  <!-- Sandboxes navigation icon from https://www.docker.com/products/docker-sandboxes/ -->
-  <g transform="translate(978 73) scale(1.9)" fill="none" stroke="#0866d5" stroke-width="1.3" stroke-linejoin="round">
-    <path d="M8 2.5l3 1.7v3.4L8 9.3 5 7.6V4.2z M4.5 8.5l3 1.7v3.4l-3 1.7-3-1.7v-3.4z M11.5 8.5l3 1.7v3.4l-3 1.7-3-1.7v-3.4z"/>
-  </g>
-  <text class="small" x="1090" y="95">Docker Sandboxes</text>
-  <rect x="894" y="126" width="273" height="378" rx="14" fill="#fff" stroke="#8bcabc"/>
-  <text class="heading teal" x="1030" y="166">Dev container</text>
-  <text x="1030" y="199">Code and build tools</text>
-  <rect x="908" y="226" width="245" height="263" rx="12" fill="#086554"/>
-  <text class="label white" x="1030" y="264">AHP Server</text>
-  <text class="small white" x="1030" y="299">Checks the host token</text>
-  <rect x="922" y="326" width="217" height="148" rx="10" fill="#ecfdf7"/>
-  <text class="label teal" x="1030" y="363">Coding Agent</text>
-  <use xlink:href="#copilot" x="951" y="384" width="30" height="30"/>
-  <text x="1052" y="406">Copilot</text>
-  <use xlink:href="#acp" x="940" y="431" width="54" height="21"/>
-  <text class="small" x="1060" y="447">via adapter</text>
-  <rect x="751" y="241" width="125" height="202" rx="13" fill="#fff" stroke="#63b9a4"/>
-  <g stroke="#086554" fill="none" stroke-width="3">
-    <rect x="801" y="276" width="25" height="21" rx="4"/>
-    <path d="M806 276v-7a7.5 7.5 0 0 1 15 0v7"/>
-  </g>
-  <text class="label teal" x="813" y="328">Private</text>
-  <text class="label teal" x="813" y="352">ingress</text>
-  <text class="small" x="813" y="391">Checks the</text>
-  <text class="small" x="813" y="414">access token</text>
-  <path d="M877 318h30m-24-6-6 6 6 6m18-12 6 6-6 6" class="line" style="stroke:#086554"/>
+  <!-- Identity outside the workstation -->
+  <path class="line" d="M139 457v60m-6-54 6-6 6 6m-12 48 6 6 6-6"/>
+  <rect x="16" y="521" width="350" height="123" rx="16" fill="#fff" stroke="#bbcde5"/>
+  <text class="label" x="191" y="552">Identity providers</text>
+  <use xlink:href="#entra" x="50" y="561" width="34" height="34"/>
+  <text x="205" y="586">Microsoft Entra ID</text>
+  <use xlink:href="#openid" x="52" y="600" width="30" height="30" fill="#bd6200"/>
+  <text x="205" y="623">Any OIDC provider</text>
 
-  <path d="M404 263h33q12 0 12-12v-57q0-12 12-12h271" class="line" stroke-dasharray="2 8"/>
-  <path d="M722 173l12 9-12 9" class="line"/>
-  <text class="label blue" x="589" y="164">Sandbox provisioning</text>
-  <text class="label blue" x="580" y="241">JSON-RPC over</text>
-  <text class="label blue" x="580" y="267">secure WebSocket</text>
-  <rect x="404" y="297" width="347" height="42" rx="5" fill="url(#channel)" stroke="#427abf" stroke-width="2"/>
+  <!-- Provisioning and private connectivity -->
+  <path d="M536 36l23 10v16q0 18-23 30-23-12-23-30V46Z" fill="#e9f1ff" stroke="#154da1" stroke-width="3"/>
+  <path d="M525 62l8 8 15-17" class="line"/>
+  <text class="heading" x="536" y="126">No SSH needed</text>
+  <path d="M354 282h23q10 0 10-10v-102q0-10 10-10h319" class="line" stroke-dasharray="2 8"/>
+  <path d="M704 151l12 9-12 9" class="line"/>
+  <text class="label blue" x="551" y="193">Sandbox provisioning</text>
+  <text class="label blue" x="461" y="262">JSON-RPC</text>
+  <text class="blue" x="461" y="287">over secure</text>
+  <text class="blue" x="461" y="311">WebSocket</text>
+  <rect x="354" y="338" width="202" height="38" rx="5" fill="url(#channel)" stroke="#427abf" stroke-width="2"/>
   <g fill="#205bb4">
-    <rect x="401" y="291" width="10" height="54" rx="4"/>
-    <rect x="744" y="291" width="10" height="54" rx="4"/>
+    <rect x="349" y="332" width="10" height="50" rx="4"/>
+    <rect x="550" y="332" width="10" height="50" rx="4"/>
   </g>
-  <path class="line" d="M438 318h98m-88-8-10 8 10 8m171-8h98m-10-8 10 8-10 8"/>
-  <circle cx="578" cy="318" r="30" fill="#164ea6" stroke="#f8fafc" stroke-width="3"/>
+  <path class="line" d="M373 357h45m-36-8-9 8 9 8m110-8h45m-9-8 9 8-9 8"/>
+  <circle cx="455" cy="357" r="28" fill="#164ea6" stroke="#f8fafc" stroke-width="3"/>
   <g stroke="#fff" fill="none" stroke-width="2.7">
-    <rect x="567" y="315" width="22" height="16" rx="3"/>
-    <path d="M571 315v-5a7 7 0 0 1 14 0v5m-7 5v6"/>
+    <rect x="444" y="354" width="22" height="16" rx="3"/>
+    <path d="M448 354v-5a7 7 0 0 1 14 0v5m-7 5v6"/>
   </g>
-  <text class="small blue" x="578" y="379">WSS - TLS - port 443</text>
-  <path d="M580 35l24 10v17q0 19-24 31-24-12-24-31V45Z" fill="#e9f1ff" stroke="#154da1" stroke-width="3"/>
-  <path d="M569 62l8 8 15-17" class="line"/>
-  <text class="heading" x="580" y="129">No SSH needed</text>
+  <text class="small blue" x="455" y="414">WSS - TLS - port 443</text>
+  <rect x="560" y="231" width="134" height="218" rx="14" fill="white" stroke="#5c83b7" stroke-width="2" stroke-dasharray="5 5"/>
+  <text class="small blue" x="627" y="261">Optional</text>
+  <text class="label" x="627" y="293">Private</text>
+  <text class="label" x="627" y="317">endpoint</text>
+  <path d="M577 338h100" stroke="#c4d4e9"/>
+  <text class="small" x="627" y="369">Ingress</text>
+  <text class="small" x="627" y="392">checks the</text>
+  <text class="small" x="627" y="415">access token</text>
+
+  <!-- Sandbox and nested runtime -->
+  <rect x="720" y="16" width="350" height="454" rx="18" fill="#dff6ef" stroke="#8bcabc"/>
+  <text class="heading teal" x="895" y="56">AI Sandbox</text>
+  <use xlink:href="#aca" x="785" y="63" width="44" height="44"/>
+  <use xlink:href="#docker" x="950" y="66" width="62" height="38"/>
+  <text class="small" x="807" y="125">ACA Sandboxes</text>
+  <text class="small" x="981" y="125">Docker Sandboxes</text>
+  <rect x="735" y="145" width="320" height="309" rx="14" fill="white" stroke="#8bcabc"/>
+  <text class="label teal" x="895" y="179">Dev container</text>
+  <text x="895" y="207">Code and build tools</text>
+  <rect x="751" y="228" width="288" height="210" rx="12" fill="#086554"/>
+  <text class="heading white" x="895" y="266">AHP Server</text>
+  <text class="small white" x="895" y="293">Checks the host token</text>
+  <rect x="767" y="311" width="256" height="111" rx="10" fill="#ecfdf7"/>
+  <text class="label teal" x="895" y="345">Coding Agent</text>
+  <use xlink:href="#copilot" x="809" y="353" width="36" height="36"/>
+  <use xlink:href="#acp" x="919" y="357" width="72" height="28"/>
+  <text class="small" x="827" y="407">Copilot</text>
+  <text class="small" x="955" y="407">via adapter</text>
+  <path d="M696 357h53m-45-7-8 7 8 7m37-14 8 7-8 7" class="pipe"/>
+
+  <!-- Outbound requests and example destinations -->
+  <rect x="1100" y="16" width="324" height="454" rx="18" fill="#f0f6fa" stroke="#b4cbd9"/>
+  <text class="heading" x="1262" y="56">AI Gateway</text>
+  <g class="pipe" stroke-width="2">
+    <path d="M1153 95l13-8 13 8v15l-13 8-13-8zM1153 95l13 8 13-8m-13 8v15"/>
+    <path d="M1153 141h26v11h-26zM1153 157h26v11h-26zM1159 146h1m-1 16h1"/>
+    <path d="M1159 196l-9 9 9 9m14-18 9 9-9 9m-4-22-6 26"/>
+  </g>
+  <g style="text-anchor:start">
+    <text style="text-anchor:start" x="1198" y="110">Microsoft Foundry</text>
+    <text style="text-anchor:start" x="1198" y="161">Self-hosted models</text>
+    <text style="text-anchor:start" x="1198" y="212">MCP tools</text>
+  </g>
+  <path class="pipe" d="M1262 302v-56m-8 9 8-9 8 9"/>
+  <rect x="1121" y="304" width="282" height="141" rx="14" fill="white" stroke="#63b9a4" stroke-width="2" stroke-dasharray="5 5"/>
+  <text class="heading teal" x="1262" y="346">Egress proxy</text>
+  <text x="1262" y="385">Allows approved requests</text>
+  <text x="1262" y="414">and adds credentials</text>
+  <path class="pipe" d="M1040 357h79m-10-8 10 8-10 8"/>
+
+  <!-- Proposed API key handoff, separate from the working managed identity flow -->
+  <path class="key" stroke-dasharray="2 8" d="M354 432h23q10 0 10 10v102q0 10 10 10h319"/>
+  <path class="key" d="M704 545l12 9-12 9"/>
+  <text class="label amber" x="551" y="537">Inject secrets</text>
+  <text class="small amber" x="551" y="585">Git credentials · Model API keys</text>
+  <rect x="720" y="521" width="350" height="123" rx="16" fill="#fff8eb" stroke="#c68c46" stroke-width="2" stroke-dasharray="5 5"/>
+  <g class="key" transform="translate(752 560)">
+    <rect width="45" height="45" rx="6"/><circle cx="21" cy="22" r="11"/>
+    <path d="M21 11v22M10 22h22M44 12h3m-3 20h3"/>
+  </g>
+  <text class="heading amber" x="916" y="574">Secret vault</text>
+  <text class="small" x="916" y="606">Sandbox group secrets</text>
+  <path class="key" stroke-dasharray="2 8" d="M1073 581h177q12 0 12-12V449"/>
+  <path class="key" d="M1254 460l8-11 8 11"/>
+  <text class="small amber" x="1165" y="537">Add secrets to</text>
+  <text class="small amber" x="1165" y="560">matching requests</text>
 </svg>

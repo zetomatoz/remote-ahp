@@ -6,9 +6,11 @@
 
 Think GitHub Codespaces, self-hosted and agent-native. Remote AHP brings together on-demand sandbox provisioning, enterprise identity and secure connectivity from any client that speaks the [Agent Host Protocol (AHP)](https://microsoft.github.io/agent-host-protocol/).
 
-![Remote AHP connects an AHP client to an AI sandbox. Identity providers supply access tokens. JSON-RPC travels over WSS on port 443 through private ingress to the AHP Server inside a dev container. No SSH needed.](docs/remote-ahp.svg)
+![Remote AHP provisions a sandbox and opens a secure WebSocket through an optional private endpoint. An AI gateway illustrates access to models and tools. The amber dotted path shows how the egress proxy could inject Git credentials or model API keys without exposing them to the sandbox.](docs/remote-ahp.svg)
 
-The built-in provider provisions Azure Container Apps sandboxes using Microsoft Entra ID. [Docker Sandboxes](https://www.docker.com/products/docker-sandboxes/) illustrates another platform you could integrate. [Any OIDC provider](docs/architecture.md#other-identity-providers) needs a gateway that trusts its issuer. [ACP](https://agentclientprotocol.com/) agents need a compatible host adapter.
+**Reading the diagram.** The built-in integration uses ACA Sandboxes and Microsoft Entra ID. For Microsoft Foundry, the [egress policy](packages/aca-provisioning/src/policy.ts) adds a managed identity token to approved requests. The amber dotted path shows a proposed way to handle Git credentials and model API keys. Remote AHP would save a [sandbox-group secret](https://sandboxes.azure.com/docs/sandboxes/sandbox/egress) so the proxy could add credentials to matching requests after they leave the sandbox.
+
+[Docker Sandboxes](https://www.docker.com/products/docker-sandboxes/), the AI gateway, self-hosted models and MCP tools illustrate other integrations. [Other OIDC providers](docs/architecture.md#other-identity-providers) need a gateway that trusts the issuer. [ACP](https://agentclientprotocol.com/) agents need a compatible host adapter.
 
 - **Prepare the remote environment.** [Create a sandbox](#sandboxes) from VS Code and let the extension install the Agent Host and configure its connection token. You can also [connect to an existing host](#connect) running a compatible agent harness.
 - **Authenticate both the developer and the connection.** On Azure Container Apps (ACA), Remote AHP obtains a Microsoft Entra access token for each connection. ACA checks the developer’s identity. The Agent Host verifies its own [connection token](docs/sandboxes.md#host-token-lifecycle).
