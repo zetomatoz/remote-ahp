@@ -1,5 +1,13 @@
 # Remote - AHP changelog
 
+## 0.8.0
+
+- Choose **Create from File...** for a trusted image-based `devcontainer.json` or a workspace profile with project files, Git, NuGet and model preferences. Both editions retain the original default container.
+- New ACA sandboxes verify the client key outside the developer container. The launcher no longer writes `~/host.key` or a credential-bearing startup log. Recreate old sandboxes to adopt the change.
+- Choose **Configure Sandbox Defaults...** in **Sandboxes...** to reuse an ACA group, Foundry account, managed identity and private VNet connection. Choose **Create with Other Settings...** for a one-time change.
+- Review cost, access, model use and automatic deletion before creation. **Show details** displays the Azure identifiers and network policy.
+- **Connect** explains which window runs the connection and where to chat.
+
 ## 0.7.0
 
 - Both editions support **Use Azure CLI for ACA**. Use an existing Azure CLI user session to provision, connect, reconnect and delete without registering a custom Entra application.

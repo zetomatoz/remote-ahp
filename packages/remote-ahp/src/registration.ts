@@ -2,20 +2,21 @@ import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 import { WebSocket, type RawData } from 'ws';
+import type { FoundryModel } from './target';
 
 const channel = 'ahp-root://';
 const protocol = '1.2.0';
 const provider = 'copilotcli';
 const modelSourceId = 'vscode.byok/copilotcli/customendpoint/ACA%20Foundry';
 
-function action(account: string) {
+function action(account: string, options?: FoundryModel) {
     const endpoint = {
         type: 'openai', wireApi: 'responses',
         baseUrl: `https://${account}.services.ai.azure.com/openai/v1`
     };
     const model = {
-        id: 'gpt-5-nano', name: 'ACA private nano', toolCalling: true,
-        maxInputTokens: 120000, maxOutputTokens: 4096, endpoint
+        id: options?.deployment ?? 'gpt-5-nano', name: options?.displayName ?? options?.deployment ?? 'ACA private nano',
+        toolCalling: true, maxInputTokens: options?.maxInputTokens ?? 120000, maxOutputTokens: options?.maxOutputTokens ?? 4096, endpoint
     };
     return {
         type: 'root/modelSourceRegisterRequested', provider, modelSourceId,
@@ -28,7 +29,7 @@ function action(account: string) {
 }
 
 // Only the dedicated contributor socket speaks AHP on behalf of the bridge.
-export async function register(socket: WebSocket, account: string, lifetime: AbortSignal) {
+export async function register(socket: WebSocket, account: string, lifetime: AbortSignal, model?: FoundryModel) {
     const signal = AbortSignal.any([lifetime, AbortSignal.timeout(45000)]);
     let sequence = 0;
     function request(method: string, params: object) {
@@ -67,7 +68,8 @@ export async function register(socket: WebSocket, account: string, lifetime: Abo
     socket.resume();
     const hello = await request('initialize', { channel, clientId: randomUUID(), protocolVersions: [protocol] });
     if (hello.protocolVersion !== protocol) throw Error();
-    const contribution = action(account);
+    const contribution = action(account, model);
+    const deployment = contribution.registration.definition.models[0].id;
     // A previous contributor can still be draining after disconnect. Rejoin only
     // our exact registration. A matching display name or source ID is insufficient.
     function matches(sources: Record<string, unknown>[] = []) {
@@ -87,7 +89,7 @@ export async function register(socket: WebSocket, account: string, lifetime: Abo
         const models = agents.filter(a => a.provider === provider).flatMap(a => a.models ?? []);
         if (snapshot.modelSources?.length && !matches(snapshot.modelSources)) throw Error();
         if (matches(snapshot.modelSources) &&
-            models.filter(m => /^modelsource~[a-f0-9]+\/gpt-5-nano$/.test(m.id)).length === 1) return;
+            models.filter(m => /^modelsource~[a-f0-9]+\/(.+)$/.exec(m.id)?.[1] === deployment).length === 1) return;
         await delay(500, undefined, { signal });
     }
 }

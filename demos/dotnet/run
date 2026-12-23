@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+if [[ -z ${ACA_GROUP_ID:-} ]]; then
+  echo "Set ACA_GROUP_ID to your existing public East US 2 sandbox group resource ID." >&2
+  exit 2
+fi
+for package in packages/remote-ahp packages/aca-provisioning demos/dotnet; do
+  if [[ ! -x "$package/node_modules/.bin/tsc" ]]; then
+    npm --prefix "$package" ci --ignore-scripts --no-audit --no-fund
+  fi
+  if [[ "$package" != demos/dotnet ]]; then npm --prefix "$package" run build --silent; fi
+done
+exec node demos/dotnet/check.mts "$@"

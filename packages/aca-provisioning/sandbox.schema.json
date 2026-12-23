@@ -1,0 +1,108 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Remote AHP workspace",
+  "description": "Create one sandbox in a group you select separately. Never include credentials here.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "version": { "const": 1 },
+    "diskImage": {
+      "description": "Boot the outer microVM using a public disk name or a private disk ID in this group.",
+      "default": { "name": "azure-dev" },
+      "type": "object",
+      "oneOf": [{ "required": ["name"] }, { "required": ["id"] }],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9.-]{0,62}$" },
+        "id": { "$ref": "#/definitions/id" }
+      }
+    },
+    "devcontainer": {
+      "description": "Relative path to an image-based devcontainer.json. Omit for the pinned base container.",
+      "type": "string",
+      "pattern": "^(?:\\.?[a-zA-Z0-9][\\w.-]*/)*\\.?devcontainer\\.json$"
+    },
+    "files": {
+      "description": "Relative files to copy into the container. No directory upload, globs, links or parent paths.",
+      "type": "array", "maxItems": 100, "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^\\.?[a-zA-Z0-9][\\w.-]*(?:/\\.?[a-zA-Z0-9][\\w.-]*){0,7}$" }
+    },
+    "copilot": {
+      "description": "Copilot CLI preferences in the developer container.",
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "includeCoAuthoredBy": { "type": "boolean", "default": true },
+        "disableAllHooks": { "type": "boolean", "default": true },
+        "effortLevel": { "enum": ["low", "medium", "high"] }
+      }
+    },
+    "model": {
+      "description": "Existing Responses deployment to register when Foundry is selected.",
+      "type": "object", "additionalProperties": false, "required": ["deployment"],
+      "properties": {
+        "deployment": { "type": "string", "pattern": "^[\\w][\\w.-]{0,63}$", "default": "gpt-5-nano" },
+        "displayName": { "type": "string", "pattern": "^[\\w .()-]{1,80}$" },
+        "maxInputTokens": { "type": "integer", "minimum": 1, "maximum": 2000000, "default": 120000 },
+        "maxOutputTokens": { "type": "integer", "minimum": 1, "maximum": 2000000, "default": 4096 }
+      }
+    },
+    "git": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "author": { "description": "Commit metadata only. Developer uses the signed-in caller's name and email.", "enum": ["agent", "developer"], "default": "agent" },
+        "agent": {
+          "type": "object", "additionalProperties": false, "required": ["name", "email"],
+          "properties": { "name": { "type": "string", "minLength": 1, "maxLength": 96 }, "email": { "type": "string", "format": "email" } }
+        },
+        "remote": {
+          "description": "Use one Git repository. Push access applies to all code in the sandbox.",
+          "type": "object", "additionalProperties": false, "required": ["provider", "organization", "repository", "access"],
+          "properties": {
+            "provider": { "enum": ["azureRepos", "github"] },
+            "organization": { "$ref": "#/definitions/segment" },
+            "repository": { "$ref": "#/definitions/segment" },
+            "access": { "enum": ["read", "push"] },
+            "project": { "$ref": "#/definitions/segment" },
+            "identityResourceId": { "$ref": "#/definitions/identity" },
+            "secretId": { "$ref": "#/definitions/segment" },
+            "secretKey": { "description": "Key name in an existing group secret. Never enter its value.", "type": "string", "pattern": "^[\\w.-]{1,96}$" }
+          },
+          "if": { "properties": { "provider": { "const": "azureRepos" } } },
+          "then": { "required": ["project", "identityResourceId"], "properties": { "secretId": false, "secretKey": false } },
+          "else": { "required": ["secretId", "secretKey"], "properties": { "project": false, "identityResourceId": false } }
+        }
+      }
+    },
+    "nuget": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "public": { "description": "Allow public NuGet package reads over HTTPS.", "type": "boolean", "default": false },
+        "azureArtifacts": {
+          "type": "object", "additionalProperties": false,
+          "required": ["organization", "project", "feed", "identityResourceId"],
+          "properties": {
+            "organization": { "$ref": "#/definitions/segment" },
+            "project": { "$ref": "#/definitions/segment" },
+            "feed": { "$ref": "#/definitions/segment" },
+            "identityResourceId": { "$ref": "#/definitions/identity" },
+            "projectId": { "$ref": "#/definitions/id" },
+            "feedId": { "$ref": "#/definitions/id" },
+            "downloadHosts": {
+              "description": "Exact package redirect hosts. No authentication headers are added.",
+              "type": "array", "maxItems": 8, "uniqueItems": true,
+              "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,61}[a-z0-9]\\.(?:blob\\.core\\.windows\\.net|vsblob\\.(?:vsassets\\.io|visualstudio\\.com))$" }
+            }
+          },
+          "dependencies": { "projectId": ["feedId"], "feedId": ["projectId"] }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "segment": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,95}$" },
+    "identity": { "type": "string", "description": "Full Azure resource ID of a user-assigned managed identity attached to this group." },
+    "id": { "type": "string", "pattern": "^[a-fA-F0-9]{8}-(?:[a-fA-F0-9]{4}-){3}[a-fA-F0-9]{12}$" }
+  }
+}

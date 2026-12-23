@@ -37,7 +37,7 @@ npm --prefix demos/vscode-aca ci --ignore-scripts
 ./demos/vscode-aca/run
 ```
 
-The [operator](src/demo.ts) supplies a subscription-bound `AzureCliCredential` for management. The [provisioning library](../../packages/aca-provisioning/) uses the [Azure Sandboxes SDK](https://sandboxes.azure.com/docs/sandboxes/quickstart/setup-typescript-sdk) to create the sandbox, install the pinned host, restrict egress and generate a random 32-byte key. It starts the host with `--connection-token-file` and reads back the protected port. Only then does the [operator](src/state.ts) write the matching `host.key` and `sessions.json`. The [workspace](../../packages/aca-provisioning/assets/setup.sh) lives inside the developer container. Everything in this sandbox is disposable.
+The [operator](src/demo.ts) supplies a subscription-bound `AzureCliCredential` for management. The [provisioning library](../../packages/aca-provisioning/) uses the [Azure Sandboxes SDK](https://sandboxes.azure.com/docs/sandboxes/quickstart/setup-typescript-sdk) to create the sandbox, install the pinned host, restrict egress and generate a random 32-byte key. It uploads a [verifier to the outer VM](../../docs/architecture.md#who-creates-the-host-key), starts Agent Host with a separate internal token and reads back the protected port. Only then does the [operator](src/state.ts) write the client-side `host.key` and `sessions.json` on the operator workstation for import. The [workspace](../../packages/aca-provisioning/assets/setup.sh) lives inside the developer container. Everything in this sandbox is disposable.
 
 ## Import and reconnect
 

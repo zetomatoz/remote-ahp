@@ -10,6 +10,12 @@ export type TokenProvider = (signal: AbortSignal) => Promise<string>;
 export const authModes = ['none', 'token', 'bearer'] as const;
 export type Auth = typeof authModes[number];
 export const isWebSocket = (target: string) => /^wss?:\/\//i.test(target);
+export interface FoundryModel {
+    deployment: string;
+    displayName?: string;
+    maxInputTokens?: number;
+    maxOutputTokens?: number;
+}
 export interface Host {
     target: string;
     auth?: Auth;
@@ -17,10 +23,11 @@ export interface Host {
     /** A locally provisioned session entry. Mutually exclusive with a map file. */
     assignment?: { sandbox_id: string; host: string } & ({ ip: string } | { network: 'public' });
     foundryAccount?: string;
+    foundryModel?: FoundryModel;
 }
 export type Destination =
     | { kind: 'direct'; url: string; auth: Auth }
-    | ({ kind: 'aca'; host: string; id: string; foundryAccount?: string } &
+    | ({ kind: 'aca'; host: string; id: string; foundryAccount?: string; foundryModel?: FoundryModel } &
         ({ network: 'private'; ip: string } | { network: 'public'; ip?: never }));
 
 function invalid(): never { throw Error('Invalid destination or session map.'); }
@@ -65,11 +72,11 @@ function session(text: string, name: string): Extract<Destination, {kind: 'aca'}
 }
 
 /** Validate CLI or editor input before asking for credentials or opening a map. */
-export function validateHost({ target, auth, sessionsFile, assignment, foundryAccount }: Host) {
+export function validateHost({ target, auth, sessionsFile, assignment, foundryAccount, foundryModel }: Host) {
     try {
         if (typeof target !== 'string') invalid();
         if (isWebSocket(target)) {
-            if (assignment !== undefined || sessionsFile !== undefined || foundryAccount !== undefined ||
+            if (assignment !== undefined || sessionsFile !== undefined || foundryAccount !== undefined || foundryModel !== undefined ||
                 /[?#@\\\s\x00-\x1f]/.test(target)) invalid();
             const url = new URL(target);
             if (!url.hostname || url.port === '0' || (auth !== undefined && !authModes.includes(auth))) invalid();
@@ -81,7 +88,14 @@ export function validateHost({ target, auth, sessionsFile, assignment, foundryAc
         }
         if (!alias.test(target) || auth !== undefined || (assignment !== undefined && sessionsFile !== undefined) ||
             (foundryAccount !== undefined && !/^[a-z][a-z0-9]{2,40}$/.test(foundryAccount))) invalid();
-        return { kind: 'aca', target, sessionsFile, assignment, foundryAccount } as const;
+        if (foundryModel !== undefined) {
+            const {deployment,displayName,maxInputTokens,maxOutputTokens} = foundryModel;
+            if (!foundryAccount || typeof deployment !== 'string' || !/^[\w][\w.-]{0,63}$/.test(deployment) ||
+                (displayName !== undefined && (typeof displayName !== 'string' || !/^[\w .()-]{1,80}$/.test(displayName))) ||
+                [maxInputTokens,maxOutputTokens].some(n => n !== undefined && (!Number.isSafeInteger(n) || n < 1 || n > 2_000_000))) invalid();
+            foundryModel = Object.freeze({ deployment, displayName, maxInputTokens, maxOutputTokens });
+        }
+        return { kind: 'aca', target, sessionsFile, assignment, foundryAccount, foundryModel } as const;
     } catch { return invalid(); }
 }
 
@@ -93,7 +107,7 @@ export function resolveHost(host: Host): Destination {
             ? readFileSync(route.sessionsFile ?? join(homedir(), '.config', 'remote-ahp', 'sessions.json'), 'utf8')
             : JSON.stringify({ [route.target]: route.assignment });
         const result = session(text, route.target);
-        return { ...result, foundryAccount: route.foundryAccount };
+        return { ...result, foundryAccount: route.foundryAccount, ...(route.foundryModel && { foundryModel: route.foundryModel }) };
     } catch { return invalid(); }
 }
 

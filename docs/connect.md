@@ -149,7 +149,7 @@ flowchart TB
 
 This example follows a saved ACA assignment. The bridge never replays an interrupted command. See the [host token lifecycle](sandboxes.md#host-token-lifecycle) for the difference between a local token and a host key.
 
-When you restart the bridge, the local URL changes. Have the client read the new URL. To rotate a host key, update the running host and supply the matching replacement key to the bridge. Deleting a local copy alone leaves the remote credential valid.
+When you restart the bridge, the local URL changes. Have the client read the new URL. For [self-service sandboxes](sandboxes.md#host-token-lifecycle), export your work and recreate the sandbox to replace its host key. For other hosts, coordinate rotation with the operator. Deleting a local copy alone leaves the remote credential valid.
 
 ### VS Code example
 
@@ -171,7 +171,7 @@ A VM managed identity is separate from both the desktop public client applicatio
 
 ## Foundry
 
-Leave Foundry blank if the Agent Host already provides models. For the reference sandbox, supply the Foundry account name in the import dialog or use `--foundry-account NAME` with a named CLI connection. The [contributor](../packages/remote-ahp/src/registration.ts) negotiates AHP 1.2.0 and registers the specific Copilot CLI `gpt-5-nano` Responses endpoint. It accepts an empty host or exactly the same registration on reconnect. It rejects conflicting model sources. Keep the contributor connected.
+Leave Foundry blank if the Agent Host already provides models. For the reference sandbox, supply the Foundry account name in the import dialog or use `--foundry-account NAME` with a named CLI connection. The [contributor](../packages/remote-ahp/src/registration.ts) negotiates AHP 1.2.0 and registers a Responses deployment with Copilot CLI. The default deployment is `gpt-5-nano`. To override it, use `--foundry-account NAME --foundry-deployment DEPLOYMENT` or set `model.deployment` in the [sandbox profile](workspace-profiles.md). Reuse the same model settings on reconnect. It accepts an empty host or exactly the same registration on reconnect. It rejects conflicting model sources. Keep the contributor connected.
 
 The sandbox egress policy supplies the managed identity. No model key or user ingress bearer belongs in the model configuration.
 

@@ -22,14 +22,22 @@ async function verify(path, edition) {
     assert.ok(commands.some(item => item.command === prefix + 'sandboxes'));
     assert.ok(commands.some(item => item.command === prefix + 'useAzureCli'));
     assert.ok(Object.keys(configuration.properties).every(key => key.startsWith(prefix)));
+    for (const key of ['groupResourceId', 'foundryAccount', 'managedIdentity', 'vnetConnection', 'workspaceProfile']) {
+        const setting = configuration.properties[prefix + 'sandboxes.aca.' + key];
+        assert.equal(setting.scope, 'machine');
+        assert.equal(setting.type, 'string');
+        assert.equal(setting.default, '');
+    }
     assert.equal(identity.Publisher, manifest.publisher);
     assert.equal(identity.Id, manifest.name);
     assert.equal(identity.Version, version);
     assert.equal(identity.TargetPlatform, undefined);
     const files = await readZip(path, name => /\.(?:[cm]?js|node)$/.test(name) || name.startsWith('extension/out/assets/'));
-    const assets = ['bootstrap-hosts.txt', 'resolve.sh', 'setup.sh', 'stage-host.sh', 'start.sh'];
+    const assets = ['bootstrap-hosts.txt', 'configure.sh', 'resolve.sh', 'setup.sh', 'stage-host.sh', 'start.sh'];
     assert.deepEqual([...files.keys()].sort(), ['extension/out/extension.js', 'extension/out/sandboxes/aca.js',
-        ...assets.map(name => 'extension/out/assets/' + name)].sort());
+        'extension/out/sandboxes/ingress.js', ...assets.map(name => 'extension/out/assets/' + name)].sort());
+    assert.ok(files.get('extension/out/sandboxes/ingress.js').equals(
+        readFileSync(join(__dirname, '../../packages/aca-provisioning/dist/ingress.js'))));
     for (const asset of assets) {
         assert.ok(files.get('extension/out/assets/' + asset).equals(
             readFileSync(join(__dirname, '../../packages/aca-provisioning/assets', asset))));

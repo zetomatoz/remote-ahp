@@ -23,6 +23,8 @@ Start with VS Code desktop 1.151 or later and a running Agent Host. The extensio
 3. In the new Agents window, select **Remote - AHP** in the environment picker, then choose a folder on the host. Check the model and permissions before sending a request.
 4. Keep the original window open. When you're done, close Agents and run **Remote-AHP: Disconnect** in the original window.
 
+**Why two windows?** The original window runs Remote AHP and maintains the connection. The [Agents window](docs/sandboxes.md#why-does-connect-open-another-window) uses a temporary profile to find that connection without changing your regular editor settings. Chat and approve commands there. Both windows use the same remote workspace.
+
 ## Save a host
 
 Add an entry to your local **User Settings (JSON)**. This example prompts for a bearer token on first use and lets you decide whether to save it.
@@ -43,7 +45,11 @@ Run **Remote-AHP: Check Microsoft Sign-in for ACA** with the account authorized 
 
 If your build includes **Remote-AHP: Use Azure CLI for ACA**, you can [select an existing Azure CLI session](docs/setup.md#azure-cli) instead. Each sandbox keeps its original sign-in method for reconnect and deletion.
 
-**Create your own workspace** with [Remote-AHP: Sandboxes...](docs/setup.md#sandboxes) in an approved East US 2 group. Review the billable plan and choose **Connect**. The extension saves the key directly in Secret Storage. Follow the [walkthrough](docs/sandboxes.md) to verify reconnect after reload and delete the sandbox. Disconnect leaves the workspace running.
+**Create your own workspace** with [Remote-AHP: Sandboxes...](docs/setup.md#sandboxes) in an approved East US 2 group. Use **Configure Sandbox Defaults...** to [set the group and optional Foundry identity once](docs/setup.md#sandbox-defaults). Choose **Create Sandbox...** and review who can connect, which model service the sandbox can call and when Azure will delete it. **Show details** lets you check the Azure IDs before approving the cost.
+
+**Bring a dev container.** Choose **Create from File...** and select a trusted image-based `devcontainer.json`. For a project with files, Git, packages and model settings, choose a [sandbox profile](../../docs/workspace-profiles.md) such as the [.NET sample](../../demos/dotnet/). With no profile, the original base image remains the default. Newly created workspaces validate the host key outside the developer container.
+
+After setup, choose **Connect**. The extension saves the key directly in Secret Storage. Follow the [walkthrough](docs/sandboxes.md) to verify reconnect after reload and delete the sandbox. Disconnect leaves the workspace running.
 
 ### Use an assignment from your operator
 

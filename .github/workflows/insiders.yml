@@ -33,6 +33,11 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - run: npm --prefix extensions/vscode ci --ignore-scripts
+      - name: Rebuild the sandbox listener for the VSIX integrity check
+        working-directory: packages/aca-provisioning
+        run: |
+          npm ci --ignore-scripts
+          npm run build
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: remote-ahp-vscode-insiders

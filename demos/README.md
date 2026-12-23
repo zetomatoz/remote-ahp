@@ -1,9 +1,10 @@
 # Remote AHP demos
 
-Both variants prepare a disposable Linux sandbox with Agent Host, Copilot CLI and an intentional [HTTP test failure](shared/fixture/anonymous-get.mjs). Connect with the standard [VS Code extension](../extensions/vscode/). The launcher never opens a second bridge.
+Use [.NET](dotnet/) for workspace profiles, public NuGet, an edit over AHP and a local commit. The two VS Code variants use Copilot CLI and an intentional [HTTP test failure](shared/fixture/anonymous-get.mjs). Connect to those with the standard [VS Code extension](../extensions/vscode/).
 
 | Demo | Operator creates | Connection |
 | --- | --- | --- |
+| [.NET 10](dotnet/) | One labelled sandbox in an existing public group | Scripted bridge test with Azure CLI sign-in or manual VS Code creation from a file |
 | [Public ACA](vscode-aca/) | Temporary group, sandbox group, identity, Foundry deployment and sandbox | Public East US 2 ingress protected by Entra and a host key |
 | [Private ACA](vscode-aca/private-networking/) | One labelled sandbox in an existing test foundation | Private DNS, routed TCP 443, Entra and a host key |
 

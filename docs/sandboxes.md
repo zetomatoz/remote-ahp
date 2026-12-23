@@ -30,6 +30,8 @@ The [provider registry](../extensions/vscode/src/sandboxes.ts) loads management 
 
 Azure Container Apps (ACA) is the first provider. In VS Code, run **Remote-AHP: Sandboxes...** and follow the [walkthrough](../extensions/vscode/docs/sandboxes.md). Your platform team supplies an existing East US 2 group, networking, permissions and any optional model deployment. Creation is billable.
 
+The VS Code adapter reads [sandbox defaults](../extensions/vscode/docs/setup.md#sandbox-defaults) from user settings only. It checks the group in Azure each time, derives public or private access from the group and resolves any configured managed identity against the group's current attachments. The summary and **Show details** describe the same plan. Only explicit approval starts creation. Reconnect and deletion use the original saved assignment and ownership record, even if the defaults have changed.
+
 ```mermaid
 flowchart TB
     ext["VS Code extension<br/>Commands, progress, SecretStorage"]
@@ -41,7 +43,7 @@ flowchart TB
     host["Sandbox<br/>Agent Host and workspace"]
     ext -.->|Sandboxes · ACA adapter| setup
     ops -->|Current demo operator| setup
-    setup -->|Install host and key| host
+    setup -->|Install host and stage key verifier| host
     setup -->|Configure and read back policy| port
     ext -->|Host credential callback| cli
     client <-->|Loopback WebSocket| cli
@@ -58,49 +60,26 @@ Both routes restrict the port to the intended developer. The identity used to ma
 
 ## Host token lifecycle
 
-ACA uses three credentials. The **host key** lasts across connections. The bridge requests a current **Entra access token** for each upstream WebSocket. A fresh **local token** protects each bridge launch.
+The developer needs one saved **host key** and a valid **Entra sign-in**. The bridge creates its own temporary local token. The VM creates an internal token for the hop to Docker. The last two are handled automatically.
 
 ```mermaid
-sequenceDiagram
-    participant P as ACA provisioner
-    participant H as Agent Host
-    participant G as ACA ingress
-    participant V as VS Code
-    participant S as Secret Storage
-    P->>H: Install random host key and start with ingress closed
-    H-->>P: Ready
-    P->>G: Restrict port to the developer and read back policy
-    alt Policy and endpoint verified
-        P->>V: Deliver assignment and key via saveKey
-        V->>S: Save key for the verified destination
-    else Verification fails
-        P->>P: Attempt cleanup and retain record if unconfirmed
-    end
+flowchart TB
+    provision["Provisioning library generates a random host key"] -->|SHA-256 verifier only| listener["Unprivileged listener in the sandbox VM"]
+    listener -->|Check that Agent Host accepts a separate internal token| docker["Agent Host in ahp-workspace"]
+    docker --> ready["Publish port and verify the Entra policy"]
+    ready -->|After verification| save["Save the original key in VS Code Secret Storage"]
+    save -->|Connect or reconnect| bridge["Bridge loads the key for this destination"]
+    bridge -->|WSS with Entra bearer and host key| ingress["ACA checks the developer"]
+    ingress --> check["Listener compares the presented key with the verifier"]
+    check -->|New upgrade with the internal token| active["AHP session"]
 ```
 
-The provisioner generates a random 32-byte key and installs it in a restricted file outside the checkout. The host reads it through `--connection-token-file`. Code running as the host user can read that file. Use separate sandboxes for different trust boundaries. Self-service setup writes no host key file on the workstation.
+1. **Create.** The library uses [the selected disk and developer container](workspace-profiles.md). It generates the client key after setup. It uploads a verifier to the outer VM and starts a listener that keeps this verifier in memory.
+2. **Store.** For self-service creation the extension receives the client key through a callback and saves it in Secret Storage. No `host.key` handoff file is needed on either computer. The sandbox gets a different internal credential through standard input. The launcher discards the Agent Host startup banner.
+3. **Connect.** The extension checks the saved sandbox ID, exact hostname and private IP where applicable. The bridge sends the key in `tkn` and a current Entra token in the HTTP upgrade. The listener replaces the key before opening the internal WebSocket.
+4. **Reconnect.** The same saved sandbox uses the original provider and account. The next bridge gets a new [local token](architecture.md#local-token-security). Changing the profile does not run setup again.
 
-```mermaid
-sequenceDiagram
-    participant C as AHP client
-    participant B as VS Code bridge
-    participant S as Secret Storage
-    participant G as ACA ingress
-    participant H as Agent Host
-    loop Each launch or reconnect
-        B->>B: Validate saved sandbox and destination
-        B->>S: Request matching host key
-        S-->>B: Saved key
-        B-->>C: New loopback endpoint and local token
-        C->>B: Open local WebSocket
-        B->>G: Secure upgrade with current Entra bearer and host key
-        G->>H: Forward authorized upgrade
-        H-->>B: Accept matching host key
-        B->>B: On Disconnect, close sockets and invalidate local token
-    end
-```
-
-The extension checks the sandbox ID, hostname and private address where applicable before reusing a key. Reconnect uses the original sign-in method and account. A changed destination or identity stops the attempt. See [local token security](architecture.md#local-token-security) for how the client receives the temporary credential.
+This design applies to newly provisioned workspaces. Older sandboxes can still contain `~/host.key` and `~/host.log`. An agent running as the owner can read those files. Export work and recreate the sandbox to switch. See [the authentication boundary](architecture.md#who-creates-the-host-key) and [the two filesystems](architecture.md#where-the-workspace-lives) for what users with privileged VM access can do.
 
 ### Operator handoff and rotation
 

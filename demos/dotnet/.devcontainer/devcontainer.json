@@ -1,0 +1,12 @@
+{
+  // Official .NET 10 Noble (2-10.0-noble), pinned for the ACA Linux/amd64 VM.
+  "name": "Hello from ACA (.NET 10)",
+  "image": "mcr.microsoft.com/devcontainers/dotnet@sha256:bede95ba8a99f3ce22a5dec196a1e01acc4accd26ccb9d463cce94a3ad186bdc",
+  "remoteUser": "acadev",
+  "workspaceFolder": "/workspace",
+  "containerEnv": {
+    "DOTNET_NOLOGO": "true",
+    "DOTNET_CLI_TELEMETRY_OPTOUT": "true"
+  },
+  "postCreateCommand": "if [ -f Hello.csproj ]; then dotnet restore Hello.csproj --source https://api.nuget.org/v3/index.json; fi"
+}

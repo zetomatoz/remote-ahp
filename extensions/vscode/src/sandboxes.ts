@@ -8,34 +8,41 @@ import type { Assignment } from './importWorkspace';
 // Providers own platform prompts, authorization, provisioning and rollback. Only
 // built-in modules can receive the callbacks. Never load code from a workspace.
 export interface SandboxProvider {
-    prepare(signal: AbortSignal, report: (phase: string) => void): Promise<SandboxPlan | undefined>;
+    prepare(signal: AbortSignal, report: (phase: string) => void, defaults: SandboxDefaults): Promise<SandboxPlan | undefined>;
     remove(recovery: unknown, signal: AbortSignal): Promise<void>;
 }
 export interface SandboxPlan {
+    summary: string;
     detail: string;
     approve: string;
     create(hooks: {
         signal: AbortSignal;
         report: (message: string) => void;
         checkpoint: (recovery: object, description: string) => Promise<void>;
-        saveKey: (host: { assignment: NonNullable<Host['assignment']>; foundryAccount?: string } |
+        saveKey: (host: { assignment: NonNullable<Host['assignment']>; foundryAccount?: string; foundryModel?: Host['foundryModel'] } |
             { target: string; auth: 'token' | 'bearer' }, key: string,
             identity?: SandboxIdentity) => Promise<void>;
         rolledBack: () => Promise<void>;
     }): Promise<void>;
 }
 
+export type SandboxDefaults = Readonly<Record<string, string | undefined>>;
 interface Adapter {
     id: string;
     name: string;
+    settings: string[];
     load(context: vscode.ExtensionContext): SandboxProvider;
 }
 
 const providers: Adapter[] = [
-    { id: 'aca', name: 'Azure Container Apps', load: context => {
-        const module: typeof import('./sandboxes/aca') = require('./sandboxes/aca.js');
-        return module.aca(context);
-    } }
+    {
+        id: 'aca', name: 'Azure Container Apps',
+        settings: ['groupResourceId', 'foundryAccount', 'managedIdentity', 'vnetConnection', 'workspaceProfile'],
+        load(context) {
+            const module: typeof import('./sandboxes/aca') = require('./sandboxes/aca.js');
+            return module.aca(context);
+        }
+    }
 ];
 
 const prefix = 'remote-ahp.sandbox.v1.';
@@ -78,7 +85,39 @@ async function clear(context: vscode.ExtensionContext, id: string) {
     await context.globalState.update(id, undefined);
 }
 
-async function create(context: vscode.ExtensionContext, adapter: Adapter, taken: Set<string>, signal: AbortSignal,
+function creationChoices(adapter: Adapter, config: vscode.WorkspaceConfiguration) {
+    const defaults: Record<string, string> = {};
+    for (const key of adapter.settings) {
+        // Workspace and folder settings must never choose a billable destination or inference identity.
+        const value = config.inspect<unknown>('sandboxes.' + adapter.id + '.' + key)?.globalValue;
+        if (typeof value === 'string' && value.trim()) defaults[key] = value.trim();
+    }
+    const manual = { description: adapter.name, adapter, defaults: {} };
+    if (!Object.keys(defaults).length) return [{ ...manual, label: 'Create Sandbox...' }];
+    return [
+        { ...manual, label: 'Create Sandbox...', description: adapter.name + ' · Use defaults', defaults },
+        { ...manual, label: 'Create with Other Settings...' }
+    ];
+}
+
+async function confirm(name: string, plan: SandboxPlan, signal: AbortSignal) {
+    const more = 'Show details';
+    const back = 'Back to summary';
+    while (!signal.aborted) {
+        const action = await vscode.window.showWarningMessage('Create billable sandbox “' + name + '”?', {
+            modal: true, detail: plan.summary + '\nVS Code saves the host key in Secret Storage so you can reconnect.'
+        }, plan.approve, more);
+        if (action === plan.approve) return true;
+        if (action !== more || signal.aborted) return false;
+        if (await vscode.window.showInformationMessage('Sandbox details for “' + name + '”', {
+            modal: true, detail: plan.detail
+        }, back) !== back) return false;
+    }
+    return false;
+}
+
+async function create(context: vscode.ExtensionContext, adapter: Adapter, defaults: SandboxDefaults,
+    connectionHint: string, taken: Set<string>, signal: AbortSignal,
     report: (message: string) => void) {
     const validate = (name: string) => !/^[a-z0-9][a-z0-9-]{0,62}$/.test(name) ?
         'Use 1–63 lowercase letters, numbers or hyphens starting with a letter or number.' :
@@ -88,13 +127,8 @@ async function create(context: vscode.ExtensionContext, adapter: Adapter, taken:
         value: adapter.id + '-' + randomUUID().slice(0, 8)
     });
     if (!name || validate(name)) return;
-    const plan = await adapter.load(context).prepare(signal, report);
-    if (!plan) return;
-    signal.throwIfAborted();
-    const approved = await vscode.window.showWarningMessage('Create billable sandbox “' + name + '”?', {
-        modal: true, detail: plan.detail + '\nSave the verified Agent Host key in VS Code Secret Storage. Disconnect leaves the sandbox running.'
-    }, plan.approve);
-    if (approved !== plan.approve) return;
+    const plan = await adapter.load(context).prepare(signal, report, defaults);
+    if (!plan || !await confirm(name, plan, signal)) return;
     signal.throwIfAborted();
     const id = prefix + randomUUID();
     let entry: SandboxRecord | undefined;
@@ -126,18 +160,22 @@ async function create(context: vscode.ExtensionContext, adapter: Adapter, taken:
     if (!host || !entry) throw Error();
     await context.globalState.update(id, { ...entry, host });
     const action = 'Connect';
-    if (await vscode.window.showInformationMessage('Sandbox “' + name + '” is provisioned.', {
-        modal: true, detail: 'Connect now or choose this sandbox later in Connect to Host.'
+    if (await vscode.window.showInformationMessage('Sandbox “' + name + '” is ready.', {
+        modal: true, detail: connectionHint + '\n\nTo reconnect later, select “' + name + '” in Connect to Host.'
     }, action) === action) return host;
 }
 
 export async function sandboxes(context: vscode.ExtensionContext, others: Host[], controller: AbortController,
-    createIssue?: string): Promise<SandboxHost | undefined> {
+    client: { namespace: string; connectionHint: string }, createIssue?: string): Promise<SandboxHost | undefined> {
     const all = records(context);
+    const config = vscode.workspace.getConfiguration(client.namespace);
     const items = [
-        ...providers.map(adapter => ({ label: 'Create Sandbox...', description: adapter.name, adapter })),
+        ...providers.flatMap(adapter => creationChoices(adapter, config)),
         ...all.map(({id, entry}) => ({ label: entry.name, description: entry.host ? 'Provisioned' : 'Cleanup required',
-            detail: entry.description, id, entry }))
+            detail: entry.description, id, entry })),
+        { label: 'Configure Sandbox Defaults...', settings: true },
+        ...providers.map(adapter => ({ label: 'Create from File...', description: 'devcontainer.json or sandbox.json',
+            adapter, defaults: creationChoices(adapter, config)[0].defaults, fromFile: true }))
     ];
     const choice = await vscode.window.showQuickPick(items, { title: 'Sandboxes', placeHolder: 'Create or manage a sandbox in this profile' });
     if (!choice) return;
@@ -145,18 +183,29 @@ export async function sandboxes(context: vscode.ExtensionContext, others: Host[]
     let phase = 'checking the platform and sign-in';
     try {
         signal.throwIfAborted();
+        if ('settings' in choice) {
+            await vscode.commands.executeCommand('workbench.action.openSettings', client.namespace + '.sandboxes');
+            return;
+        }
         if ('adapter' in choice) {
             if (createIssue) {
                 void vscode.window.showErrorMessage(createIssue);
                 return;
             }
             const taken = new Set([...others.map(host => host.target), ...all.map(({entry}) => entry.name)]);
+            let defaults: SandboxDefaults = choice.defaults;
+            if ('fromFile' in choice) {
+                const files = await vscode.window.showOpenDialog({ title: 'Select a trusted devcontainer.json or sandbox.json',
+                    canSelectMany: false, filters: { 'Workspace profiles': ['json','jsonc'] } });
+                if (!files?.length || files[0].scheme !== 'file') return;
+                defaults = { ...defaults, workspaceProfile: files[0].fsPath };
+            }
             return await vscode.window.withProgress({
                 location: vscode.ProgressLocation.Notification, title: 'Create Sandbox', cancellable: true
             }, async (progress, token) => {
                 const subscription = token.onCancellationRequested(() => controller.abort());
                 try {
-                    return await create(context, choice.adapter, taken, signal, message => {
+                    return await create(context, choice.adapter, defaults, client.connectionHint, taken, signal, message => {
                         phase = message;
                         progress.report({ message });
                     });
@@ -166,7 +215,7 @@ export async function sandboxes(context: vscode.ExtensionContext, others: Host[]
         const { id, entry } = choice;
         const remove = 'Delete Sandbox...';
         const operation = await vscode.window.showQuickPick(entry.host ? ['Connect', remove] : [remove],
-            { title: 'Manage ' + entry.name, placeHolder: entry.description });
+            { title: 'Manage ' + entry.name, placeHolder: entry.host ? client.connectionHint : entry.description });
         if (!operation) return;
         if (operation === 'Connect') return entry.host;
         const action = 'Delete Sandbox';

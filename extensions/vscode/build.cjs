@@ -21,6 +21,7 @@ const provider = buildSync({
     define: { ...options.define, 'import.meta.url': 'providerUrl' }
 });
 mkdirSync('out/assets', { recursive: true });
+copyFileSync('../../packages/aca-provisioning/dist/ingress.js', 'out/sandboxes/ingress.js');
 for (const file of require('./package.json').files.filter(file => file.startsWith('out/assets/'))) {
     copyFileSync(join('../../packages/aca-provisioning/assets', basename(file)), file);
 }

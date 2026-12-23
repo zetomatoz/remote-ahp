@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-for package in packages/remote-ahp extensions/vscode packages/aca-provisioning demos/vscode-aca; do
+for package in packages/remote-ahp packages/aca-provisioning extensions/vscode demos/vscode-aca demos/dotnet; do
   npm --prefix "$package" ci --ignore-scripts
 done

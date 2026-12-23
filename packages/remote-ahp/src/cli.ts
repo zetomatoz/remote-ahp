@@ -6,7 +6,7 @@ import { connect, ingressScope } from './index';
 import { createProfile, settings } from './profile';
 import type { Auth } from './target';
 
-const usage = `remote-ahp connect NAME [--sessions-file PATH] [--foundry-account NAME] [--identity UUID]
+const usage = `remote-ahp connect NAME [--sessions-file PATH] [--foundry-account NAME] [--foundry-deployment ID] [--identity UUID]
 remote-ahp connect URL [--auth none|token|bearer]
 Delivery: --vscode (default), --stdio or --endpoint-file PATH
 Supply the host credential on redirected stdin. Use a private pipe for --stdio.`;
@@ -47,7 +47,7 @@ async function main([command, target, ...args]: string[]) {
         if (['--stdio','--vscode'].includes(key)) flags.set(key, 'true');
         else {
             const value = args.shift();
-            if (!value || value.startsWith('--') || !['--sessions-file','--foundry-account','--auth','--identity','--endpoint-file'].includes(key)) throw Error();
+            if (!value || value.startsWith('--') || !['--sessions-file','--foundry-account','--foundry-deployment','--auth','--identity','--endpoint-file'].includes(key)) throw Error();
             flags.set(key, value);
         }
     }
@@ -66,7 +66,8 @@ async function main([command, target, ...args]: string[]) {
     let azure: { getToken(scope: string, options: { abortSignal: AbortSignal }): Promise<{ token: string }> } | undefined;
     const bridge = await connect({
         target, auth: flags.get('--auth') as Auth | undefined,
-        sessionsFile: flags.get('--sessions-file'), foundryAccount: flags.get('--foundry-account')
+        sessionsFile: flags.get('--sessions-file'), foundryAccount: flags.get('--foundry-account'),
+        foundryModel: flags.has('--foundry-deployment') ? { deployment: flags.get('--foundry-deployment')! } : undefined
     }, {
         credential, signal: stop.signal, log: event => console.error('remote-ahp:', event),
         async accessToken(signal) {

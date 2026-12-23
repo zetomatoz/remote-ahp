@@ -8,6 +8,7 @@ const { mkdtempSync, readFileSync, writeFileSync, rmSync } = require('node:fs');
 const { syncBuiltinESMExports } = require('node:module');
 const { WebSocket, WebSocketServer } = require('../../../packages/remote-ahp/node_modules/ws');
 const { adapter } = require('./editor.cjs');
+const { createHash } = require('node:crypto');
 
 const tenant = 'aaaaaaaa-1111-4111-8111-111111111111', principal = 'bbbbbbbb-2222-4222-8222-222222222222';
 const subscription = 'cccccccc-3333-4333-8333-333333333333', id = 'dddddddd-4444-4444-8444-444444444444';
@@ -68,6 +69,12 @@ function setup(t, insiders = false) {
     const ui = adapter(t, insiders);
     const { editor, messages, state } = ui;
     const session = { account, progress:[], approvals:[], requests:[], uploads:[], deleted:0, created:0 };
+    const store = ui.context.secrets.store;
+    ui.context.secrets.store = (key,value) => {
+        if (session.verifier) assert.equal(createHash('sha256').update(value).digest('hex'),session.verifier);
+        session.key = value;
+        return store(key,value);
+    };
     const info = { id:group, location:'eastus2', properties:{provisioningState:'Succeeded'} };
     const records = () => [...state.entries()].filter(([key]) => key.startsWith('remote-ahp.sandbox.')).map(([,v])=>v);
     const record = () => records()[0];
@@ -79,14 +86,25 @@ function setup(t, insiders = false) {
     editor.window.withProgress = (_, run) => run({ report: ({message}) => session.progress.push(message) },{
         onCancellationRequested(fn) { session.cancel = fn; return { dispose() {} }; }
     });
-    editor.window.showWarningMessage = (message, options, action) => {
+    editor.window.showWarningMessage = (message, options, action, more) => {
         assert.ok(options.modal);
-        session.approvals.push({message, detail:options.detail, action});
+        session.approvals.push({message, detail:options.detail, action, more});
+        if (session.inspectDetails) {
+            session.inspectDetails = false;
+            return more;
+        }
         return session.decline ? undefined : action;
     };
     editor.window.showInformationMessage = (message, options, action) => {
         messages.push(message);
-        if (action === 'Connect') assert.ok(options.modal);
+        if (action === 'Back to summary') {
+            session.details = options.detail;
+            return session.cancelDetails ? undefined : action;
+        }
+        if (action === 'Connect') {
+            assert.ok(options.modal);
+            session.handoff = options.detail;
+        }
         if (session.connect) return action;
     };
     editor.authentication.onDidChangeSessions = () => ({dispose() {}});
@@ -101,10 +119,11 @@ function setup(t, insiders = false) {
     };
     t.mock.method(globalThis,'fetch',async (url,options) => {
         assert.equal(options.redirect,'error');
-        const user = url === 'https://graph.microsoft.com/v1.0/me?$select=id';
+        const user = url === 'https://graph.microsoft.com/v1.0/me?$select=id' ||
+            url === 'https://graph.microsoft.com/v1.0/me?$select=id,displayName,mail,userPrincipalName';
         if (!user) assert.equal(url,'https://management.azure.com'+group+'?api-version=2026-07-01');
         assert.ok(options.headers.Authorization==='Bearer synthetic-'+(user?graph:arm));
-        return {ok:!session.deny, json:async()=>user ? { id:principal } : info};
+        return {ok:!session.deny, json:async()=>user ? { id:principal, displayName:'Ada Dev', mail:'ada@example.org' } : info};
     });
 
     // Exercise the packaged provider and real SDK pipeline. Replace only
@@ -145,8 +164,10 @@ function setup(t, insiders = false) {
         if (path.endsWith('/files')) {
             const name = url.searchParams.get('path').split('/').at(-1);
             session.uploads.push(name);
-            if (name==='host.key') session.key = data.toString();
-            else assert.ok(data.length > 150);
+            assert.notEqual(name,'host.key');
+            if (name==='host.sha256') session.verifier = data.toString();
+            else if (name==='runtime.json') session.runtime = JSON.parse(data.toString());
+            else assert.ok(data.length > 0);
             return {success:true,bytesWritten:data.length};
         }
         if (path.endsWith('/ports')) return {ports};
@@ -204,7 +225,7 @@ function setup(t, insiders = false) {
         await manage(0);
     }
     t.after(()=>{
-        const printed = JSON.stringify([messages,[...state],session.approvals,session.progress]);
+        const printed = JSON.stringify([messages,[...state],session.approvals,session.details,session.handoff,session.progress]);
         assert.ok(!printed.includes('synthetic-') && !printed.includes('private diagnostic') && !printed.includes('unit.eastus2'));
         if (session.key) assert.ok(!printed.includes(session.key));
     });
@@ -217,9 +238,19 @@ for (const insiders of [false,true]) test('packaged Sandboxes provisions and del
     await create();
     assert.deepEqual(session.requests.slice(0,4),[ingress,graph,arm,management]);
     assert.match(session.approvals[0].action,/public/);
-    assert.ok(session.approvals[0].detail.includes(principal));
+    const preview = session.approvals[0];
+    assert.match(preview.message,/billable/);
+    assert.match(preview.detail,/Public internet address.*Entra allows only Developer/);
+    assert.match(preview.detail,/No model/);
+    assert.match(preview.detail,/15 idle minutes.*one hour after creation.*Disconnect/);
+    assert.match(preview.detail,/Secret Storage/);
+    assert.equal(preview.more,'Show details');
+    assert.ok(![principal,subscription,tenant].some(value=>preview.detail.includes(value)));
+    assert.match(session.handoff,insiders?/in this Agents window/:/separate Agents window.*Keep this window open/);
     assert.deepEqual(session.progress.slice(-4),['creation','host setup','ingress verification','credential storage']);
-    assert.deepEqual(session.uploads,['setup.sh','stage-host.sh','start.sh','resolve.sh','host.key']);
+    assert.deepEqual(session.uploads,['runtime.json','ingress.mjs','setup.sh','stage-host.sh','configure.sh','start.sh','resolve.sh','host.sha256']);
+    assert.match(session.runtime.image,/devcontainers\/base@sha256:/);
+    assert.equal(session.runtime.user,'acadev');
     assert.equal(record().host.name,'work');
     assert.equal(record().host.assignment.sandbox_id,id);
     assert.ok(secrets.size===1 && secrets.get(record().savedKey)===session.key);
@@ -410,6 +441,191 @@ test('a cancelled VS Code sign-in cannot finish later or start a concurrent crea
 
 const preference = 'remote-ahp.microsoftConfig';
 const selected = {provider:'azureCli',tenant,subscriptionId:subscription,user:'dev@example.org'};
+const groupSetting = 'sandboxes.aca.groupResourceId', accountSetting = 'sandboxes.aca.foundryAccount';
+const identitySetting = 'sandboxes.aca.managedIdentity', vnetSetting = 'sandboxes.aca.vnetConnection';
+const profileSetting = 'sandboxes.aca.workspaceProfile';
+
+for (const insiders of [false,true]) test('bare devcontainer selection keeps the project and network private in '+(insiders?'Insiders':'Marketplace'),async t=>{
+    const {session,state,manage,editor,inputs,record}=setup(t,insiders);
+    state.set(preference,{tenant});
+    const fsPath=join(__dirname,'../../../demos/dotnet/.devcontainer/devcontainer.json');
+    editor.window.showOpenDialog=()=>[{scheme:'vscode-remote',fsPath}];
+    await manage(2);
+    assert.equal(session.created,0);
+    editor.window.showOpenDialog=()=>[{scheme:'file',fsPath}];
+    inputs.push('empty',group);
+    await manage(2);
+    assert.equal(session.created,1);
+    assert.match(session.runtime.image,/devcontainers\/dotnet@sha256:/);
+    assert.deepEqual(session.runtime.feeds,[]);
+    assert.deepEqual(session.policy,{defaultAction:'Deny'});
+    assert.ok(!session.uploads.includes('Program.cs'));
+    assert.equal(record().host.foundryModel,undefined);
+    await manage(1,1);
+});
+
+for (const insiders of [false,true]) test('provision the .NET profile from a trusted local picker in '+(insiders?'Insiders':'Marketplace'), async t=>{
+    const {session,state,manage,config,editor,info,inputs,record}=setup(t,insiders);
+    state.set(preference,{tenant});
+    info.identity={userAssignedIdentities:{[identity]:{}}};
+    const path=join(__dirname,'../../../demos/dotnet/sandbox.json');
+    Object.assign(config,{[groupSetting]:group,[identitySetting]:identity,[accountSetting]:'teamfoundry'});
+    editor.window.showOpenDialog=()=>undefined;
+    await manage(3);
+    assert.equal(session.created,0);
+    editor.window.showOpenDialog=()=>[{scheme:'file',fsPath:path}];
+    inputs.push('dotnet');
+    session.inspectDetails=true;
+    await manage(3);
+    assert.equal(session.created,1);
+    assert.match(session.runtime.image,/devcontainers\/dotnet@sha256/);
+    assert.equal(session.runtime.author.name,'Remote AHP Agent');
+    assert.deepEqual(session.runtime.feeds,['https://api.nuget.org/v3/index.json']);
+    assert.equal(session.policy.rules[1].match.host,'api.nuget.org');
+    assert.match(session.details,/postCreateCommand|restore/);
+    assert.match(session.details,/Program.cs/);
+    assert.ok(session.uploads.includes('Program.cs'));
+    assert.equal(record().host.foundryModel.displayName,'ACA Foundry nano');
+    await manage(2,1);
+});
+
+test('profile defaults verify caller attribution and attached identities before approval',async t=>{
+    const {session,state,manage,config,info,inputs,messages,workspaceConfig}=setup(t);
+    const root=mkdtempSync(join(tmpdir(),'profiles-'));
+    t.after(()=>rmSync(root,{recursive:true,force:true}));
+    const path=join(root,'sandbox.json');
+    const remote={provider:'azureRepos',organization:'org',project:'project',repository:'sample',access:'push',identityResourceId:identity};
+    state.set(preference,{tenant});
+    config[profileSetting]=path;
+    workspaceConfig[profileSetting]='/untrusted';
+    inputs.push('dev');
+    await manage(0);
+    assert.match(messages.at(-1),/Invalid sandbox profile/);
+    writeFileSync(path,JSON.stringify({version:1,git:{author:'developer',remote}}));
+    inputs.push('dev',group);
+    await manage(0);
+    assert.match(messages.at(-1),/identity attached/);
+    assert.equal(session.approvals.length,0);
+    info.identity={userAssignedIdentities:{[identity]:{}}};
+    inputs.push('dev',group);
+    await manage(0,0);
+    assert.match(session.approvals[0].detail,/Git push.*dev.azure.com/);
+    assert.match(session.approvals[0].detail,/Ada Dev/);
+    assert.equal(session.runtime.author.email,'ada@example.org');
+    assert.equal(session.policy.rules.length,3);
+    await manage(2,1);
+});
+
+for (const insiders of [false,true]) test('user defaults shorten Azure CLI creation in '+(insiders?'Insiders':'Marketplace'),async t=>{
+    mockCli(t);
+    const {editor,inputs,session,manage,state,record,info,config,workspaceConfig}=setup(t,insiders);
+    let opened;
+    editor.commands.executeCommand=(...args)=>{opened=args;};
+    await manage(1);
+    assert.deepEqual(opened,['workbench.action.openSettings',(insiders?'remoteAhpInsiders':'remoteAhp')+'.sandboxes']);
+    assert.equal(session.requests.length,0);
+    state.set(preference,selected);
+    info.identity={userAssignedIdentities:{[identity]:{}}};
+    Object.assign(config,{[groupSetting]:group,[accountSetting]:'teamfoundry',[identitySetting]:'Inference'});
+    Object.assign(workspaceConfig,{[groupSetting]:group+'/other',[accountSetting]:'untrusted',[identitySetting]:'other'});
+    inputs.push('dev');
+    session.inspectDetails=true;
+    const input=t.mock.method(editor.window,'showInputBox');
+    const pick=t.mock.method(editor.window,'showQuickPick');
+    await manage(0);
+    assert.equal(input.mock.callCount(),1);
+    assert.equal(pick.mock.callCount(),1);
+    assert.equal(session.approvals.length,2);
+    const summary=session.approvals[0].detail;
+    assert.match(summary,/dev@example.org \(Azure CLI\)/);
+    assert.match(summary,/teamfoundry via inference/);
+    assert.deepEqual(session.approvals[0],session.approvals[1]);
+    for (const item of [identity,subscription,principal,tenant,'8080']) {
+        assert.ok(!summary.includes(item));
+        assert.ok(session.details.includes(item));
+    }
+    assert.equal(session.created,1);
+    assert.equal(record().host.foundryAccount,'teamfoundry');
+    assert.equal(session.policy.rules[0].action.headers[1].valueRef.managedIdentityRef.identityResourceId,identity);
+    await manage(2,1);
+    assert.equal(session.deleted,1);
+});
+
+test('viewing details, backing out and declining the summary never approve creation',async t=>{
+    const {session,create,record,secrets}=setup(t);
+    session.inspectDetails=true;
+    session.cancelDetails=true;
+    await create();
+    assert.match(session.details,/host key/);
+    assert.equal(session.approvals.length,1);
+    session.cancelDetails=false;
+    session.inspectDetails=true;
+    session.decline=true;
+    await create();
+    assert.equal(session.approvals.length,3);
+    assert.equal(session.created,0);
+    assert.equal(record(),undefined);
+    assert.equal(secrets.size,0);
+});
+
+test('one-off creation ignores all defaults and never changes them',async t=>{
+    const {inputs,manage,session,config,info,record}=setup(t);
+    info.identity={userAssignedIdentities:{[identity]:{}}};
+    const original={[groupSetting]:group+'-other',[accountSetting]:'another',[identitySetting]:'different',[vnetSetting]:'existing'};
+    Object.assign(config,original);
+    inputs.push('once',tenant,group);
+    await manage(1,0,0);
+    assert.equal(session.created,1);
+    assert.equal(record().host.foundryAccount,undefined);
+    assert.deepEqual(config,original);
+    await manage(2,1);
+});
+
+test('invalid defaults and mismatched or ambiguous identities stop before approval',async t=>{
+    const {session,config,state,inputs,manage,info,messages}=setup(t);
+    state.set(preference,{tenant});
+    async function reject(settings, reason) {
+        for (const key of Object.keys(config)) delete config[key];
+        Object.assign(config,settings);
+        inputs.push('dev');
+        await manage(0);
+        assert.match(messages.at(-1),reason);
+        assert.match(messages.at(-1),/Configure Sandbox Defaults/);
+        assert.equal(session.approvals.length,0);
+        assert.equal(session.created,0);
+    }
+    await reject({[groupSetting]:group+'?query'},/resource ID/);
+    await reject({[accountSetting]:'teamfoundry'},/resource ID/);
+    await reject({[groupSetting]:group,[accountSetting]:'https://wrong'},/account name/);
+    await reject({[groupSetting]:group,[vnetSetting]:'?'},/VNet connection name/);
+    await reject({[groupSetting]:group,[vnetSetting]:'private'},/public group/);
+    await reject({[groupSetting]:group,[accountSetting]:'teamfoundry'},/requires a managed identity/);
+    info.identity={userAssignedIdentities:{[identity]:{},[identity.replace('/group/','/another/')]:{}}};
+    await reject({[groupSetting]:group,[identitySetting]:'unknown'},/exactly one/);
+    await reject({[groupSetting]:group,[identitySetting]:'inference'},/exactly one/);
+    config[identitySetting]=identity;
+    inputs.push('dev','teamfoundry');
+    await manage(0);
+    assert.equal(session.created,1);
+    await manage(2,1);
+});
+
+test('private defaults keep both approved IP prompts and require explicit identity selection when unset',async t=>{
+    const {session,config,state,inputs,manage,info,record}=setup(t);
+    state.set(preference,{tenant});
+    Object.assign(info.properties,{publicNetworkAccess:'Disabled',environmentId:'private',defaultDomain:'team.eastus2.azurecontainerapps.io'});
+    info.identity={userAssignedIdentities:{[identity]:{}}};
+    Object.assign(config,{[groupSetting]:group,[accountSetting]:'teamfoundry',[vnetSetting]:'private'});
+    inputs.push('dev','10.1.1.5','10.1.1.8');
+    session.inspectDetails=true;
+    await manage(0,1);
+    assert.match(session.approvals[0].detail,/Private network only/);
+    assert.match(session.details,/VNet connection private/);
+    assert.doesNotMatch(session.details,/10\.1\.1\./);
+    assert.equal(record().host.assignment.ip,'10.1.1.5');
+    assert.equal(record().host.foundryAccount,'teamfoundry');
+    await manage(2,1);
+});
 
 for (const insiders of [false,true]) test('Azure CLI creates, reconnects after reload and deletes in '+(insiders?'Insiders':'Marketplace'),async t=>{
     const cli=mockCli(t);

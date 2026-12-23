@@ -8,7 +8,7 @@ import { maxPayload, upstream } from './transport';
 import { register } from './registration';
 
 export { Host, Destination, resolveHost, validateSecret, TokenProvider };
-export { ingressScope, authModes, isWebSocket, validateHost, type Auth } from './target';
+export { ingressScope, authModes, isWebSocket, validateHost, type Auth, type FoundryModel } from './target';
 export { settings, createProfile, localEndpoint } from './profile';
 
 export interface Options {
@@ -85,7 +85,7 @@ export async function connect(host: Host, options: Options = {}) {
             registration.once('close', () => {
                 if (!signal.aborted) { options.log?.('registration lost'); close(); }
             });
-            await register(registration, target.foundryAccount, signal);
+            await register(registration, target.foundryAccount, signal, target.foundryModel);
         }
         signal.throwIfAborted();
         server.on('connection', socket => {

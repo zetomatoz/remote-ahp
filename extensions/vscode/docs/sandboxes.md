@@ -46,14 +46,43 @@ Use this path only if your build includes [Use Azure CLI for ACA](setup.md#azure
 
 ## 4. Create and connect
 
-1. Run **Remote-AHP: Sandboxes...** and choose **Create Sandbox...** beside **Azure Container Apps**. Choose a local name such as `first-aca`.
-2. Paste the sandbox group resource ID. Azure CLI supplies the tenant. With editor sign-in, check each permission prompt. For a private group, enter the approved private IP and VNet connection name.
-3. If offered, choose **No model registration** for a connection-only test. Runtime egress is denied. To try a model, select a group identity with inference rights and enter an existing Foundry account with a `gpt-5-nano` deployment. Private Foundry needs its approved private IP too. See [Foundry setup](setup.md#create-and-connect).
-4. Review the subscription, group, account, network exposure and lifetime. **Cancel here to stop before any sandbox is created.** Approve **Create with private ingress** or **Create with public ingress** only if the displayed route is allowed. Both routes require Entra authorization.
+**Reusing the same group?** In version 0.8.0 or later, choose **Remote-AHP: Sandboxes... → Configure Sandbox Defaults...** once. Enter the [group ID and optional Foundry settings](setup.md#sandbox-defaults). Next time, **Create Sandbox...** skips those questions. Use **Create with Other Settings...** for a one-off change.
+
+1. Run **Remote-AHP: Sandboxes...** and choose **Create Sandbox...** beside **Azure Container Apps**. Accept the suggested name or enter a local name such as `first-aca`.
+2. If prompted, paste the sandbox group resource ID. Azure CLI supplies the tenant. With editor sign-in, check each permission prompt. Only private groups need an approved ingress IPv4 address and VNet connection name. The IP is required when this prompt appears. If you expected a public group, cancel and check the group ID.
+3. If offered, choose **No model registration** for a connection-only test. The default workspace blocks outbound requests after setup. To try a model, select a group identity with inference rights and enter an existing Foundry account with a `gpt-5-nano` deployment. Private Foundry needs its approved private IP too. See [Foundry setup](setup.md#create-and-connect).
+4. Review the group, account, network exposure and lifetime. Use **Show details** to check the Azure IDs and permissions. **Cancel here to stop before any sandbox is created.** Approve **Create with private ingress** or **Create with public ingress** only if your organization allows that route.
 5. Wait for the provisioned message and choose **Connect**. If you dismissed it, run **Remote-AHP: Connect to Host...** and choose `first-aca` marked **Sandbox**.
 6. In the new Agents window choose **Remote - AHP** in the environment picker and open `/workspace`. Use folder isolation if offered. No model prompt is required.
 
-**Check the connection.** Run **Remote-AHP: Show Connection Log** in the window that started the bridge. Look for **Connected to Agent Host.** Opening Agents or registering the local bridge alone does not confirm the remote WebSocket connection.
+### Try a project instead of the empty workspace
+
+Choose **Create from File...** at step 1 and select [demos/dotnet/sandbox.json](../../../demos/dotnet/sandbox.json) from your local checkout. This prepares a .NET 10 container, copies the sample files and restores a package from public NuGet. The [demo guide](../../../demos/dotnet/) includes a greeting change and local commit. Select a bare `devcontainer.json` only for the container definition without the project. Review the file and setup command before approving the sandbox.
+
+The portal shows an outer Linux VM. The Agents folder picker shows the filesystem of `ahp-workspace`, the **single developer container inside it**. In the default setup choose `/workspace`. Use the profile's `workspaceFolder` when it differs. Opening a folder in Agents never provisions a second container. See [where the workspace lives](../../../docs/architecture.md#where-the-workspace-lives).
+
+### What does public access mean?
+
+Anyone on the internet can reach the Azure sign-in check. The extension configures [Entra access on that port](https://sandboxes.azure.com/docs/sandboxes/sandbox/ingress-auth) for just the user shown. Azure checks that user before forwarding a connection from HTTPS port 443 to the sandbox listener on port 8080. The listener checks the key saved in VS Code. It uses a separate internal credential to connect to Agent Host. New workspaces keep the [client key outside the developer container](../../../docs/architecture.md#who-creates-the-host-key). Choose a private group if your organization requires private networking.
+
+The managed identity lets the sandbox send model requests to the selected Foundry account. Choosing it leaves the list of users allowed to connect unchanged. After setup, the sandbox blocks other outbound traffic except the Git and package routes you explicitly approve in a profile.
+
+### Why does Connect open another window?
+
+**Your original VS Code window runs the connection.** The Marketplace edition launches Agents with a temporary profile so it can find that connection without changing your normal editor settings. Keep the original window open. Closing or reloading it stops the connection.
+
+**The Agents window is where you chat.** Select **Remote - AHP** and open `/workspace`. Your prompts, file operations and approved commands use the same remote sandbox. Opening Agents creates no additional Azure resources.
+
+```mermaid
+flowchart TB
+    agents["Agents window<br/>Chat and approve commands"]
+    editor["Original VS Code window<br/>Keep open for sign-in and the connection"]
+    sandbox["One Azure sandbox<br/>Agent Host, Copilot CLI and /workspace"]
+    agents <-->|Local connection| editor
+    editor <-->|Secure WebSocket| sandbox
+```
+
+**Check the connection.** Run **Remote-AHP: Show Connection Log** in the original window. Look for **Connected to Agent Host.** Opening Agents alone does not confirm the remote connection. The [Insiders VSIX](insiders.md) runs both parts in the same Agents window.
 
 ## 5. Verify reconnect after reload
 

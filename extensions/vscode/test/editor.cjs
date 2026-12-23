@@ -18,7 +18,7 @@ function loadExtension(insiders) {
 
 function adapter(t, insiders = false) {
     const prefix = insiders ? 'remoteAhpInsiders' : 'remoteAhp';
-    const commands = {}, state = new Map(), secrets = new Map(), config = {};
+    const commands = {}, state = new Map(), secrets = new Map(), config = {}, workspaceConfig = {};
     const messages = [], inputs = [], choices = [];
     const noop = () => {};
     const log = value => { messages.push(value); };
@@ -28,7 +28,10 @@ function adapter(t, insiders = false) {
         commands:{ registerCommand(id,fn) { commands[id] = fn; } },
         workspace:{ isAgentManaged:insiders, getConfiguration: section => {
             assert.ok(section === 'chat' || section === prefix);
-            return {get:(key,fallback) => config[key] ?? fallback};
+            return {
+                get:(key,fallback) => workspaceConfig[key] ?? config[key] ?? fallback,
+                inspect:key => ({ globalValue:config[key], workspaceValue:workspaceConfig[key] })
+            };
         } },
         window:{
             createOutputChannel: () => ({info:log,show:noop}),
@@ -57,7 +60,7 @@ function adapter(t, insiders = false) {
     };
     activate(context);
     t.after(() => { for (const item of subscriptions) item?.dispose?.(); });
-    return {run: id => commands[prefix+'.'+id](), editor, inputs, choices, config, messages, secrets, state, subscriptions,
+    return {run: id => commands[prefix+'.'+id](), editor, inputs, choices, config, workspaceConfig, messages, secrets, state, subscriptions,
         context, reload: () => loadExtension(insiders)(context)};
 }
 

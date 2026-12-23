@@ -1,7 +1,9 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { SandboxesOperations } from '@azure/containerapps-sandbox';
+import { runtimeConfig, workloadIdentities, type Environment, type GitAuthor } from './environment.js';
+import { validateFiles } from './profile.js';
 import {
     assignment, check, guid, portRequest, responsesPath, runtimePolicy, sandboxRequest, validatePlan, verifyRuntimePolicy,
     type Assignment, type Developer, type Foundry, type Group, type Route
@@ -12,12 +14,20 @@ export interface Ownership extends Group {
     sandboxId?: string;
 }
 
-type Phase = 'creation' | 'host setup' | 'ingress verification' | 'credential storage';
+type Phase = 'creation' | 'host setup' | 'ingress verification' | 'credential storage' |
+    'disk prerequisite check' | 'container image pull' | 'container startup' | 'Agent Host download' |
+    'file staging' | 'Agent Host extraction' | 'Git setup or postCreateCommand' | 'egress policy verification' |
+    'private listener startup' | 'listener runtime' | 'Agent Host startup' | 'listener handshake' |
+    'listener credential delivery' | 'port binding' | 'internal connection refused' | 'internal authorization' |
+    'internal connection reset' | 'internal server unavailable';
 
 export interface Plan {
     route: Route;
     developer: Developer;
     foundry?: Foundry;
+    environment?: Environment;
+    /** A verified caller's commit attribution, separate from repository authorization. */
+    caller?: GitAuthor;
     files?: Readonly<Record<string, Uint8Array>>;
     /** Durably record the unused label before creation, then record the returned ID. */
     checkpoint: (ownership: Readonly<Ownership>) => Promise<void>;
@@ -93,11 +103,15 @@ export function workspace(group: Group, api: SandboxesOperations, delay = wait):
             check(result.success && (result.bytesWritten === undefined || result.bytesWritten === bytes.length));
         }
         await exec(`mkdir -m 700 ${remote} && mkdir -m 700 ${remote}/files`);
-        for (const script of ['setup.sh', 'stage-host.sh', 'start.sh', 'resolve.sh']) {
+        const config = runtimeConfig(plan.environment ?? {}, plan.caller);
+        await upload('runtime.json', Buffer.from(JSON.stringify(config)));
+        await upload('ingress.mjs', await readFile(new URL('./ingress.js', import.meta.url)));
+        for (const script of ['setup.sh', 'stage-host.sh', 'configure.sh', 'start.sh', 'resolve.sh']) {
             await upload(script, await asset(script));
         }
         for (const [file, content] of Object.entries(plan.files ?? {})) {
-            check(/^[a-z0-9][a-z0-9_.-]{0,127}$/i.test(file));
+            const slash = file.lastIndexOf('/');
+            if (slash !== -1) await exec(`mkdir -p -- ${remote}/files/${file.slice(0, slash)}`);
             await upload('files/' + file, content);
         }
 
@@ -106,36 +120,62 @@ export function workspace(group: Group, api: SandboxesOperations, delay = wait):
         await api.setEgressPolicy(id, {
             defaultAction: 'Deny', hostRules: hosts.map(pattern => ({ pattern, action: 'Allow' }))
         }, options);
-        await exec(`cd ${remote} && (nohup bash -c 'bash setup.sh; echo $? >status' >setup.log 2>&1 </dev/null & echo started)`);
-        let status = 'waiting';
-        for (let i = 0; i < 75 && status === 'waiting'; i++) {
-            await delay(4000, abortSignal);
-            status = await exec(`cd ${remote}; cat status 2>/dev/null || echo waiting`);
+        async function run(script: 'setup.sh' | 'configure.sh') {
+            await exec(`cd ${remote} && rm -f status && (nohup bash -c 'bash ${script}; echo $? >status' >/dev/null 2>&1 </dev/null & echo started)`);
+            let status = 'waiting';
+            for (let i = 0; i < 120 && status === 'waiting'; i++) {
+                await delay(4000, abortSignal);
+                status = await exec(`cd ${remote}; cat status 2>/dev/null || echo waiting`);
+            }
+            if (status !== '0') {
+                const steps = new Map<string, Phase>([['tools','disk prerequisite check'],['pull','container image pull'],
+                    ['container','container startup'],['host','Agent Host download'],['files','file staging'],
+                    ['extract','Agent Host extraction'], ['configure','Git setup or postCreateCommand']]);
+                plan.progress?.(steps.get(await exec(`cd ${remote}; cat step`)) ?? 'host setup');
+                throw Error();
+            }
         }
-        check(status === '0');
-        const policy = await api.setEgressPolicy(id, runtimePolicy(plan.foundry), options);
-        verifyRuntimePolicy(policy, plan.foundry);
+        await run('setup.sh');
+        try {
+            const policy = await api.setEgressPolicy(id, runtimePolicy(plan.foundry, plan.environment), options);
+            verifyRuntimePolicy(policy, plan.foundry, plan.environment);
+        } catch { plan.progress?.('egress policy verification'); throw Error(); }
         await delay(5000, abortSignal);
         if (plan.foundry?.privateIp) {
             const domain = plan.foundry.account + '.services.ai.azure.com';
             check(await exec(`bash ${remote}/resolve.sh ${domain}`) === plan.foundry.privateIp);
         }
+        await run('configure.sh');
         const key = randomBytes(32).toString('hex');
-        await upload('host.key', Buffer.from(key));
-        check(await exec(`cd ${remote} && bash start.sh`) === 'Agent Host ready');
+        await upload('host.sha256', Buffer.from(createHash('sha256').update(key).digest('hex')));
+        try { check(await exec(`cd ${remote} && bash start.sh`) === 'Agent Host ready'); }
+        catch {
+            const steps = new Map<string, Phase>([['gate-runtime','listener runtime'],['inner','Agent Host startup'],['probe','listener handshake'],
+                ['loading','listener credential delivery'],['binding','port binding'],['refused','internal connection refused'],
+                ['denied','internal authorization'],['reset','internal connection reset'],['unavailable','internal server unavailable']]);
+            const step = await exec(`cd ${remote}; if [ "$(cat step)" = inner ] || [ ! -s ingress.status ]; then cat step; else tail -1 ingress.status; fi`);
+            plan.progress?.(steps.get(step) ?? 'private listener startup');
+            throw Error();
+        }
         return key;
     }
 
     async function provision(input: Plan) {
         // Callers may change their selection while waiting for Azure. Bind the approved plan once.
         const plan = { ...input, developer: { ...input.developer }, route: { ...input.route },
-            foundry: input.foundry && { ...input.foundry }, files: { ...input.files } };
+            foundry: input.foundry && { ...input.foundry }, files: structuredClone(input.files ?? {}),
+            environment: structuredClone(input.environment ?? {}), caller: input.caller && { ...input.caller } };
         const abortSignal = bounded(plan.signal, 15 * 60_000);
         const { developer, route } = plan;
         const owner: Ownership = { ...group, label: route.network + '-' + randomBytes(6).toString('hex') };
         await safe('Invalid plan or sandbox preflight failed.', async () => {
             abortSignal.throwIfAborted();
             validatePlan(group, developer, route, plan.foundry);
+            validateFiles(plan.files);
+            runtimeConfig(plan.environment, plan.caller);
+            for (const id of workloadIdentities(plan.environment)) {
+                check(id.split('/')[2].toLowerCase() === group.subscriptionId.toLowerCase());
+            }
             check(!await lookup(owner, abortSignal));
             await plan.checkpoint(Object.freeze({ ...owner }));
         });
@@ -149,7 +189,7 @@ export function workspace(group: Group, api: SandboxesOperations, delay = wait):
             const options = { abortSignal };
             report('creation');
             abortSignal.throwIfAborted();
-            let sandbox = await api.create(sandboxRequest({ [labelKey]: owner.label }, route), options);
+            let sandbox = await api.create(sandboxRequest({ [labelKey]: owner.label }, route, plan.environment.diskImage), options);
             check(guid.test(sandbox.id) && sandbox.labels?.[labelKey] === owner.label);
             const id = owner.sandboxId = sandbox.id;
             await plan.checkpoint(Object.freeze({ ...owner }));

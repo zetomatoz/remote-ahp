@@ -1,6 +1,7 @@
 import { createHttpHeaders } from '@azure/core-rest-pipeline';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { SandboxGroupClient, endpointForRegion, DATA_PLANE_SCOPE } from '@azure/containerapps-sandbox';
 import type { SandboxPort } from '@azure/containerapps-sandbox';
 import { createProvisioner, type Ownership, type Plan, type Assignment } from '../dist/index.js';
@@ -59,7 +60,8 @@ function setup(failure = '') {
                     assert.equal(payload.egressPolicy.defaultAction, 'Deny');
                     assert.equal(payload.lifecycle.autoDeletePolicy.deleteIntervalInSeconds, 3600);
                     assert.equal(payload.lifecycle.autoSuspendPolicy.interval, 900);
-                    assert.equal(payload.sourcesRef.diskImage.name, 'azure-dev');
+                    if (failure === 'custom') assert.deepEqual(payload.sourcesRef.diskImage, { id, isPublic:false });
+                    else assert.equal(payload.sourcesRef.diskImage.name, 'azure-dev');
                     steps.push('create');
                     sandbox = { id, ...payload, state: 'Creating' };
                     if (failure === 'create') throw Error('lost reply');
@@ -93,7 +95,8 @@ function setup(failure = '') {
                     const path = url.searchParams.get('path')!;
                     assert.equal(url.searchParams.get('mode'), '384');
                     assert.ok(request.body instanceof Uint8Array);
-                    if (path.endsWith('/host.key')) {
+                    assert.ok(!path.endsWith('/host.key'));
+                    if (path.endsWith('/host.sha256')) {
                         steps.push('key');
                         key = request.body;
                     } else steps.push(path);
@@ -132,7 +135,8 @@ function setup(failure = '') {
         developer, route, foundry, signal: controller.signal, files: { 'readme.txt': Buffer.from('sample') },
         async checkpoint(value) { owner = value; },
         async saveKey(entry, secret) {
-            assert.ok(key && Buffer.from(secret).equals(key));
+            assert.ok(key && !Buffer.from(secret).equals(key));
+            assert.equal(createHash('sha256').update(secret).digest('hex'),Buffer.from(key).toString());
             assert.ok(/^[a-f0-9]{64}$/.test(secret));
             assert.ok(!JSON.stringify([entry, owner, policies]).includes(secret));
             if (failure === 'storage') throw Error('private diagnostic');
@@ -171,6 +175,33 @@ test('a public assignment passes through the SDK and a separate key callback', a
     await t.api.remove(t.owner);
     await t.api.remove(t.owner);
     assert.equal(t.deleted, 1);
+});
+
+test('SDK preserves a private disk, repo push boundary and separate identities for packages and models', async () => {
+    const t = setup('custom');
+    const organization = 'example', project = 'app';
+    const identityResourceId = foundry.identityResourceId + '-devops';
+    await t.api.provision({...t.plan,environment:{
+        diskImage:{id},
+        git:{remote:{provider:'azureRepos',organization,project,repository:'backend',identityResourceId,access:'push'}},
+        nuget:{azureArtifacts:{organization,project,feed:'packages',identityResourceId,downloadHosts:['data.blob.core.windows.net']}}
+    }});
+    const [model,refs,fetch,push,feed,download] = t.policies[1].rules;
+    assert.equal(model.action.headers[1].valueRef.managedIdentityRef.identityResourceId,foundry.identityResourceId);
+    for (const rule of [refs,fetch,push,feed]) {
+        assert.equal(rule.action.headers[1].valueRef.managedIdentityRef.identityResourceId,identityResourceId);
+        assert.equal(rule.action.headers[1].valueRef.managedIdentityRef.resource,'499b84ac-1321-427f-aa17-267ca6975798');
+    }
+    assert.equal(push.match.path,'/example/app/_git/backend/git-receive-pack');
+    assert.equal(feed.match.path,'/example/app/_packaging/packages/nuget/v3/*');
+    assert.ok(download.action.headers.every((h: { operation: string }) => h.operation==='Remove'));
+    const github = setup();
+    await github.api.provision({...github.plan, foundry:undefined, environment:{
+        git:{remote:{provider:'github',organization,repository:'backend',secretId:'app',secretKey:'GIT_BASIC',access:'read'}}
+    }});
+    assert.equal(github.policies[1].rules.length,2);
+    assert.deepEqual(github.policies[1].rules[0].action.headers[1].valueRef,
+        {secretRef:{secretId:'app',secretKey:'GIT_BASIC',format:'Basic {value}'}});
 });
 
 test('private routing checks sandbox DNS, optional inference and workspace input', async () => {

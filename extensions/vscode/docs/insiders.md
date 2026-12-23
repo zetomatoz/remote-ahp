@@ -28,7 +28,9 @@ Use `remoteAhpInsiders.hosts` for saved destinations. Leave `remoteAhpInsiders.e
 
 ## Using the sandbox walkthrough
 
-Follow the [sandbox walkthrough](sandboxes.md) in Agents. Use the **Remote-AHP Insiders** prefix, select **Remote - AHP Insiders** and stay in Agents when the guide asks you to close the separate window.
+Follow the [sandbox walkthrough](sandboxes.md) in Agents. Use **Remote-AHP Insiders: Sandboxes... → Configure Sandbox Defaults...** to set the [group and optional model settings](setup.md#sandbox-defaults) under `remoteAhpInsiders.sandboxes.aca`. These values are independent of the Marketplace edition. Use **Create from File...** for a [workspace profile](../../../docs/workspace-profiles.md) or set `remoteAhpInsiders.sandboxes.aca.workspaceProfile` to its absolute path. The local registration stays in memory. The remote host key stays in Secret Storage for reconnect.
+
+**Connect** adds **Remote - AHP Insiders** to the environment picker in the current Agents window. Select it and open `/workspace`. Run **Disconnect** in the same window. Skip the walkthrough's step to close the separate window.
 
 ## Choose an edition
 
@@ -36,7 +38,7 @@ Follow the [sandbox walkthrough](sandboxes.md) in Agents. Use the **Remote-AHP I
 | --- | --- | --- |
 | Extension ID | `zetomatoz.remote-ahp` | `zetomatoz.remote-ahp-insiders` |
 | Command Palette | **Remote-AHP** | **Remote-AHP Insiders** |
-| Settings | `remoteAhp.hosts` and `remoteAhp.executable` | `remoteAhpInsiders.hosts` and `remoteAhpInsiders.executable` |
+| Settings prefix | `remoteAhp` | `remoteAhpInsiders` |
 | Connect and Disconnect | Original editor window | Insiders Agents window |
 | Local token | Temporary profile file | In-memory registration, requires explicit opt-in |
 | Updates | Marketplace or replace your local VSIX | Install a reviewed replacement VSIX |

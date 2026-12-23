@@ -30,10 +30,14 @@ export async function prepare(credential: TokenCredential, group: Group, plan: P
 | `progress(phase)` | Optional fixed phase labels for creation, host setup, ingress verification and credential storage. |
 | `rolledBack()` | Optional callback to clear local records after the library confirms rollback. Keep recovery data if removal fails. |
 | `signal` | Optional cancellation signal. Cancellation triggers rollback with an independent deadline. |
-| `files` | Optional named byte buffers to seed `/workspace`. Only simple filenames are allowed. |
-| `foundry` | Optional account and user-assigned identity resource ID. Private deployments must also specify `privateIp`. Without this option, runtime egress stays closed. |
+| `environment` | Optional [workspace profile](../../docs/workspace-profiles.md) settings. Omit for `azure-dev`, the pinned base container, `acadev` and `/workspace`. |
+| `files` | Optional named byte buffers for individual files under the selected workspace folder. Relative paths and size limits are enforced. |
+| `caller` | Verified Git author name and email. Required only for `git.author: "developer"`. Commit attribution grants no network rights. |
+| `foundry` | Optional account and user-assigned identity resource ID. Private deployments must also specify `privateIp`. Runtime egress defaults to deny. The profile can independently enable Git and package routes. |
 
-`provision` installs the pinned [bootstrap assets](assets/), stages a new 32-byte host key, starts Agent Host and reads back the Entra policy before calling `saveKey`. The sandbox requests a 15-minute idle suspension and one-hour deletion. This is a disposable environment. Export work before teardown. The caller should clean up any local credential it stored if provisioning fails.
+To offer **Create from File**, call `loadProfile(absolutePath)` and review its returned `environment` and `files` with the user. Pass the same in-memory snapshot to `provision({ ...plan, ...profile })`. Check `workloadIdentities(profile.environment)` against the group and get the caller from the authenticated session. The [schema](sandbox.schema.json) describes the file format. The caller chooses whether to register `environment.model` with the [connection library](../remote-ahp/) on each connection.
+
+`provision` installs the [bootstrap assets](assets/), closes setup egress, runs the approved container setup and creates a fresh 32-byte key. It passes only a verifier to the [outer listener](src/ingress.ts). Agent Host receives a separate internal token through stdin. The library reads back the Entra policy before calling `saveKey`. The sandbox requests a 15-minute idle suspension and one-hour deletion. This is a disposable environment. Export work before teardown. The caller should clean up any local credential it stored if provisioning fails.
 
 On setup failure the library attempts deletion. Keep the ownership record until cleanup is confirmed. Recreate the provisioner for the same group and call `await workspaces.remove(owner)` for teardown or recovery. It verifies the label and recorded ID before deleting. A missing sandbox is safe to retry. `isEmpty()` checks the entire group. `countResponses(owner, account)` counts allowed HTTPS POSTs to the specified Foundry Responses endpoint.
 
@@ -47,4 +51,4 @@ npm test
 npm pack
 ```
 
-[Offline tests](test/workspace.test.ts) use the real SDK with an in-memory HTTP transport. They verify request serialization, the key handoff, public and private policies, cancellation and cleanup. Live use is billable.
+[Offline tests](test/workspace.test.ts) use the real SDK with an in-memory HTTP transport. They verify request serialization, the key handoff, public and private policies, cancellation and cleanup. The [live .NET test](../../demos/dotnet/) creates and removes one billable sandbox. For a custom boot disk, operators can call [importAcrDisk](src/index.ts) separately before selecting a ready disk ID.

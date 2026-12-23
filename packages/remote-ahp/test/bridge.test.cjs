@@ -162,11 +162,24 @@ test('controller shutdown cancels pending identity even if provider ignores abor
     await assert.rejects(pending);
 });
 
-test('Foundry reconnects to its own source and refuses a different account or source', async () => {
+test('Foundry overrides require a named ACA account and bounded limits', () => {
+    const host = {target:'sample',assignment:entry,foundryAccount:'example'};
+    const model = {deployment:'dev.model',displayName:'Developer',maxInputTokens:42000,maxOutputTokens:999};
+    assert.deepEqual(resolveHost({...host,foundryModel:model}).foundryModel,model);
+    assert.throws(() => resolveHost({...host,foundryAccount:undefined,foundryModel:model}));
+    for (const change of [{deployment:'../bad'}, {displayName:'bad\nname'}, {maxInputTokens:0}, {maxOutputTokens:2_000_001}]) {
+        assert.throws(() => resolveHost({...host,foundryModel:{...model,...change}}));
+    }
+});
+
+test('Foundry reconnects to its own source and refuses a different account, model or source', async () => {
     const { register } = require('../dist/registration');
     const { EventEmitter } = require('node:events');
     let previous;
-    for (const scenario of ['empty', 'same', 'changed', 'foreign']) {
+    for (const scenario of ['empty', 'same', 'changed', 'foreign','other-model','custom']) {
+        const model = scenario === 'custom' || scenario === 'other-model' ?
+            { deployment:'dev.model', displayName:'Example', maxOutputTokens:3000, maxInputTokens:8000 } : undefined;
+        if (scenario === 'custom') previous = undefined;
         const socket = Object.assign(new EventEmitter(), {readyState: WebSocket.OPEN, resume() {}});
         let action;
         socket.send = text => {
@@ -175,19 +188,23 @@ test('Foundry reconnects to its own source and refuses a different account or so
             const state = {
                 modelSources: action ? [{...action, id: action.modelSourceId}] :
                     scenario === 'foreign' ? [{id:'other'}] : previous ? [previous] : [],
-                agents: [{provider:'copilotcli', models:[{id:'modelsource~abcd/gpt-5-nano'}]}]
+                agents: [{provider:'copilotcli', models:[{id:'modelsource~abcd/' + (model?.deployment ?? 'gpt-5-nano')}]}]
             };
             const result = method === 'initialize' ? {protocolVersion:'1.2.0'} : {snapshot:{state}};
             queueMicrotask(() => socket.emit('message', Buffer.from(JSON.stringify({jsonrpc:'2.0',id,result})), false));
         };
-        const registration = register(socket, scenario === 'changed' ? 'different' : 'example', new AbortController().signal);
-        if (scenario === 'changed' || scenario === 'foreign') {
+        const registration = register(socket, scenario === 'changed' ? 'different' : 'example', new AbortController().signal, model);
+        if (['changed','foreign','other-model'].includes(scenario)) {
             await assert.rejects(registration);
             assert.equal(action, undefined);
         } else {
             await registration;
             previous = {...action, id: action.modelSourceId};
             assert.equal(action.registration.definition.models[0].endpoint.baseUrl, 'https://example.services.ai.azure.com/openai/v1');
+            if (model) {
+                const {id,name,maxInputTokens,maxOutputTokens} = action.registration.definition.models[0];
+                assert.deepEqual({deployment:id,displayName:name,maxInputTokens,maxOutputTokens},model);
+            }
         }
     }
 });

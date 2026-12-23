@@ -14,7 +14,7 @@ flowchart TB
     direct --> agents["Open the remote folder in Agents"]
 ```
 
-For a direct URL, skip Azure setup. For ACA, [sign in with Microsoft](#microsoft-sign-in) and then [import your assignment](../README.md#use-an-assignment-from-your-operator) or [create a sandbox](#sandboxes).
+For a direct URL, skip Azure setup. For ACA, choose [Microsoft sign-in](#microsoft-sign-in) or [Azure CLI](#azure-cli), then [import your assignment](../README.md#use-an-assignment-from-your-operator) or [create a sandbox](#sandboxes).
 
 **Microsoft sign-in is the default.** The optional **Use Azure CLI for ACA** command requires the 0.7.0 build or later. Check the [Marketplace listing](https://marketplace.visualstudio.com/items?itemName=zetomatoz.remote-ahp) for the published version and the [changelog](changelog.md) for changes in this checkout.
 
@@ -41,13 +41,39 @@ Choose [Azure CLI](#azure-cli) to use your existing `az login` without registeri
 | `https://management.azure.com/.default` | Read the sandbox group's region, network configuration and linked managed identities. |
 | `https://management.azuredevcompute.io/.default` | Use the [Azure Sandboxes SDK](https://sandboxes.azure.com/docs/sandboxes/quickstart/setup-typescript-sdk) to provision and remove a sandbox in that group. |
 
+### Sandbox defaults
+
+In **0.8.0 or later**, run **Remote-AHP: Sandboxes... → Configure Sandbox Defaults...**. This opens the relevant **User** settings on this machine. Set the group first. For a public group with Foundry and a saved sign-in preference, filling in the first three settings leaves just the sandbox name and the approval to confirm. Azure may still ask you to sign in.
+
+| Setting under `remoteAhp.sandboxes.aca` | What to enter |
+| --- | --- |
+| `groupResourceId` | The full Azure resource ID of your existing East US 2 sandbox group. The ID contains the subscription and resource group. |
+| `foundryAccount` | Optional account name with an existing Responses deployment. Default deployment is `gpt-5-nano`. Omit the URL and domain. |
+| `managedIdentity` | Optional name of a user-assigned identity attached to the group with inference access. Supply the full resource ID if the same name appears twice. Leave blank to pick an identity or skip model registration each time. |
+| `vnetConnection` | Optional VNet connection name for a private group. Leave blank for a public group. Setup still asks for the approved private IPv4 addresses. |
+| `workspaceProfile` | Optional absolute path to a local `devcontainer.json` or [sandbox.json](../../../docs/workspace-profiles.md). Leave empty for the default container. |
+
+For example, replace the sample values in **Preferences: Open User Settings (JSON)** with your group's values.
+
+```json
+{
+  "remoteAhp.sandboxes.aca.groupResourceId": "/subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.App/sandboxGroups/<group>",
+  "remoteAhp.sandboxes.aca.foundryAccount": "teamfoundry",
+  "remoteAhp.sandboxes.aca.managedIdentity": "mi-team-inference"
+}
+```
+
+**Create Sandbox...** checks the group, network and attached identity again before asking for approval. **Create from File...** selects a local profile and keeps the other defaults. **Create with Other Settings...** skips all defaults once. To return to manual setup, clear all five fields. Changes apply only to new sandboxes. The extension ignores workspace and folder overrides for these [machine-scoped settings](https://code.visualstudio.com/api/references/contribution-points#contributes.configuration). Keep credentials out of settings.
+
+The Insiders VSIX uses `remoteAhpInsiders.sandboxes.aca` in its own profile. Configure sign-in separately with **Use Azure CLI for ACA** or **Check Microsoft Sign-in for ACA**.
+
 ### Create and connect
 
-1. Choose **Create Sandbox...** under **Sandboxes...**. Give the workspace a unique name. If prompted, select a sign-in method for this sandbox. Azure CLI supplies the tenant. With VS Code Microsoft sign-in, enter the tenant GUID if prompted. Paste the full group resource ID, for example `/subscriptions/<subscription-id>/resourceGroups/<group>/providers/Microsoft.App/sandboxGroups/<name>`.
+1. Choose **Create Sandbox...** under **Sandboxes...**. Accept the suggested name or give the workspace a unique name. If prompted, select a sign-in method for this sandbox. Azure CLI supplies the tenant. With VS Code Microsoft sign-in, enter the tenant GUID if prompted. Paste the full group resource ID if you haven't set [sandbox defaults](#sandbox-defaults).
 2. The adapter checks the group. A private group requires the approved private ingress IPv4 address and existing VNet connection name. The workstation needs matching DNS and a route to TCP 443. An unlinked public group requires **Create with public ingress**. Both routes use Entra authentication on port 8080. Ambiguous configurations stop setup.
-3. Without a model, runtime egress is denied. If the group has user-assigned identities, you can choose one with inference rights and supply an existing Foundry account with a `gpt-5-nano` deployment. Private Foundry also requires its approved private IPv4 address. The adapter configures the Responses route and requests model registration at connection time. It does not deploy a model or send a test prompt.
-4. Review the **billable** plan, including the account, tenant, object ID and exposure. On approval the adapter installs Agent Host in a fresh sandbox and verifies the effective port policy. It stores the key directly in Secret Storage and the assignment in extension state. There is no local key file to import.
-5. Choose **Connect** or select the name later in **Connect to Host...**. In Agents choose the Remote AHP environment and open `/workspace`. Use manual approvals. Provisioning confirms host readiness and port policy. A successful upstream connection and a working model turn are separate checks.
+3. Runtime egress is denied except for the approved model, Git and package routes. If the group has user-assigned identities, you can choose one with inference rights and supply an existing Foundry account with the requested deployment. Private Foundry also requires its approved private IPv4 address. The adapter configures the Responses route and requests model registration at connection time. It does not deploy a model or send a test prompt.
+4. Review the **billable** plan. Check the group, signed-in account, public or private access, model access and deletion time. For a profile also check the disk, image, files, setup command, repository access and package sources. **Show details** displays the resource group, subscription, tenant, user object ID, port policy and full managed identity ID when applicable. **Back to summary** returns to the decision. Only **Create with public ingress** or **Create with private ingress** starts provisioning. The extension verifies the effective port policy before saving the host key in Secret Storage.
+5. Choose **Connect** or select the name later in **Connect to Host...**. The Marketplace edition [opens a separate Agents window](sandboxes.md#why-does-connect-open-another-window). Choose **Remote - AHP** there and open `/workspace`. Use manual approvals. Provisioning confirms host readiness and port policy. A successful upstream connection and a working model turn are separate checks.
 
 ### Reconnect, recover and delete
 

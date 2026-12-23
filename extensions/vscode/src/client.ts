@@ -12,16 +12,17 @@ export interface Client {
     namespace: string;
     name: string;
     category: string;
+    connectionHint: string;
     check?: () => string | undefined;
     register(url: string, signal: AbortSignal, log: (message: string) => void): Promise<void> | void;
 }
 
-async function choose(hosts: Host[], title: string): Promise<Host | undefined> {
+async function choose(hosts: Host[], title: string, placeHolder: string): Promise<Host | undefined> {
     const pick = await vscode.window.showQuickPick([
         ...hosts.map(host => isSandbox(host) ? { label: host.name, description: 'Sandbox', host } :
             { label: host.target, description: 'savedKey' in host ? 'Imported ACA workspace' : '', host }),
         { label: 'Enter a session name or WebSocket URL...', description: '', host: undefined }
-    ], { title, placeHolder: 'Choose a trusted Agent Host' });
+    ], { title, placeHolder });
     if (!pick || pick.host) return pick?.host;
 
     const target = (await vscode.window.showInputBox({
@@ -129,7 +130,7 @@ export function activateClient(context: vscode.ExtensionContext, client: Client)
             }
             const config = vscode.workspace.getConfiguration(namespace);
             const override = config.get<string>('executable', '');
-            const host = selected ?? await choose(hosts(), name);
+            const host = selected ?? await choose(hosts(), name, client.connectionHint);
             if (!host) return;
             const controller = new AbortController();
             const { signal } = controller;
@@ -165,7 +166,7 @@ export function activateClient(context: vscode.ExtensionContext, client: Client)
         try {
             const issue = client.check?.() ?? (vscode.workspace.getConfiguration(namespace).get('executable') ?
                 'Clear ' + namespace + '.executable before creating a sandbox.' : undefined);
-            selected = await sandboxes(context, configured(), controller, issue);
+            selected = await sandboxes(context, configured(), controller, client, issue);
         } catch {
             void vscode.window.showErrorMessage('Could not open Sandboxes. Check the extension storage.');
         } finally { operation = undefined; }
@@ -243,7 +244,7 @@ export function activateClient(context: vscode.ExtensionContext, client: Client)
         vscode.commands.registerCommand(namespace + '.forget', async () => {
             try {
                 if (operation) return;
-                const host = await choose(hosts(), name);
+                const host = await choose(hosts(), name, 'Choose the host whose saved credential you want to forget');
                 if (!host) return;
                 if (isSandbox(host)) await forgetSandboxKey(context, host);
                 else await forget(context, host);

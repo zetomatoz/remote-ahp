@@ -183,13 +183,14 @@ Treat the local URL as a secret. A client embedding the library can keep it in m
 
 ### Example with Entra-protected ACA ingress
 
-**Ingress** is the gateway in front of the sandbox port. It checks who can reach the port. The Agent Host behind it checks a separate key.
+**Ingress** is the gateway in front of the sandbox port. It checks who can reach the port. In a newly provisioned Remote AHP sandbox a small listener on the outer VM checks a separate host key. It opens a new connection to Agent Host inside Docker. A direct AHP deployment can use its own authentication design.
 
 | Credential | Who checks it? | Where does it come from? |
 | --- | --- | --- |
 | Local token | The bridge on the workstation | The bridge generates one each time it starts. It expires with that bridge. |
 | Entra access token | ACA ingress | The bridge asks the selected identity provider for a valid token each time it opens a remote WebSocket. |
-| Agent Host key | The Agent Host in the sandbox | The [provisioning process](#who-creates-the-host-key) gives the host and the authorized developer matching copies. The key can be reused until it changes. |
+| Host key | [Sandbox listener](../packages/aca-provisioning/src/ingress.ts) | The [provisioner](#who-creates-the-host-key) gives the client the key and the listener a SHA-256 verifier. The client can reuse the key for this sandbox. |
+| Internal connection token | Agent Host inside Docker | The outer VM generates a separate random value at startup. Only the listener and Agent Host need it. There is nothing extra for a developer to enter. |
 
 ```mermaid
 sequenceDiagram
@@ -197,15 +198,18 @@ sequenceDiagram
     participant Bridge as remote-ahp
     participant SDK as Identity provider
     participant ACA as ACA ingress
+    participant Gate as VM listener
     participant Host as Agent Host
     Client->>Bridge: Local WebSocket and loopback token
     Bridge->>SDK: Request ingress access token
     SDK-->>Bridge: Current access token
     Bridge->>ACA: One WSS handshake with Entra token and host key
     ACA->>ACA: Authorize tenant and principal
-    ACA->>Host: Forward upgrade without Entra bearer
-    Host->>Host: Verify host key
-    Host-->>ACA: Accept upgrade
+    ACA->>Gate: Forward authorized upgrade
+    Gate->>Gate: Check digest of host key
+    Gate->>Host: New upgrade with internal token
+    Host-->>Gate: Accept internal connection
+    Gate-->>ACA: Accept upgrade
     ACA-->>Bridge: WebSocket established
     Client->>Bridge: AHP initialize
     Bridge->>Host: Forward through established connection
@@ -225,7 +229,7 @@ Connection: Upgrade
 Upgrade: websocket
 ```
 
-[ACA ingress](https://sandboxes.azure.com/docs/sandboxes/sandbox/ingress-auth) checks the bearer and removes it before forwarding the request. The host compares `tkn` with the key it loaded at startup. Either check can reject the connection. A new token cannot change the identity of an already open socket.
+[ACA ingress](https://sandboxes.azure.com/docs/sandboxes/sandbox/ingress-auth) checks the bearer and removes it before forwarding the request. The [listener](../packages/aca-provisioning/src/ingress.ts) hashes the presented `tkn` and compares it with the verifier using a constant-time comparison. It constructs a fresh upgrade for the container. It discards the original URL, cookies and authorization headers. Either layer can reject the connection. A new token cannot change the identity of an already open socket.
 
 Keep remote credentials and complete request URLs out of logs, command arguments and settings. The request URL can expose the host key even when the network connection is encrypted.
 
@@ -272,7 +276,7 @@ flowchart TB
 
 Each edition has a separate extension ID, so it owns its own saved assignments and secrets.
 
-**Marketplace edition.** The [stable entry point](../extensions/vscode/src/extension.ts) starts the bridge in the original editor window and opens a separate Agents window. Keep the original window open. Closing or reloading it stops the bridge, even if the remote sandbox is still running. This diagram shows that two-window flow.
+**Marketplace edition.** The [stable entry point](../extensions/vscode/src/extension.ts) starts the bridge in the original editor window. It launches Agents with a temporary profile so the AHP client can discover the local bridge without changing the developer's regular editor settings. The separate window is the chat interface for the same remote workspace. Keep the original window open. Closing or reloading it stops the bridge, even if the remote sandbox is still running.
 
 ```mermaid
 flowchart TB
@@ -285,7 +289,8 @@ flowchart TB
     end
     agents["Agents window"] <-->|Local WebSocket with temporary token| bridge
     bridge <-->|WSS with Entra token and host key| aca["ACA ingress"]
-    aca <-->|Request with host key| server["Agent Host"]
+    aca <-->|Request with host key| gate["Sandbox listener"]
+    gate <-->|Internal token| server["Agent Host"]
 ```
 
 The [Insiders edition](../extensions/vscode/docs/insiders.md#install-and-connect) runs the extension, bridge and AHP client in the same Agents window. Its extension host owns the [in-memory registration](#can-vs-code-agents-keep-the-token-out-of-settings). Disconnect, reload or closing this window ends the local bridge.
@@ -304,7 +309,8 @@ flowchart TB
     entra -->|Ingress access token| bridge["Remote AHP bridge"]
     storage["VS Code Secret Storage"] -->|Agent Host key| bridge
     bridge -->|WebSocket upgrade| ingress["ACA ingress validates the user"]
-    ingress -->|Forwards the host key| host["Agent Host validates the key"]
+    ingress -->|Forwards the host key| gate["Sandbox listener validates the key"]
+    gate -->|Internal token| host["Agent Host"]
 ```
 
 | Choice | What happens before connecting | What happens on each WebSocket upgrade |
@@ -320,9 +326,9 @@ For sandboxes the provider and account are saved at creation. For configured and
 
 Suppose you imported the ACA workspace named `demo`. The file `sessions.json` tells the extension **where to connect**. VS Code Secret Storage keeps **the host key** for that destination.
 
-1. **Import once.** You confirm the sandbox ID. The [import command](../extensions/vscode/src/importWorkspace.ts) copies the key from `host.key` into Secret Storage. After VS Code confirms the import, press Return in the demo launcher to remove the local key file. Keep `sessions.json` in place. The server keeps its own copy of the key.
+1. **Import once.** You confirm the sandbox ID. The [import command](../extensions/vscode/src/importWorkspace.ts) copies the key from `host.key` into Secret Storage. After VS Code confirms the import, press Return in the demo launcher to remove the local key file. Keep `sessions.json` in place. The sandbox listener keeps the verifier.
 2. **Select the workspace.** When you choose `demo`, the extension checks the sandbox ID, hostname and any private IP against the imported assignment. A changed destination cannot use the saved key.
-3. **Check the account.** The extension verifies the selected sign-in method and then reads the saved host key. Your Microsoft account proves who you are to ACA. The host key proves you have the secret the Agent Host expects.
+3. **Check the account.** The extension verifies the selected sign-in method and then reads the saved host key. Your Microsoft account proves who you are to ACA. The host key proves you have the secret assigned to this sandbox.
 4. **Agents connects locally.** The Marketplace edition writes the bridge's local address and temporary token to a [separate settings file](../packages/remote-ahp/src/profile.ts). The Insiders edition registers them in memory. The Agents client needs neither the remote host key nor the Entra token to reach the bridge.
 5. **The bridge connects to ACA.** For every new remote WebSocket, the extension requests a current Entra token through the selected provider. The bridge sends that token and the saved host key together.
 
@@ -438,36 +444,36 @@ The [Azure Sandboxes SDK](https://sandboxes.azure.com/docs/sandboxes/quickstart/
 
 ### How a workspace becomes ready
 
+A sandbox is the **outer Linux microVM**. Remote AHP starts **one Docker container inside it** named `ahp-workspace`. The .NET example replaces the default image of that container. It does not launch a second development container inside the first one.
+
 ```mermaid
-sequenceDiagram
-    participant Op as Setup program
-    participant ACA as ACA sandbox
-    participant Host as Agent Host
-    participant Dev as Developer workstation
-    Op->>ACA: Create sandbox with no exposed ports
-    Op->>ACA: Install host and restrict egress
-    Op->>Op: Generate a random host key
-    Op->>ACA: Upload key to a restricted file
-    ACA->>Host: Start with explicit path to key file
-    Host-->>ACA: Listen on internal port 8080
-    Op->>ACA: Expose port with Entra access policy
-    ACA-->>Op: Return the port hostname and policy
-    Op->>Op: Verify effective port policy
-    Op-->>Dev: Deliver assignment and save the matching key
+flowchart TB
+    plan["Review the group, identity and optional workspace profile"] --> vm["Boot the ACA microVM<br/>Default disk image · azure-dev"]
+    vm --> closed["Start with no exposed port<br/>Allow bootstrap downloads only"]
+    closed --> docker["Start ahp-workspace<br/>Default base image or selected devcontainer.json"]
+    docker --> stage["Check the VS Code archives<br/>Copy only approved files"]
+    stage --> policy["Replace download rules with the approved runtime policy"]
+    policy --> configure["Configure Git, NuGet and Copilot CLI as the container user<br/>Run postCreateCommand once if requested"]
+    configure --> host["Start Agent Host inside Docker<br/>Verify a real WebSocket upgrade"]
+    host --> listener["Start the host-key listener in the VM"]
+    listener --> port["Publish port 8080 through ACA<br/>Read back the Entra policy and endpoint"]
+    port --> save["Deliver the assignment and key separately"]
 ```
+
+A [workspace profile](workspace-profiles.md) selects the disk, container, files, optional model and service access. The [bootstrap scripts](../packages/aca-provisioning/assets/) run once at creation. The extension can reconnect to this sandbox by name without rereading the profile, running setup again or changing its permissions. The [live .NET example](../demos/dotnet/) shows an AHP client editing a real file and a local Git commit surviving reconnect.
 
 ### Who creates the host key?
 
 The following steps describe **the ACA provisioning library** used by Sandboxes and the demo. Creating a sandbox in the Azure portal alone does not run this code.
 
-1. **Create.** Once host setup finishes and egress is restricted, the [library](../packages/aca-provisioning/src/workspace.ts) generates 32 random bytes in memory and encodes them as hex.
-2. **Install.** Setup uploads the key to `/opt/acawss/host.key` in the outer sandbox. The [startup script](../packages/aca-provisioning/assets/start.sh) copies it to `/home/acadev/host.key` inside the developer container, removes the staging copy and restricts access to the host user.
-3. **Start.** The script passes `--connection-token-file "$HOME/host.key"` to the server. This flag tells the host which file to read. The filename itself has no special meaning.
-4. **Save locally.** After checking the protected port, the library calls `saveKey` with the verified destination and the matching key. **Sandboxes** saves the key directly to Secret Storage and keeps the assignment in local extension state. The [demo adapter](../demos/vscode-aca/src/state.ts) writes an owner-only `host.key` beside `sessions.json` under `~/.local/state/remote-ahp/vscode-aca/`. The launcher prints the absolute path to the map.
+1. **Generate the client key.** After workspace setup, the [provisioner](../packages/aca-provisioning/src/workspace.ts) generates 32 random bytes on the machine running provisioning. It encodes them as 64 hexadecimal characters.
+2. **Give the VM a verifier.** The provisioner uploads only the SHA-256 digest of that text to `/opt/acawss/host.sha256`. The [startup script](../packages/aca-provisioning/assets/start.sh) reads the verifier, removes the staging file and gives the verifier to the listener through a pipe.
+3. **Start Agent Host.** The VM generates a different, random internal token. The [pinned VS Code CLI](https://github.com/microsoft/vscode/blob/b0a88f1ae0e77a6c2f8c67a67ff4f514ab307a97/cli/src/commands/agent_host.rs#L281-L407) reads it through `--connection-token-file /dev/stdin`. The launcher discards the CLI banner, which can include a token, and checks readiness with a WebSocket handshake.
+4. **Save the client key.** After checking the published port and user, the library calls `saveKey`. The extension stores the key in VS Code Secret Storage. The [operator demo](../demos/vscode-aca/src/state.ts) instead writes an owner-only `host.key` beside `sessions.json` on the operator's workstation for a one-time import.
 
-For a separately prepared assignment, use an approved channel to deliver the map and key. The [VS Code example](#vs-code-example) imports the key once. The [standalone CLI](connect.md#private-pipe) reads a key from standard input when it starts.
+**What changed for the agent?** Older setups put a reusable client key in `/home/acadev/host.key` and a startup URL in `host.log`. Any process running as that user could read them. New setups create neither file. The listener runs outside Docker as an unprivileged VM user. The container sees only the internal handshake. A process that controls Agent Host may still access that internal credential and the workspace. It cannot use the internal credential as the external host key. Treat VM root, Docker administrators and anyone with sandbox execution rights as trusted. They can inspect or replace the listener. Full request URLs still need redaction at ingress.
 
-The demo [port policy](../packages/aca-provisioning/src/policy.ts) allows the signed-in operator's tenant and object ID. If someone else will connect, authorize **that developer** on the port. Sharing a key alone cannot grant access. A user who can read the host account's files can also read its key. Keep the key out of source control, tickets, settings and logs, including host startup logs and HTTP request targets.
+**Existing sandboxes keep their original authentication.** Save any work and recreate the sandbox to adopt the new boundary. If a key may have leaked, close access and end active sessions first. Removing the local file or forgetting the saved key does not revoke a remote credential. The [standalone CLI](connect.md#private-pipe) accepts the host key on standard input. Sharing it alone grants no access through the developer-specific [Entra policy](../packages/aca-provisioning/src/policy.ts).
 
 See [Sandboxes](sandboxes.md#host-token-lifecycle) for key delivery, reuse and operator responsibilities.
 
@@ -481,7 +487,7 @@ flowchart TB
     dns["Private DNS"]
     pe["Private Endpoint in the VNet"]
     proxy["ACA ingress proxy<br/>Terminates TLS and checks Entra access"]
-    host["Agent Host in the sandbox<br/>Checks the host key"]
+    host["VM listener checks the host key<br/>Agent Host checks the internal token"]
     service["Internal API or model endpoint"]
     pc -.->|Resolve the sandbox port hostname| dns
     dns -.->|Return the approved private IP| pc
@@ -495,7 +501,7 @@ flowchart TB
 
 1. **Can this machine reach the port?** The [Private Endpoint](https://sandboxes.azure.com/docs/sandboxes/private-endpoints) belongs to the Container Apps environment linked to the sandbox group. For private-only access, disable public network access there. Provide private DNS and a route from the workstation, for example over a corporate VPN or ExpressRoute. The bridge checks the DNS answers against the map and pins TCP to that IP while retaining the hostname for TLS and routing.
 2. **Is this identity allowed?** The [per-port policy](https://sandboxes.azure.com/docs/sandboxes/sandbox/ingress-auth) checks the Entra tenant and allowed principals outside the sandbox. With both object ID and email lists empty, access extends to the whole tenant. Check the effective policy after deployment.
-3. **Does the bridge have the host key?** The Agent Host checks the key on the forwarded request. A match proves possession of the key. Ingress checks the individual user's identity.
+3. **Does the bridge have the host key?** The sandbox listener checks the key on the forwarded request. A match proves possession of the key. Ingress checks the individual user's identity.
 
 Private ingress governs traffic into the sandbox. Access from the agent to a database or model endpoint needs its own outbound route and permissions. Prompts, tool output and file contents can travel back to the client over AHP. Review those data flows and local chat storage under your organization's policy even when the checkout stays remote.
 
@@ -511,7 +517,8 @@ Use an approved VPN, VDI or routed workstation. A successful sign-in alone canno
 flowchart TB
     client[VS Code Agents] -->|Loopback| app[VS Code extension]
     app -->|WSS with Entra token<br/>and host key| port[Public ACA ingress]
-    port -->|HTTP upgrade| host[Agent Host]
+    port -->|HTTP upgrade| gate[VM listener]
+    gate -->|Private upgrade| host[Agent Host]
     host --> agent[Copilot CLI]
     agent --> files["/workspace"]
     agent -->|Responses| proxy[ACA egress]
@@ -526,7 +533,7 @@ flowchart TB
 | --- | --- |
 | AHP client to bridge | The bridge checks the local token. The [temporary VS Code profile](#where-the-local-token-is-exposed) can expose it to other applications running as the same user. |
 | Workstation to ACA | The public demo uses DNS directly. The private connector verifies DNS and pins TCP to the configured IP. TLS verifies the hostname. The WebSocket handshake carries a bearer for `https://auth.adcproxy.io`. Proxy discovery and redirects are disabled. |
-| Ingress to Agent Host | WSS terminates at ACA. The host checks the host key sent in the request target. Treat access logs as sensitive. |
+| Ingress to Agent Host | WSS terminates at ACA. The VM listener checks the host key and uses a separate token for the container. Treat access logs as sensitive. |
 | Agent to Foundry | The demo allows a POST on one hostname and path. The egress proxy removes API keys and sets `Authorization` from the workload identity. Foundry sees that identity. |
 
 An agent can run commands as its developer account. Any process allowed to reach the Foundry route in this sandbox can use the workload identity. Use dedicated sandboxes and least privilege. Revoking access may leave an existing WebSocket open.
@@ -535,7 +542,38 @@ An agent can run commands as its developer account. Any process allowed to reach
 
 ![Example layout with two VS Code tasks using separate workspaces in Azure.](workspaces.svg)
 
-The [workspace setup](../packages/aca-provisioning/assets/setup.sh) creates a Linux developer container inside a sandbox and stages a pinned VS Code build. The host runs as `acadev`. Files live under the container's `/workspace`, separate from the outer sandbox filesystem shown in the portal. The demo uses **Folder** isolation. Creating a sibling Git worktree under `/workspace.worktrees` requires write access to the container root, which `acadev` lacks. Export any work before deleting a real workspace. The disposable fixture is safe to discard.
+**Which filesystem am I looking at?** The portal shell in this example starts in the outer VM as `root`. The folder picker in the Agents window is served by Agent Host in the container. It shows the directories that container user can see, including `/home/acadev` and `/workspace`. The folder you choose is a working directory. An agent can also read other files accessible to that Linux user.
+
+```mermaid
+flowchart TB
+    dev["Developer · Agents window"] --> aca["ACA ingress · HTTPS 443"]
+    subgraph vm["Sandbox microVM · Portal terminal"]
+        listener["Remote AHP listener · 8080"] --> loop["VM loopback · 127.0.0.1:18080"]
+        root["VM root · docker ps"] -.->|docker exec| shell
+        subgraph dc["Docker container · ahp-workspace"]
+            host["VS Code Agent Host · 8080"] --> shell["Container user · acadev by default"]
+            shell --> work["/workspace · files and Git repository"]
+            shell --> home["/home/acadev · tools and settings"]
+        end
+        loop -->|Docker port mapping| host
+    end
+    aca --> listener
+```
+
+An authorized operator can compare the two views from the portal. `docker ps` lists the running container. `docker exec` starts a command inside that existing container. The flags select the user and directory. `exit` returns to the VM.
+
+```sh
+docker ps
+docker exec -it -u acadev -e HOME=/home/acadev -w /workspace ahp-workspace bash
+whoami
+pwd
+ls -la
+exit
+```
+
+Use the selected `remoteUser` and `workspaceFolder` if they differ. Opening a folder containing `.devcontainer/devcontainer.json` in Agents does not rebuild or nest the container. Choose the file at **creation** to change the environment. For the demo use **Folder** isolation. `acadev` cannot create a sibling directory at `/workspace.worktrees`. Save changes outside the sandbox before deletion.
+
+**Who can open the portal shell?** Access to the HTTPS port alone grants no management permission. The [sandbox group role](https://sandboxes.azure.com/docs/sandboxes/quickstart/setup-typescript-sdk) used for self-service provisioning allows operations such as running setup commands. A user allowed to execute commands in this VM can reach Docker too. Restrict management rights and separate groups across trust boundaries. Use an operator-managed assignment for people who only need AHP.
 
 ## After the handshake
 
@@ -569,7 +607,7 @@ Keep gateway destinations and token audiences bound to trusted configuration. Th
 1. Read the [echo tests](../packages/remote-ahp/test/bridge.test.cjs) for a small client, local listener and upstream server. Compare the direct token and bearer modes.
 2. In the VS Code extension, follow [workspace import](../extensions/vscode/src/importWorkspace.ts), [Microsoft sign-in](../extensions/vscode/src/authentication.ts) and [Azure CLI authentication](../extensions/vscode/src/azureCli.ts). An alias selects a destination. The host key is bound to its resolved sandbox, hostname and address.
 3. Compare the [Marketplace launcher](../extensions/vscode/src/extension.ts) and [Insiders registration](../extensions/vscode/src/insiders.ts). Trace [the extension test](../extensions/vscode/test/extension.test.cjs) through disconnect, key-file deletion, a fresh activation and a changed map.
-4. Follow [Sandboxes](../extensions/vscode/src/sandboxes.ts) into the [ACA adapter](../extensions/vscode/src/sandboxes/aca.ts) and [provisioning library](../packages/aca-provisioning/src/workspace.ts). The library installs the key on the host. The editor's `saveKey` callback stores the matching key directly in Secret Storage. Compare the [demo operator](../demos/vscode-aca/src/demo.ts), which hands it off through a protected file.
+4. Follow [Sandboxes](../extensions/vscode/src/sandboxes.ts) into the [ACA adapter](../extensions/vscode/src/sandboxes/aca.ts) and [provisioning library](../packages/aca-provisioning/src/workspace.ts). The library stages a verifier on the VM. The editor's `saveKey` callback stores the client key directly in Secret Storage. Compare the [demo operator](../demos/vscode-aca/src/demo.ts), which hands it off through a protected file.
 5. For inference, inspect [model registration](../packages/remote-ahp/src/registration.ts). Its contributor socket has a different lifetime from each client connection.
 
 ## What belongs in another IDE?

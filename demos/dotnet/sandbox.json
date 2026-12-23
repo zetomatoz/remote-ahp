@@ -1,0 +1,11 @@
+{
+  "$schema": "../../packages/aca-provisioning/sandbox.schema.json",
+  "version": 1,
+  "diskImage": { "name": "azure-dev" },
+  "devcontainer": ".devcontainer/devcontainer.json",
+  "files": [".gitignore", "Hello.csproj", "Program.cs", ".devcontainer/devcontainer.json"],
+  "git": { "author": "agent" },
+  "nuget": { "public": true },
+  "copilot": { "includeCoAuthoredBy": true, "disableAllHooks": true },
+  "model": { "deployment": "gpt-5-nano", "displayName": "ACA Foundry nano" }
+}

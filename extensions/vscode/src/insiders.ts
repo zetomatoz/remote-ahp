@@ -14,6 +14,7 @@ export function activate(context: vscode.ExtensionContext) {
     const chat = vscode.chat as AgentChat;
     activateClient(context, {
         namespace: 'remoteAhpInsiders', name, category: 'Remote-AHP Insiders',
+        connectionHint: 'Connect adds Remote - AHP Insiders to the environment picker in this Agents window.',
         check() {
             const workspace = vscode.workspace as typeof vscode.workspace & { readonly isAgentManaged?: boolean };
             if (!vscode.env.appName.includes('Insiders') || !workspace.isAgentManaged) {

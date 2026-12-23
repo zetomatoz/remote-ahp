@@ -8,13 +8,14 @@ import { activateClient } from './client';
 export function activate(context: vscode.ExtensionContext) {
     activateClient(context, {
         namespace: 'remoteAhp', name: 'Remote - AHP', category: 'Remote-AHP',
+        connectionHint: 'Chat opens in a separate Agents window. Keep this window open for the connection.',
         register(url, signal, log) {
             const { dir, file } = createProfile(settings(url));
             signal.addEventListener('abort', () => {
                 try { unlinkSync(file); }
                 catch { log('Could not remove the temporary profile settings.'); }
             }, { once: true });
-            log('Local bridge ready. Opening Agents.');
+            log('Opening Agents for chat. Keep this window open to run the bridge and use Disconnect here when finished.');
             return openAgents(dir);
         }
     });

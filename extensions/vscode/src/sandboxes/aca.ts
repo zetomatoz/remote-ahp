@@ -1,11 +1,11 @@
 import vscode = require('vscode');
 import { isIPv4 } from 'node:net';
 import { createProvisioner, DATA_PLANE_SCOPE, validatePlan, type Group, type Foundry,
-    type Ownership, type Route } from '@remote-ahp/aca-provisioning';
+    loadProfile, runtimeConfig, workloadIdentities, type Profile, type Ownership, type Route } from '@remote-ahp/aca-provisioning';
 import { ingressScope } from '@remote-ahp/core';
 import { accountKey, guid, microsoftScopes, type MicrosoftConfig, type SandboxIdentity as Identity, type SignIn } from '../authentication';
 import { cliAccount, cliToken } from '../azureCli';
-import type { SandboxProvider } from '../sandboxes';
+import type { SandboxDefaults, SandboxProvider } from '../sandboxes';
 
 type Account = vscode.AuthenticationSessionAccountInformation;
 interface Recovery { identity: Identity; owner: Ownership }
@@ -18,7 +18,19 @@ interface GroupInfo {
 
 const resource = /^\/subscriptions\/([a-f0-9-]+)\/resourceGroups\/([a-z0-9_.-]{1,90})\/providers\/Microsoft\.App\/sandboxGroups\/([a-z0-9-]{1,63})$/i;
 const privateIp = (ip: string) => isIPv4(ip) && /^(10|192\.168|172\.(1[6-9]|2\d|3[01]))\./.test(ip);
+const connectionName = (name: string) => /^[a-z0-9][a-z0-9-]{0,62}$/i.test(name);
+const accountName = (name: string) => /^[a-z][a-z0-9]{2,40}$/.test(name);
 const title = 'Azure Container Apps Sandboxes';
+
+function groupId(path: string) {
+    const match = resource.exec(path);
+    return !!match && guid.test(match[1]) && !match[2].endsWith('.') && connectionName(match[3]);
+}
+
+function invalidDefault(reason: string) {
+    void vscode.window.showErrorMessage(reason + ' Choose Configure Sandbox Defaults... or Create with Other Settings... in Sandboxes.');
+    return undefined;
+}
 
 async function input(prompt: string, valid: (value: string) => boolean, value?: string) {
     const answer = await vscode.window.showInputBox({
@@ -98,28 +110,41 @@ async function management(group: Group, identity: Identity, signal: AbortSignal)
     }, group);
 }
 
-async function network(info: GroupInfo): Promise<Route | undefined> {
+async function network(info: GroupInfo, connection?: string): Promise<Route | undefined> {
     const { publicNetworkAccess, environmentId, defaultDomain } = info.properties;
-    if ((publicNetworkAccess ?? 'Enabled') === 'Enabled' && !environmentId && !defaultDomain) return { network: 'public' };
+    if ((publicNetworkAccess ?? 'Enabled') === 'Enabled' && !environmentId && !defaultDomain) {
+        if (connection) return invalidDefault('A private VNet connection is set, but Azure reports a public group.');
+        return { network: 'public' };
+    }
     if (publicNetworkAccess !== 'Disabled' || !environmentId || !defaultDomain) throw Error();
-    const ip = await input('Approved private ingress IPv4 address for this group', privateIp);
+    const ip = await input('This group is private. Enter the required ingress IPv4 address from your network administrator.', privateIp);
     if (!ip) return;
-    const vnetConnection = await input('Existing sandbox VNet connection name', s => /^[a-z0-9][a-z0-9-]{0,62}$/i.test(s));
+    const vnetConnection = connection ?? await input('Existing sandbox VNet connection name', connectionName);
     if (vnetConnection) return { network: 'private', domain: defaultDomain, ip, vnetConnection };
 }
 
-async function inference(info: GroupInfo, route: Route): Promise<Foundry | false | undefined> {
+async function inference(info: GroupInfo, route: Route, defaults: SandboxDefaults, deployment: string): Promise<Foundry | false | undefined> {
     const ids = Object.keys(info.identity?.userAssignedIdentities ?? {});
-    if (!ids.length) return false;
-    const selected = await vscode.window.showQuickPick([
-        { label: 'No model registration', description: 'Deny runtime egress', id: '' },
-        ...ids.map(id => ({ label: 'Foundry via ' + id.split('/').at(-1), description: id, id }))
-    ], { title: 'Optional inference with an existing managed identity' });
-    if (!selected) return;
-    if (!selected.id) return false;
-    const account = await input('Existing Foundry account with a gpt-5-nano deployment', s => /^[a-z][a-z0-9]{2,40}$/.test(s));
+    let identityResourceId: string;
+    if (defaults.managedIdentity) {
+        const name = defaults.managedIdentity.toLowerCase();
+        const matches = ids.filter(id => id.toLowerCase() === name || id.toLowerCase().split('/').at(-1) === name);
+        if (matches.length !== 1) return invalidDefault('The managed identity must match exactly one identity attached to this group. Use its full resource ID if names repeat.');
+        identityResourceId = matches[0];
+    } else {
+        if (!ids.length) return defaults.foundryAccount ?
+            invalidDefault('The default Foundry account requires a managed identity attached to this group.') : false;
+        const selected = await vscode.window.showQuickPick([
+            { label: 'No model registration', description: 'Skip Foundry access', id: '' },
+            ...ids.map(id => ({ label: 'Foundry via ' + id.split('/').at(-1), description: id, id }))
+        ], { title: 'Optional inference with an existing managed identity' });
+        if (!selected) return;
+        if (!selected.id) return false;
+        identityResourceId = selected.id;
+    }
+    const account = defaults.foundryAccount ?? await input('Existing Foundry account with a ' + deployment + ' deployment', accountName);
     if (!account) return;
-    const foundry: Foundry = { account, identityResourceId: selected.id };
+    const foundry: Foundry = { account, identityResourceId };
     if (route.network === 'private') {
         foundry.privateIp = await input('Approved private Foundry IPv4 address', privateIp);
         if (!foundry.privateIp) return;
@@ -129,15 +154,29 @@ async function inference(info: GroupInfo, route: Route): Promise<Foundry | false
 
 export function aca(context: vscode.ExtensionContext): SandboxProvider {
     return {
-        async prepare(signal, report) {
+        async prepare(signal, report, defaults) {
+            if (Object.keys(defaults).some(key => key !== 'workspaceProfile') && !groupId(defaults.groupResourceId ?? '')) {
+                return invalidDefault('Sandbox defaults require the full resource ID of an East US 2 sandbox group.');
+            }
+            if (defaults.foundryAccount && !accountName(defaults.foundryAccount)) return invalidDefault('Enter a valid Foundry account name.');
+            if (defaults.vnetConnection && !connectionName(defaults.vnetConnection)) return invalidDefault('Enter a valid VNet connection name.');
+            let profile: Profile = { environment: {}, files: {} };
+            if (defaults.workspaceProfile) {
+                try { profile = await loadProfile(defaults.workspaceProfile); }
+                catch {
+                    void vscode.window.showErrorMessage('Invalid sandbox profile. Check the local path, supported devcontainer.json fields and file list.');
+                    return;
+                }
+            }
+            const { environment: env, files } = profile;
+            const deployment = env.model?.deployment ?? 'gpt-5-nano';
             const config = await selectIdentity(context, signal, report);
             if (!config) return;
             const tenant = config.tenant ?? await input('Microsoft Entra tenant ID (GUID)', s => guid.test(s));
             if (!tenant) return;
-            const path = await input('Existing East US 2 sandbox group resource ID', s => resource.test(s));
+            const path = defaults.groupResourceId ?? await input('Existing East US 2 sandbox group resource ID', groupId);
             if (!path) return;
             const [, subscriptionId, resourceGroup, sandboxGroup] = resource.exec(path)!;
-            if (!guid.test(subscriptionId) || resourceGroup.endsWith('.') || !/^[a-z0-9]/i.test(sandboxGroup)) throw Error();
             const group = { subscriptionId, resourceGroup, sandboxGroup };
             report(config.provider === 'azureCli' ? 'checking Azure CLI sign-in and subscription for ACA ingress' :
                 'checking Microsoft sign-in for ACA ingress');
@@ -145,42 +184,80 @@ export function aca(context: vscode.ExtensionContext): SandboxProvider {
             const label = identity.provider === 'azureCli' ? identity.user + ' (Azure CLI)' : identity.account.label;
             // The Microsoft provider account ID is not the tenant-local object ID, especially for guests.
             report('checking the signed-in user with Microsoft Graph');
-            const me = await read<{ id: string }>('https://graph.microsoft.com/v1.0/me?$select=id',
+            const personal = env.git?.author === 'developer';
+            const me = await read<{ id: string; displayName: string; mail?: string; userPrincipalName: string }>(
+                'https://graph.microsoft.com/v1.0/me?$select=' + (personal ? 'id,displayName,mail,userPrincipalName' : 'id'),
                 'https://graph.microsoft.com/User.Read', identity, signal);
             if (!guid.test(me.id)) throw Error();
             const developer = { tenantId: tenant, objectId: me.id };
+            const caller = personal ? { name: me.displayName, email: me.mail ?? me.userPrincipalName } : undefined;
+            const runtime = runtimeConfig(env, caller);
             report('verifying the East US 2 sandbox group and network');
             const info = await read<GroupInfo>('https://management.azure.com' + path + '?api-version=2026-07-01',
                 'https://management.azure.com/.default', identity, signal);
             if (info.id.toLowerCase() !== path.toLowerCase() || info.location !== 'eastus2' ||
                 info.properties.provisioningState !== 'Succeeded') throw Error();
-            const route = await network(info);
+            const attached = Object.keys(info.identity?.userAssignedIdentities ?? {}).map(id => id.toLowerCase());
+            if (workloadIdentities(env).some(id => !attached.includes(id.toLowerCase()) ||
+                id.split('/')[2].toLowerCase() !== subscriptionId.toLowerCase())) {
+                return invalidDefault('The profile requires an identity attached to this group in this subscription.');
+            }
+            const route = await network(info, defaults.vnetConnection);
             if (!route) return;
-            const model = await inference(info, route);
+            const model = await inference(info, route, defaults, deployment);
             if (model === undefined) return;
             const foundry = model || undefined;
             validatePlan(group, developer, route, foundry);
             report('authorizing sandbox management');
             const api = await management(group, identity, signal);
             const description = resourceGroup + ' / ' + sandboxGroup;
+            const disk = env.diskImage ? ('name' in env.diskImage ? env.diskImage.name : env.diskImage.id) : 'azure-dev';
+            const repo = env.git?.remote;
+            const delivery = env.nuget?.azureArtifacts?.downloadHosts ?? [];
+            const extraNetwork = !!(repo || runtime.feeds.length);
+            const source = runtime.image.split('@')[0].replace('mcr.microsoft.com/devcontainers/', '');
+            const additions = defaults.workspaceProfile ? [
+                'Disk ' + disk + ' · Container ' + source + ' · ' + Object.keys(files).length + ' files',
+                runtime.postCreateCommand && 'Run as ' + runtime.user + ': ' + JSON.stringify(runtime.postCreateCommand),
+                runtime.repository && 'Git ' + repo!.access + ' · ' + runtime.repository,
+                repo?.access === 'push' && 'Any process in this sandbox can push to this repository, including the setup command.',
+                personal && 'Commit as ' + runtime.author.name + ' <' + runtime.author.email + '>',
+                runtime.feeds.length && 'Allow NuGet reads from ' + [...runtime.feeds.map(url => new URL(url).hostname), ...delivery].join(', ')
+            ].filter(Boolean).join('\n') : '';
             return {
                 approve: route.network === 'public' ? 'Create with public ingress' : 'Create with private ingress',
+                summary: [
+                    sandboxGroup + ' · East US 2 · 2 vCPUs, 4 GiB',
+                    (route.network === 'public' ? 'Public internet address.' : 'Private network only.') +
+                        ' Entra allows only ' + label + '.',
+                    additions,
+                    foundry ? 'Allow requests to Foundry account ' + foundry.account + ' via ' + foundry.identityResourceId.split('/').at(-1) +
+                        ' (' + deployment + ').' : extraNetwork ? 'No model registration.' : 'No model. Outbound traffic is blocked after setup.',
+                    'Azure suspends after 15 idle minutes and deletes the sandbox one hour after creation. Disconnecting leaves it running.'
+                ].filter(Boolean).join('\n\n'),
                 detail: [
                     'East US 2 · ' + description + '\nSubscription ' + subscriptionId,
-                    'Entra-protected ' + route.network + ' port 8080 for ' + label +
-                        '\nTenant ' + tenant + ' · Object ' + me.id,
-                    'New /workspace · 2 vCPUs · 4 GiB · Suspend after 15 minutes idle · Delete after one hour.',
-                    'Setup downloads a pinned Microsoft image and VS Code Agent Host.',
-                    foundry ? 'Allow Foundry Responses for ' + foundry.account + ' via ' + foundry.identityResourceId :
-                        'No model registration. Runtime egress is denied.'
-                ].join('\n'),
+                    label + '\nTenant ' + tenant + '\nUser object ID ' + me.id,
+                    (route.network === 'public' ? 'Public endpoint' : 'Private endpoint · VNet connection ' + route.vnetConnection) +
+                        ' on HTTPS 443 forwards to the sandbox listener on port 8080. Entra sign-in and the host key are required.',
+                    'Disk ' + disk + '\n' + runtime.image + '\nAgent Host runs as ' + runtime.user + ' in ' + runtime.folder + '.',
+                    defaults.workspaceProfile && 'Profile ' + defaults.workspaceProfile + '\nUploads ' + (Object.keys(files).join(', ') || 'no local files'),
+                    additions,
+                    'Git author ' + runtime.author.name + ' <' + runtime.author.email + '>',
+                    runtime.feeds.join('\n'),
+                    workloadIdentities(env).join('\n'),
+                    repo?.provider === 'github' && 'GitHub group secret reference ' + repo.secretId + ' / ' + repo.secretKey,
+                    foundry && 'Foundry Responses · ' + foundry.account + ' · ' + deployment + '\n' + foundry.identityResourceId,
+                    'Other outbound traffic is blocked after setup.'
+                ].filter(Boolean).join('\n\n'),
                 async create(hooks) {
                     await api.provision({
-                        route, developer, foundry, signal: hooks.signal, rolledBack: hooks.rolledBack,
+                        route, developer, foundry, ...profile, caller, signal: hooks.signal, rolledBack: hooks.rolledBack,
                         progress: phase => hooks.report(phase),
                         checkpoint: owner => hooks.checkpoint({ identity, owner } satisfies Recovery,
                             description + ' · ' + (owner.sandboxId ?? owner.label) + ' · Subscription ' + subscriptionId),
-                        saveKey: (assignment, key) => hooks.saveKey({ assignment, foundryAccount: foundry?.account }, key, identity)
+                        saveKey: (assignment, key) => hooks.saveKey({ assignment, foundryAccount: foundry?.account,
+                            foundryModel: foundry && env.model }, key, identity)
                     });
                 }
             };

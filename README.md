@@ -8,12 +8,12 @@ Think GitHub Codespaces, self-hosted and agent-native. Remote AHP brings togethe
 
 ![Remote AHP provisions a sandbox and sets egress policies. AHP messages flow through ingress to the server in the dev container. The sandbox platform provides the optional proxies and external secret vault.](docs/remote-ahp.svg)
 
-AHP messages travel both ways through the [ingress proxy](https://sandboxes.azure.com/docs/sandboxes/sandbox/ingress-auth). Remote AHP [configures and verifies the egress policy](packages/aca-provisioning/src/workspace.ts) so the proxy can add a managed identity token to approved Foundry requests. Storing Git credentials and model API keys as [sandbox-group secrets](https://sandboxes.azure.com/docs/sandboxes/sandbox/egress) from Remote AHP is planned.
+AHP messages travel both ways through the [ingress proxy](https://sandboxes.azure.com/docs/sandboxes/sandbox/ingress-auth). Remote AHP [configures and verifies the egress policy](packages/aca-provisioning/src/workspace.ts) so the proxy can add a managed identity token to approved Foundry requests. Optional [workspace profiles](docs/workspace-profiles.md) can use a group identity for Azure Repos and Azure Artifacts, or reference an existing sandbox-group secret for GitHub.
 
 Remote AHP provisions Azure Container Apps (ACA) Sandboxes. [Docker Sandboxes](https://www.docker.com/products/docker-sandboxes/), other microVMs, OpenRouter and Ollama are examples of possible integrations. [Other OIDC providers](docs/architecture.md#other-identity-providers) need a gateway that trusts the issuer. [ACP](https://agentclientprotocol.com/) agents need a compatible host adapter.
 
 - **Prepare the remote environment.** [Create a sandbox](#sandboxes) from VS Code and let the extension configure the connection token and [start the Agent Host inside the dev container](packages/aca-provisioning/assets/start.sh). You can also [connect to an existing host](#connect) running a compatible agent harness.
-- **Authenticate both the developer and the connection.** On ACA, Remote AHP obtains a Microsoft Entra access token for each connection. ACA checks the developer’s identity. The Agent Host verifies its own [connection token](docs/sandboxes.md#host-token-lifecycle).
+- **Authenticate both the developer and the connection.** On ACA, Remote AHP obtains a Microsoft Entra access token for each connection. ACA checks the developer’s identity. A listener outside the developer container verifies the [host key](docs/sandboxes.md#host-token-lifecycle) and uses a separate credential to reach Agent Host.
 - **Work across private networks.** Steer the agent, approve commands and review results from your editor or terminal. The bridge uses your existing network access. For [private ACA deployments](docs/architecture.md#private-networking), the workstation needs matching private DNS and an approved route to TCP 443.
 
 ## Connect
@@ -63,9 +63,13 @@ For an [ACA workspace](docs/connect.md#azure-sandbox), use `connect NAME` with t
 
 ## Sandboxes
 
-The goal is to let platform teams offer thousands of remote sandboxes with different dev containers for different projects. The first built-in provider, **Azure Container Apps Sandboxes**, provisions one sandbox per request in an existing East US 2 group and uses a [pinned dev container image](packages/aca-provisioning/assets/setup.sh).
+**Azure Container Apps Sandboxes** provisions one sandbox in an existing East US 2 group. Its Linux microVM boots the `azure-dev` disk and starts one Docker container called `ahp-workspace`. Agent Host and your tools run inside that container. The [default image](packages/aca-provisioning/src/environment.ts) is pinned. A [workspace profile](docs/workspace-profiles.md) can select another disk, a dev container, files, Git author, packages and model.
 
-Run **Remote-AHP: Sandboxes...** in VS Code, review the billable plan and approve creation. The extension saves the host key in Secret Storage so you can reconnect by name. Disconnecting leaves the sandbox running.
+Run **Remote-AHP: Sandboxes...** in VS Code. You can [set the group and optional Foundry defaults once](extensions/vscode/docs/setup.md#sandbox-defaults). Choose **Create Sandbox...**, review the billable plan and approve creation. The extension saves the host key in Secret Storage so you can reconnect by name.
+
+**Try a .NET workspace.** Choose **Create from File...** and select [demos/dotnet/sandbox.json](demos/dotnet/sandbox.json). It pairs a .NET 10 `devcontainer.json` with a small project and public NuGet access. Open `/workspace` in Agents. The [scripted demo](demos/dotnet/) edits the greeting through AHP, runs it, commits inside Docker, reconnects and deletes its sandbox. Add [`--prompt`](demos/dotnet/#send-a-prompt-to-foundry) to verify a Copilot CLI response through Foundry and read it again after reconnect.
+
+**Connect** in the Marketplace edition [opens a separate Agents window](extensions/vscode/docs/sandboxes.md#why-does-connect-open-another-window) for chat. Keep the original VS Code window open to maintain the connection. **Disconnect** leaves the sandbox running.
 
 - [Create, reconnect and delete a sandbox](extensions/vscode/docs/sandboxes.md)
 - [Import an ACA workspace your team prepared](extensions/vscode/README.md#use-an-assignment-from-your-operator)
