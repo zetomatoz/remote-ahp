@@ -2,29 +2,21 @@
 
 [![Install Remote - AHP from the VS Code Marketplace](https://img.shields.io/badge/VS%20Code%20Marketplace-Install-007ACC)](https://marketplace.visualstudio.com/items?itemName=zetomatoz.remote-ahp)
 
-**Run coding agents inside your network. Review their work from your local editor.**
+**Give every coding agent a remote development environment on infrastructure you control. No SSH required.**
 
-Suppose a test needs an internal API that only your development sandbox can reach. Ask the agent to run the test, review the command in VS Code and see the failing assertion in the same conversation. The checkout, build tools and API access stay on the remote host. No SSH is required.
+Think GitHub Codespaces, self-hosted and agent-native. Remote AHP brings together on-demand sandbox provisioning, enterprise identity and secure connectivity from any compatible AHP client.
 
-Remote AHP connects any [Agent Host Protocol (AHP)](https://microsoft.github.io/agent-host-protocol/) client to a reachable Agent Host. A local bridge handles authentication and forwards the conversation over a secure WebSocket. Your client manages sessions and approvals. The host runs the agent.
+![An AHP client connects to Remote AHP over a token-protected local WebSocket. JSON-RPC travels over a secure WebSocket to the Agent Host Server and its agent harness inside a remote dev container. No SSH required.](docs/remote-ahp.svg)
 
-```mermaid
-flowchart LR
-    subgraph local["Your workstation"]
-        client["VS Code Agents<br/>or another AHP client"]
-        bridge["Remote AHP"]
-        client <-->|Local WebSocket| bridge
-    end
-    subgraph remote["Your infrastructure"]
-        host["Agent Host"]
-        workspace["Checkout, tools<br/>and services"]
-        host -->|Runs work| workspace
-    end
-    bridge <-->|Secure WebSocket| host
-    style bridge fill:#dbeafe,stroke:#2563eb,color:#172554
-```
+\* VS Code for the Web requires a browser integration that can reach the local bridge and negotiate the [Agent Host Protocol (AHP)](https://microsoft.github.io/agent-host-protocol/). The Marketplace extension runs in VS Code desktop.
+
+- **Prepare the remote environment.** [Create a sandbox](#sandboxes) from VS Code and let the extension install the Agent Host and configure its connection token. You can also [connect to an existing host](#connect) running a compatible agent harness.
+- **Authenticate both the developer and the connection.** On Azure Container Apps (ACA), Remote AHP obtains a Microsoft Entra access token for each connection. ACA checks the developer’s identity. The Agent Host verifies its own [connection token](docs/sandboxes.md#host-token-lifecycle).
+- **Work across private networks.** Steer the agent, approve commands and review results from your editor or terminal. The bridge uses your existing network access. For [private ACA deployments](docs/architecture.md#private-networking), the workstation needs matching private DNS and an approved route to TCP 443.
 
 ## Connect
+
+### From VS Code and the Agents Window
 
 [Install Remote - AHP from the VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=zetomatoz.remote-ahp). The extension includes the bridge.
 
@@ -34,16 +26,47 @@ flowchart LR
 
 ![Connecting to a remote workspace in VS Code Agents](extensions/vscode/media/connect.gif)
 
+### From Copilot CLI
+
+Use the [Remote AHP CLI](docs/platforms.md#install-from-source) to connect Copilot CLI to a remote Agent Host. This Unix shell example requires `jq` and a build of Copilot CLI with [experimental AHP support](docs/connect.md#copilot-cli).
+
+In one terminal, start the bridge with your [server URL](docs/connect.md#direct-server). Keep it running.
+
+```sh
+mkdir -m 700 "$HOME/.remote-ahp-session" &&
+  remote-ahp connect wss://agents.example.org/ahp --endpoint-file "$HOME/.remote-ahp-session/endpoint.json"
+```
+
+In a second interactive terminal, pass the private endpoint directly to Copilot CLI. The URL contains a temporary token. Keep shell tracing off and never paste the URL into a command or log.
+
+```sh
+endpoint=$(jq -er .url "$HOME/.remote-ahp-session/endpoint.json") &&
+  COPILOT_CLI_ENABLED_FEATURE_FLAGS=AHP_CLIENT COPILOT_AHP_URL="$endpoint" copilot --ahp=
+unset endpoint
+```
+
+Exit Copilot CLI, then press **Ctrl+C** in the first terminal to stop the bridge and remove the endpoint file. Run `rmdir "$HOME/.remote-ahp-session"` to remove the empty directory.
+
+### From any AHP client
+
+Your client opens a local WebSocket and negotiates AHP with the remote host. Choose how it receives the private endpoint.
+
+| How your client runs | How to connect |
+| --- | --- |
+| It launches Remote AHP | Run `remote-ahp connect URL --stdio` with a [private pipe](docs/connect.md#private-pipe). Read the `url` field from the first JSON line. |
+| It starts independently | Read the `url` field from a [private endpoint file](docs/connect.md#endpoint-file) created with `--endpoint-file PATH`. |
+| It runs on Node.js | [Embed the bridge](packages/remote-ahp/#embed-the-library) and supply credential callbacks directly. |
+
+For an [ACA workspace](docs/connect.md#azure-sandbox), use `connect NAME` with the assigned session map and supply the host key through redirected stdin. A direct URL skips Azure authentication.
+
 ## Sandboxes
 
-Need a fresh workspace? **Remote-AHP: Sandboxes...** sets up the Agent Host, saves its key and lets you reconnect by name. The first provider supports Azure Container Apps (ACA) in an existing East US 2 sandbox group. Review the billable plan before creating a sandbox. Disconnecting leaves it running.
+The goal is to let platform teams offer thousands of remote sandboxes with different dev containers for different projects. The first built-in provider, **Azure Container Apps Sandboxes**, provisions one sandbox per request in an existing East US 2 group and uses a [pinned dev container image](packages/aca-provisioning/assets/setup.sh).
+
+Run **Remote-AHP: Sandboxes...** in VS Code, review the billable plan and approve creation. The extension saves the host key in Secret Storage so you can reconnect by name. Disconnecting leaves the sandbox running.
 
 - [Create, reconnect and delete a sandbox](extensions/vscode/docs/sandboxes.md)
 - [Import an ACA workspace your team prepared](extensions/vscode/README.md#use-an-assignment-from-your-operator)
 - [Explore the sandbox lifecycle](docs/sandboxes.md) or [try the ACA demo](demos/vscode-aca/)
-
-## Other clients and integrations
-
-Use the [Node.js CLI](packages/remote-ahp/) to connect from a terminal or [embed the bridge](packages/remote-ahp/#embed-the-library) in your own client. Your workstation needs an approved network route to the host, including private DNS for private ACA workspaces.
 
 [Connection guide](docs/connect.md) · [Architecture](docs/architecture.md) · [Desktop installation](docs/platforms.md) · [MIT license](LICENSE)

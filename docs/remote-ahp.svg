@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="420" viewBox="0 0 1120 420" role="img" aria-labelledby="title desc">
+  <title id="title">Remote AHP connects your client to a remote coding agent without SSH</title>
+  <desc id="desc">An AHP-compatible client uses a token-protected local WebSocket to reach Remote AHP. JSON-RPC flows in both directions over a secure WebSocket to the Agent Host Server. The server runs a compatible agent harness inside a dev container in a remote sandbox.</desc>
+  <defs>
+    <style>
+      text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; font-size: 19px; fill: #172e48 }
+      .heading { font-size: 24px; font-weight: 700 }
+      .label { font-size: 20px; font-weight: 600 }
+      .blue { fill: #154da1 }
+      .teal { fill: #086554 }
+      .white { fill: #fff }
+      .icon { fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round }
+    </style>
+  </defs>
+  <rect width="1120" height="420" rx="20" fill="#f8fafc"/>
+  <g text-anchor="middle">
+    <rect x="16" y="16" width="390" height="388" rx="18" fill="#e9f1ff" stroke="#aac6f3"/>
+    <text class="heading blue" x="211" y="58">Your workstation</text>
+    <rect x="36" y="80" width="350" height="134" rx="12" fill="#fff" stroke="#aac6f3"/>
+    <text class="label" x="211" y="113">Any AHP-compatible client</text>
+    <text x="211" y="151">VS Code · Agents Window</text>
+    <text x="211" y="182">VS Code for the Web* · CLI</text>
+    <path d="M78 224v73m-7-66 7-7 7 7m-14 59 7 7 7-7" class="icon" color="#205bb4"/>
+    <text x="239" y="253" class="blue">Token-protected</text>
+    <text x="239" y="278" class="blue">local WebSocket</text>
+    <rect x="36" y="307" width="350" height="75" rx="12" fill="#164ea6"/>
+    <text class="heading white" x="211" y="353">Remote AHP</text>
+
+    <rect x="714" y="16" width="390" height="388" rx="18" fill="#dff6ef" stroke="#8bcabc"/>
+    <text class="heading teal" x="909" y="58">Remote sandbox</text>
+    <rect x="734" y="80" width="350" height="302" rx="13" fill="#fff" stroke="#8bcabc"/>
+    <text class="label teal" x="909" y="115">Dev container</text>
+    <text x="909" y="148">Project code and build tools</text>
+    <rect x="754" y="179" width="310" height="183" rx="12" fill="#086554"/>
+    <text class="heading white" x="909" y="222">Agent Host Server</text>
+    <rect x="774" y="246" width="270" height="96" rx="9" fill="#ecfdf7"/>
+    <text class="label teal" x="909" y="287">Any compatible</text>
+    <text class="label teal" x="909" y="313">agent harness</text>
+
+    <g class="icon" color="#154da1" transform="translate(560 87)">
+      <path d="M0-32 27-21v19Q27 19 0 33Q-27 19-27-2v-19Z" fill="#e9f1ff"/>
+      <path d="M-12 0l9 9 16-19" stroke-width="4"/>
+    </g>
+    <text x="560" y="159" class="heading">No SSH required</text>
+    <text x="560" y="192">No SSH keys or port 22</text>
+    <text x="560" y="268" class="label blue">JSON-RPC over</text>
+    <text x="560" y="296" class="label blue">secure WebSocket</text>
+    <path d="M388 324H752M401 314l-13 10 13 10m338-20 13 10-13 10" fill="none" stroke="#205bb4" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="560" y="362" class="blue">WSS · TLS</text>
+  </g>
+</svg>

@@ -97,6 +97,12 @@ Use `--endpoint-file PATH` for a separately launched client. Choose a new filena
 
 The default CLI delivery mode, also selected by `--vscode`, creates a disposable profile and prints the launch command. Run it in a second terminal. The Marketplace extension opens Agents automatically. Select **Remote - AHP**, choose a remote folder and review tool permissions. Keep the original window or CLI process running.
 
+### Copilot CLI
+
+The [Copilot CLI example](../README.md#from-copilot-cli) uses Copilot as the local AHP client. The remote Agent Host supplies the agent. For this [experimental client mode](https://github.com/github/copilot-cli/issues/4877), the trailing `=` in `--ahp=` is intentional. Copilot reads the bridge URL from `COPILOT_AHP_URL`. Keep the variable scoped to that process and use a trusted terminal with shell tracing disabled.
+
+In a loopback test, Copilot CLI 1.0.129 sent an AHP `initialize` request through the bridge to a mock host. Session creation, resume and model turns depend on the client and host versions. If the bridge restarts, launch the client again with the new endpoint.
+
 ## Session map
 
 The default location is `~/.config/remote-ahp/sessions.json`. The CLI also accepts `--sessions-file PATH`. Imported assignments retain the original absolute path. This is an example of the multi-host format. Import accepts one entry per file.
