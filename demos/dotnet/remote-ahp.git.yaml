@@ -1,0 +1,8 @@
+version: 1
+source:
+  git: https://github.com/zetomatoz/remote-ahp.git
+  ref: vscode-v0.8.0
+  subdirectory: demos/dotnet
+sandbox:
+  aca: remote-ahp.sandbox.yaml
+ai: remote-ahp.ai.yaml

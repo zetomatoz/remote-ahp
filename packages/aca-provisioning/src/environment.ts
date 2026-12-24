@@ -1,4 +1,6 @@
-import { check, guid } from './validation.js';
+import { validateCheckout, type Checkout } from './git.js';
+import { check, guid, fields } from './validation.js';
+
 
 export interface DevContainer {
     name?: string;
@@ -39,6 +41,7 @@ export interface Feed {
 }
 export interface Environment {
     diskImage?: DiskImage;
+    checkout?: Checkout;
     devcontainer?: DevContainer;
     copilot?: { includeCoAuthoredBy?: boolean; disableAllHooks?: boolean; effortLevel?: 'low' | 'medium' | 'high' };
     model?: Model;
@@ -49,11 +52,6 @@ export interface Environment {
 export const baseImage = 'mcr.microsoft.com/devcontainers/base@sha256:dca96aa414e65c927502c2c6164674d8ea1dfda8ee2c47f83b6315416869b1be';
 export const defaultDisk = { name: 'azure-dev' };
 const agent = { name: 'Remote AHP Agent', email: 'remote-ahp-agent@users.invalid' };
-
-export function fields(input: unknown, keys: string[]) {
-    check(input && typeof input === 'object' && !Array.isArray(input) && Object.getPrototypeOf(input) === Object.prototype &&
-        Object.keys(input).every(key => keys.includes(key)));
-}
 
 const scalar = (value: unknown, pattern: RegExp) => typeof value === 'string' && pattern.test(value);
 const segment = (value: string) => scalar(value, /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,95}$/) && !value.endsWith('.');
@@ -70,7 +68,11 @@ export function validateAuthor(author: GitAuthor) {
 }
 
 export function validateEnvironment(env: Environment) {
-    fields(env, ['diskImage','devcontainer','model','copilot','git','nuget']);
+    fields(env, ['checkout','diskImage','devcontainer','model','copilot','git','nuget']);
+    if (env.checkout !== undefined) {
+        check(!env.git?.remote);
+        validateCheckout(env.checkout);
+    }
     if (env.diskImage !== undefined) {
         const image = env.diskImage;
         fields(image, ['name','id']);
@@ -166,8 +168,10 @@ export function runtimeConfig(env: Environment, caller?: GitAuthor) {
     const feeds = [];
     if (env.nuget?.public) feeds.push('https://api.nuget.org/v3/index.json');
     if (env.nuget?.azureArtifacts) feeds.push('https://pkgs.dev.azure.com' + feedPath(env.nuget.azureArtifacts) + 'index.json');
+    const folder = dc?.workspaceFolder ?? '/workspace';
+    const projectFolder = env.checkout?.subdirectory ? folder + '/' + env.checkout.subdirectory : folder;
     return {
-        image: dc?.image ?? baseImage, user: dc?.remoteUser ?? 'acadev', folder: dc?.workspaceFolder ?? '/workspace',
+        image: dc?.image ?? baseImage, user: dc?.remoteUser ?? 'acadev', folder, projectFolder, checkout: env.checkout,
         containerEnv: dc?.containerEnv ?? {}, postCreateCommand: dc?.postCreateCommand, author, feeds,
         repository: env.git?.remote && repositoryUrl(env.git.remote),
         copilot: { includeCoAuthoredBy: true, disableAllHooks: true, ...env.copilot }

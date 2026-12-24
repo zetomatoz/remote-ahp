@@ -2,10 +2,12 @@ import { createHash, randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { SandboxesOperations } from '@azure/containerapps-sandbox';
+import { fetchAzureRepo } from './azureRepos.js';
+import { azureRepository, type AzureReposToken } from './git.js';
 import { runtimeConfig, workloadIdentities, type Environment, type GitAuthor } from './environment.js';
-import { validateFiles } from './profile.js';
+import { validateFiles } from './files.js';
 import {
-    assignment, check, guid, portRequest, responsesPath, runtimePolicy, sandboxRequest, validatePlan, verifyRuntimePolicy,
+    assignment, check, guid, legacyRegion, portRequest, responsesPath, runtimePolicy, sandboxRequest, validatePlan, verifyRuntimePolicy,
     type Assignment, type Developer, type Foundry, type Group, type Route
 } from './policy.js';
 
@@ -16,7 +18,7 @@ export interface Ownership extends Group {
 
 type Phase = 'creation' | 'host setup' | 'ingress verification' | 'credential storage' |
     'disk prerequisite check' | 'container image pull' | 'container startup' | 'Agent Host download' |
-    'file staging' | 'Agent Host extraction' | 'Git setup or postCreateCommand' | 'egress policy verification' |
+    'Azure Repos checkout' | 'file staging' | 'Agent Host extraction' | 'Git setup or postCreateCommand' | 'egress policy verification' |
     'private listener startup' | 'listener runtime' | 'Agent Host startup' | 'listener handshake' |
     'listener credential delivery' | 'port binding' | 'internal connection refused' | 'internal authorization' |
     'internal connection reset' | 'internal server unavailable';
@@ -26,8 +28,12 @@ export interface Plan {
     developer: Developer;
     foundry?: Foundry;
     environment?: Environment;
+    /** Parsed provider data. Revalidated before the first write. */
+    manifest?: unknown;
     /** A verified caller's commit attribution, separate from repository authorization. */
     caller?: GitAuthor;
+    /** Reauthorize the one approved checkout with the original developer account. */
+    azureRepos?: AzureReposToken;
     files?: Readonly<Record<string, Uint8Array>>;
     /** Durably record the unused label before creation, then record the returned ID. */
     checkpoint: (ownership: Readonly<Ownership>) => Promise<void>;
@@ -66,7 +72,8 @@ export function workspace(group: Group, api: SandboxesOperations, delay = wait):
 
     async function lookup(owner: Ownership, abortSignal: AbortSignal) {
         check(owner.subscriptionId === group.subscriptionId && owner.resourceGroup === group.resourceGroup &&
-            owner.sandboxGroup === group.sandboxGroup && (owner.labelKey ?? 'remote-ahp') === labelKey &&
+            owner.sandboxGroup === group.sandboxGroup && (owner.region ?? legacyRegion) === (group.region ?? legacyRegion) &&
+            (owner.labelKey ?? 'remote-ahp') === labelKey &&
             /^(private|public)-[a-f0-9]{12}$/.test(owner.label));
         let id: string | undefined;
         for await (const row of api.list({ labels: { [labelKey]: owner.label }, abortSignal })) {
@@ -137,13 +144,22 @@ export function workspace(group: Group, api: SandboxesOperations, delay = wait):
         }
         await run('setup.sh');
         try {
-            const policy = await api.setEgressPolicy(id, runtimePolicy(plan.foundry, plan.environment), options);
-            verifyRuntimePolicy(policy, plan.foundry, plan.environment);
+            const policy = await api.setEgressPolicy(id, runtimePolicy(plan.foundry, plan.environment, plan.manifest), options);
+            verifyRuntimePolicy(policy, plan.foundry, plan.environment, plan.manifest);
         } catch { plan.progress?.('egress policy verification'); throw Error(); }
         await delay(5000, abortSignal);
         if (plan.foundry?.privateIp) {
             const domain = plan.foundry.account + '.services.ai.azure.com';
             check(await exec(`bash ${remote}/resolve.sh ${domain}`) === plan.foundry.privateIp);
+        }
+        const checkout = config.checkout;
+        if (checkout && azureRepository(checkout.git)) {
+            try {
+                await upload('checkout.mjs', await readFile(new URL('./checkout.js', import.meta.url)));
+                const target = '/run/remote-ahp/checkout.mjs';
+                await exec(`docker cp ${remote}/checkout.mjs ahp-workspace:${target} && docker exec ahp-workspace chmod 444 ${target}`);
+                await fetchAzureRepo(api, id, checkout, plan.azureRepos!, config.user, config.folder, abortSignal);
+            } catch { plan.progress?.('Azure Repos checkout'); throw Error(); }
         }
         await run('configure.sh');
         const key = randomBytes(32).toString('hex');
@@ -162,22 +178,29 @@ export function workspace(group: Group, api: SandboxesOperations, delay = wait):
 
     async function provision(input: Plan) {
         // Callers may change their selection while waiting for Azure. Bind the approved plan once.
-        const plan = { ...input, developer: { ...input.developer }, route: { ...input.route },
+        const plan = { ...input, manifest: structuredClone(input.manifest), developer: { ...input.developer }, route: { ...input.route },
             foundry: input.foundry && { ...input.foundry }, files: structuredClone(input.files ?? {}),
             environment: structuredClone(input.environment ?? {}), caller: input.caller && { ...input.caller } };
         const abortSignal = bounded(plan.signal, 15 * 60_000);
         const { developer, route } = plan;
         const owner: Ownership = { ...group, label: route.network + '-' + randomBytes(6).toString('hex') };
-        await safe('Invalid plan or sandbox preflight failed.', async () => {
+        const request = await safe('Invalid plan or sandbox preflight failed.', async () => {
             abortSignal.throwIfAborted();
             validatePlan(group, developer, route, plan.foundry);
             validateFiles(plan.files);
+            check(!plan.environment.checkout || !Object.keys(plan.files).length);
+            const request = sandboxRequest({ [labelKey]: owner.label }, route, plan.environment.diskImage, plan.manifest);
+            runtimePolicy(plan.foundry, plan.environment, plan.manifest);
             runtimeConfig(plan.environment, plan.caller);
+            if (plan.environment.checkout && azureRepository(plan.environment.checkout.git)) {
+                check(typeof plan.azureRepos === 'function');
+            }
             for (const id of workloadIdentities(plan.environment)) {
                 check(id.split('/')[2].toLowerCase() === group.subscriptionId.toLowerCase());
             }
             check(!await lookup(owner, abortSignal));
             await plan.checkpoint(Object.freeze({ ...owner }));
+            return request;
         });
 
         let phase: Phase = 'creation';
@@ -189,7 +212,7 @@ export function workspace(group: Group, api: SandboxesOperations, delay = wait):
             const options = { abortSignal };
             report('creation');
             abortSignal.throwIfAborted();
-            let sandbox = await api.create(sandboxRequest({ [labelKey]: owner.label }, route, plan.environment.diskImage), options);
+            let sandbox = await api.create(request, options);
             check(guid.test(sandbox.id) && sandbox.labels?.[labelKey] === owner.label);
             const id = owner.sandboxId = sandbox.id;
             await plan.checkpoint(Object.freeze({ ...owner }));
@@ -198,8 +221,7 @@ export function workspace(group: Group, api: SandboxesOperations, delay = wait):
                 sandbox = await api.get(id, options);
             }
             check(sandbox.id === id && sandbox.state === 'Running' && sandbox.labels?.[labelKey] === owner.label);
-            check((sandbox.customerVnetConnectionName ?? undefined) ===
-                (route.network === 'private' ? route.vnetConnection : undefined));
+            check((sandbox.customerVnetConnectionName ?? undefined) === route.vnetConnection);
             check((await api.listPorts(id, options)).ports.length === 0);
             report('host setup');
             const key = await stage(id, plan, abortSignal);
@@ -207,7 +229,7 @@ export function workspace(group: Group, api: SandboxesOperations, delay = wait):
             check((await api.listPorts(id, options)).ports.length === 0);
             abortSignal.throwIfAborted();
             await api.addPort(id, portRequest(developer), options);
-            const entry = assignment(id, (await api.listPorts(id, options)).ports, developer, route);
+            const entry = assignment(id, (await api.listPorts(id, options)).ports, developer, route, group.region);
             report('credential storage');
             abortSignal.throwIfAborted();
             await plan.saveKey(Object.freeze(entry), key);

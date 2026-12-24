@@ -4,16 +4,26 @@ This demo runs a real .NET 10 program in a disposable Azure Container Apps sandb
 
 ## Try it in VS Code
 
-1. Follow the [group and sign-in steps](../../extensions/vscode/docs/sandboxes.md#1-get-the-group-id) with a build containing **Create from File...**.
-2. Run **Remote-AHP: Sandboxes... → Create from File...** and select [sandbox.json](sandbox.json) in this directory. Choose a name such as `hello-dotnet`. Selecting [.devcontainer/devcontainer.json](.devcontainer/devcontainer.json) alone gives you the toolchain without the sample files or NuGet access.
+1. Follow the [group and sign-in steps](../../extensions/vscode/docs/sandboxes.md#1-get-the-group-id) with [Remote - AHP 0.10.0](https://marketplace.visualstudio.com/items?itemName=zetomatoz.remote-ahp). Use the same Sandboxes choices in the Insiders Agents window.
+2. Run **Remote-AHP: Sandboxes... → Create from Folder...** and select the `demos/dotnet` directory. **Create from File...** with [remote-ahp.yaml](remote-ahp.yaml) produces the same plan. Choose a name such as `hello-dotnet`. With 0.8.0, select [sandbox.json](sandbox.json) in an East US 2 group. Choosing the [dev container alone](.devcontainer/devcontainer.json) gives you the toolchain without project files or package access.
 3. Choose **No model registration** for a connection check. To work with Copilot CLI, select an existing Foundry identity and account with the deployment in the profile. Review the setup command, the four files and public NuGet access. Approval creates a **billable** sandbox.
 4. Choose **Connect** and open `/workspace` in Agents using **Folder** isolation. You are inside `ahp-workspace`. You do not need to reopen the folder in another container.
 5. With a working model, try “Run `dotnet run --no-restore`, change the greeting to Hello from ACA, run it again and commit only the project files locally. Do not push.” Review each proposed operation. A terminal in the container can also run these commands.
 6. Disconnect, reconnect by name and reopen `/workspace`. Check `git log -1 --oneline` and the greeting. The host key should come from Secret Storage. [Delete the sandbox](../../extensions/vscode/docs/sandboxes.md#6-remove-the-test-sandbox) when done. Export anything you need first.
 
+### Use Git without uploading local edits
+
+Choose **Create from File...** and select [remote-ahp.git.yaml](remote-ahp.git.yaml). It resolves the published `vscode-v0.8.0` tag of this repository, uses the same [native ACA manifest](remote-ahp.sandbox.yaml) and [AI preferences](remote-ahp.ai.yaml), and discovers the container under `demos/dotnet` at that revision. Check the URL, commit, setup command and zero local uploads before approving. Git fetches the full revision inside the sandbox. Open `/workspace/demos/dotnet` for this variant, including on reconnect. Git read access stays scoped to the repository. This sample grants no push rights.
+
+The local variant uses [.remote-ahpignore](.remote-ahpignore) to select only the app, its Git ignore rules and its container definition. The [development container](.devcontainer/devcontainer.json) sets the package source and runs restore. The native manifest permits HTTPS GET and HEAD to `api.nuget.org`. See [project configuration](../../docs/workspace-profiles.md) to adapt either variant.
+
+### Use a private Azure Repos copy
+
+With the 0.10.0 build, use **Create from Git...** and the HTTPS URL if the .NET sample is at the root of your Azure Repos repository. For a monorepo, copy [remote-ahp.git.yaml](remote-ahp.git.yaml) beside the two YAML sidecars. Replace `source.git` with your organization's clone URL, set `ref` to your branch and adjust `subdirectory`. Select that file and review **Read repository** followed by the billable plan. Open the indicated folder on both connections. The [one-time private checkout](../../docs/workspace-profiles.md#private-azure-repos) leaves the developer credential on the workstation. Restore in this sample still uses public NuGet.
+
 ## Repeat the scripted test
 
-Use Node 24, npm, Bash, Azure CLI and an existing **public East US 2** sandbox group with Entra-protected ports. Select the matching Azure CLI user and subscription. The launcher needs Graph access to read your object ID, group read access and sandbox management rights. Run from the repository root.
+Use Node 24, npm, Bash, Azure CLI and an existing **public** sandbox group with Entra-protected ports. Select the matching Azure CLI user and subscription. The launcher reads the group region and checks group access. It never creates a group or grants roles.
 
 ```sh
 export ACA_GROUP_ID='/subscriptions/<subscription>/resourceGroups/<resource-group>/providers/Microsoft.App/sandboxGroups/<group>'
@@ -24,7 +34,7 @@ Each run creates **one billable sandbox**. The launcher installs missing local d
 
 | Check | What it verifies |
 | --- | --- |
-| Provision | [sandbox.json](sandbox.json) selects the `azure-dev` VM disk, pinned .NET container, `acadev`, public package reads and local agent attribution. |
+| Provision | [remote-ahp.yaml](remote-ahp.yaml) selects the local sample. The [native ACA manifest](remote-ahp.sandbox.yaml) requests `azure-dev`, 2 vCPUs, 4 GiB and public NuGet reads. The discovered container runs restore as `acadev`. |
 | Restore and build | `postCreateCommand` restores Newtonsoft.Json. The SDK prints the original greeting from [Program.cs](Program.cs). There is no `~/host.key`, `~/host.log` or mounted Docker socket. |
 | Reject a wrong key | Even with a valid Entra bearer, an incorrect sandbox key gets HTTP 403. |
 | Edit | The TypeScript bridge opens a real WSS connection. AHP initializes, reads `Program.cs` and writes the new greeting. |
@@ -36,7 +46,7 @@ Set both `ACA_FOUNDRY_ACCOUNT` and `ACA_FOUNDRY_IDENTITY` (name or resource ID o
 
 ### Send a prompt to Foundry
 
-Use an existing group with a managed identity that can call the specified Foundry account and a Responses deployment matching `model.deployment` in [sandbox.json](sandbox.json). With `ACA_GROUP_ID` still set, run the following from the repository root. This creates a new billable sandbox and sends one billable model turn.
+Use an existing group with a managed identity that can call the specified Foundry account and a Responses deployment matching `model` in [remote-ahp.ai.yaml](remote-ahp.ai.yaml).
 
 ```sh
 export ACA_FOUNDRY_ACCOUNT='<account-name>'

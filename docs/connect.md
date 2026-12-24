@@ -122,7 +122,7 @@ The default location is `~/.config/remote-ahp/sessions.json`. The CLI also accep
 }
 ```
 
-Use the exact hostname returned for the published port. Each entry has three fields. Duplicate aliases, sandbox IDs or hostnames invalidate the map. Private entries require a private IPv4 address and matching DNS. Only an explicit East US 2 public entry can use the regional public domain. The resolver never silently switches routes. Protect this file as internal metadata and keep the host key outside it.
+Use the exact hostname returned for the published port. Each entry has three fields. Duplicate aliases, sandbox IDs or hostnames invalidate the map. Private entries require a private IPv4 address and matching DNS. A public entry requires `"network":"public"` and exactly one label under `<region>.adcproxy.io`. For example, a West Europe assignment uses `<port-label>.westeurope.adcproxy.io`. The resolver never silently switches routes. Protect this file as internal metadata and keep the host key outside it.
 
 ## Azure authentication
 

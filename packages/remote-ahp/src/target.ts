@@ -34,8 +34,8 @@ function invalid(): never { throw Error('Invalid destination or session map.'); 
 
 const alias = /^[a-z0-9][a-z0-9-]{0,62}$/;
 const hostname = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.){2,}azurecontainerapps\.io$/;
-// The public demo uses unlinked East US 2 sandbox groups. Other suffixes need explicit support.
-const publicHostname = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.eastus2\.adcproxy\.io$/;
+// One port label and the Azure region, with an explicit public assignment.
+const publicHostname = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.[a-z][a-z0-9]{1,62}\.adcproxy\.io$/;
 const guid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 
 // JSON.parse alone silently accepts duplicate keys, including escaped aliases.

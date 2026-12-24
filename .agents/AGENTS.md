@@ -17,6 +17,8 @@ Keep both TypeScript libraries editor-independent. The CLI and VS Code extension
 - Keep manual approvals and bounded forwarding. Exercise disconnect while authentication is pending. Never replay a remote command on reconnect.
 - Keep the management identity, developer ingress identity and inference identity separate. Save a recovery checkpoint before creating a sandbox and again after learning its ID. Deliver the key through `saveKey` only after verifying the restricted port.
 - In Sandboxes, require an approved plan before creation and separate confirmation before deletion. Check ownership before removal and preserve recovery state until absence is verified. Use VS Code Secret Storage directly. Never write a workstation host key file during self-service setup.
+- Keep developer Azure Repos credentials on the workstation. Require a repository and account confirmation before metadata and a separate billable approval before checkout. Reconnect and deletion must not touch Git. Exercise both editions with the local private repository fixture.
+- Keep [project configuration](../docs/workspace-profiles.md) in the provisioning library. Read `remote-ahp.yaml` only on explicit creation. Use native ACA manifests, automatic container discovery and one reviewed local snapshot or pinned Git checkout. No project controls the management endpoint, account, group, identity or private ingress. Derive the region from the verified existing group and preserve it for deletion.
 
 ## Documentation
 
@@ -24,6 +26,6 @@ Write each Markdown paragraph or list item on one source line and let the reader
 
 ## Validation
 
-Use Node 24 for development. Run `bash scripts/install.sh` for all four `npm ci --ignore-scripts` installs, `bash scripts/check.sh` for offline checks and packaging, and `bash scripts/coverage.sh` for the separate coverage gates. Write a regression test for behavior changes. For the optional standalone host, set `REMOTE_AHP_AGENT_HOST` to the absolute path of the VS Code `code-tunnel` executable and run `npm --prefix packages/remote-ahp run test:standalone`. The [live demo](../demos/vscode-aca/) requires separate authorization. Keep release uploads separate from local installs.
+Use Node 24 for development. Run `bash scripts/install.sh` for the five locked installs, `bash scripts/check.sh` for offline checks and packaging, and `bash scripts/coverage.sh` for the separate coverage gates. Write a regression test for behavior changes. For the optional standalone host, set `REMOTE_AHP_AGENT_HOST` to the absolute path of the VS Code `code-tunnel` executable and run `npm --prefix packages/remote-ahp run test:standalone`. The [live demo](../demos/vscode-aca/) requires separate authorization. Keep release uploads separate from local installs.
 
 Test both packaged entry points with `npm --prefix extensions/vscode run test:vsix` after packaging. The [optional macOS Insiders test](../extensions/vscode/docs/insiders.md#macos-desktop-test) uses a fresh profile and a loopback mock. It needs no sign-in or Azure deployment.

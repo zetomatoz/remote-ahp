@@ -1,23 +1,36 @@
 import { SandboxGroupClient, endpointForRegion, type CreateDiskImageContent } from '@azure/containerapps-sandbox';
 import type { TokenCredential } from '@azure/core-auth';
-import { type Group, region, validateGroup } from './policy.js';
+import { type Group, legacyRegion, validateRegion, validateGroup } from './policy.js';
 import { type Provisioner, workspace } from './workspace.js';
 import { validAcr, validIdentity } from './environment.js';
 import { check } from './validation.js';
 
 export { DATA_PLANE_SCOPE } from '@azure/containerapps-sandbox';
+export { resolveMachine } from './manifest.js';
 export { validatePlan } from './policy.js';
+export { loadProject, ProjectError, type Project } from './project.js';
+export type { AzureReposToken, Checkout, GitSource } from './git.js';
 export { loadProfile, type Profile } from './profile.js';
 export { baseImage, defaultDisk, runtimeConfig, workloadIdentities, validateEnvironment, repositoryUrl } from './environment.js';
 export type { DevContainer, Environment, DiskImage, GitAuthor, Model, Feed, Repository } from './environment.js';
 export type { Assignment, Developer, Foundry, Group, Route } from './policy.js';
 export type { Ownership, Plan, Provisioner } from './workspace.js';
 
-/** Bind operations to one existing East US 2 group with the caller's explicit management identity. */
+/** Accept a region from the previously verified ARM resource. Never follow a project-supplied endpoint. */
+export function groupRegion(location: string, managementEndpoint?: string): string {
+    validateRegion(location);
+    if (managementEndpoint !== undefined) {
+        const expected = endpointForRegion(location);
+        check(managementEndpoint === expected || managementEndpoint === expected + '/');
+    }
+    return location;
+}
+
+/** Bind management to one existing group with the caller's explicit identity. */
 function groupClient(credential: TokenCredential, group: Group) {
     validateGroup(group);
     const { subscriptionId, resourceGroup, sandboxGroup } = group;
-    const client = new SandboxGroupClient(credential, endpointForRegion(region),
+    const client = new SandboxGroupClient(credential, endpointForRegion(group.region ?? legacyRegion),
         subscriptionId, resourceGroup, sandboxGroup, {
             retryOptions: { maxRetries: 0 }
         });
@@ -30,7 +43,7 @@ function groupClient(credential: TokenCredential, group: Group) {
 export function createProvisioner(credential: TokenCredential, group: Group): Provisioner {
     const client = groupClient(credential, group);
     const { subscriptionId, resourceGroup, sandboxGroup } = group;
-    return workspace({ subscriptionId, resourceGroup, sandboxGroup, labelKey: group.labelKey }, client.sandboxes);
+    return workspace({ subscriptionId, resourceGroup, sandboxGroup, region: group.region, labelKey: group.labelKey }, client.sandboxes);
 }
 
 export interface AcrDisk {

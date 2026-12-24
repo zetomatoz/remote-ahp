@@ -174,8 +174,14 @@ export async function sandboxes(context: vscode.ExtensionContext, others: Host[]
         ...all.map(({id, entry}) => ({ label: entry.name, description: entry.host ? 'Provisioned' : 'Cleanup required',
             detail: entry.description, id, entry })),
         { label: 'Configure Sandbox Defaults...', settings: true },
-        ...providers.map(adapter => ({ label: 'Create from File...', description: 'devcontainer.json or sandbox.json',
-            adapter, defaults: creationChoices(adapter, config)[0].defaults, fromFile: true }))
+        ...providers.flatMap(adapter => {
+            const base = { adapter, defaults: creationChoices(adapter, config)[0].defaults };
+            return [
+                { ...base, label: 'Create from File...', description: 'remote-ahp.yaml, devcontainer.json or sandbox.json', from: 'file' },
+                { ...base, label: 'Create from Folder...', description: 'Review and upload a local project snapshot', from: 'folder' },
+                { ...base, label: 'Create from Git...', description: 'Check out Azure Repos or public GitHub in the sandbox', from: 'git' }
+            ];
+        })
     ];
     const choice = await vscode.window.showQuickPick(items, { title: 'Sandboxes', placeHolder: 'Create or manage a sandbox in this profile' });
     if (!choice) return;
@@ -194,11 +200,24 @@ export async function sandboxes(context: vscode.ExtensionContext, others: Host[]
             }
             const taken = new Set([...others.map(host => host.target), ...all.map(({entry}) => entry.name)]);
             let defaults: SandboxDefaults = choice.defaults;
-            if ('fromFile' in choice) {
-                const files = await vscode.window.showOpenDialog({ title: 'Select a trusted devcontainer.json or sandbox.json',
-                    canSelectMany: false, filters: { 'Workspace profiles': ['json','jsonc'] } });
-                if (!files?.length || files[0].scheme !== 'file') return;
-                defaults = { ...defaults, workspaceProfile: files[0].fsPath };
+            if ('from' in choice) {
+                if (choice.from === 'git') {
+                    const url = await vscode.window.showInputBox({ title: 'Create from Git',
+                        prompt: 'Azure Repos or public GitHub HTTPS URL without credentials. Use remote-ahp.yaml for a ref or subdirectory.',
+                        placeHolder: 'https://dev.azure.com/org/project/_git/repo', ignoreFocusOut: true });
+                    if (!url?.trim()) return;
+                    defaults = { ...defaults, workspaceProfile: undefined, workspaceGit: url.trim() };
+                } else {
+                    const folder = choice.from === 'folder';
+                    const files = await vscode.window.showOpenDialog({
+                        title: folder ? 'Select the project folder to upload' : 'Select a trusted Remote AHP or Dev Container file',
+                        canSelectMany: false, canSelectFolders: folder, canSelectFiles: !folder,
+                        filters: folder ? undefined : { 'Workspace profiles': ['yaml','yml','json','jsonc'] }
+                    });
+                    if (!files?.length || files[0].scheme !== 'file') return;
+                    defaults = folder ? { ...defaults, workspaceProfile: undefined, workspaceDirectory: files[0].fsPath } :
+                        { ...defaults, workspaceProfile: files[0].fsPath };
+                }
             }
             return await vscode.window.withProgress({
                 location: vscode.ProgressLocation.Notification, title: 'Create Sandbox', cancellable: true

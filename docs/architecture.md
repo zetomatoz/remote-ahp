@@ -1,6 +1,6 @@
 # Architecture
 
-[Why a bridge?](#why-a-bridge) · [Client integration](#integrating-an-ahp-client) · [Authentication](#authentication) · [Local token security](#local-token-security) · [VS Code example](#vs-code-example) · [Extension builds](#how-one-codebase-produces-two-extensions) · [Provisioning](#before-the-first-connection) · [Private networking](#private-networking) · [C4 diagrams](#system-overview) · [Code walkthrough](#first-code-walkthrough)
+[Why a bridge?](#why-a-bridge) · [Client integration](#integrating-an-ahp-client) · [Authentication](#authentication) · [Local token security](#local-token-security) · [VS Code example](#vs-code-example) · [Extension builds](#how-one-codebase-produces-two-extensions) · [Provisioning](#before-the-first-connection) · [Private Azure Repos](#private-azure-repos-checkout) · [Private networking](#private-networking) · [C4 diagrams](#system-overview) · [Code walkthrough](#first-code-walkthrough)
 
 ## System overview
 
@@ -163,7 +163,7 @@ The [resolver](../packages/remote-ahp/src/target.ts) selects the upstream before
 
 - A direct URL permits anonymous access, a `tkn` query token or a bearer header. Plain WS is limited to loopback. No Azure SDK or map is required.
 - A private named entry accepts an environment hostname under `azurecontainerapps.io` with a private IPv4 address. The bridge verifies every DNS answer and pins the connection to the assigned IP.
-- The public demo requires `"network":"public"` and exactly one DNS label under `eastus2.adcproxy.io`. Both ACA routes use Entra and the host key. A failed private connection never falls back to public.
+- Public ACA assignments require `"network":"public"` and exactly one DNS label under `<region>.adcproxy.io`. The disposable demo uses East US 2. The self-service adapter uses the selected group's region. Both ACA routes use Entra and the host key. A failed private route never falls back to public access.
 
 A server that requires a proprietary tunnel, a client TLS certificate or a custom handshake needs additional integration. Check [the connection guide](connect.md) for client and server options.
 
@@ -396,13 +396,14 @@ The operator prepares a running Agent Host, makes it reachable and gives the dev
 
 An AHP client needs a running host and the credentials for that host. The same person can create and connect to a sandbox, or an operator can deliver a prepared assignment. **Connect** never provisions infrastructure.
 
-**VS Code example with Sandboxes.** Both editions ship the [Sandboxes command](../extensions/vscode/src/sandboxes.ts). It owns confirmation, progress, cancellation, saved connections and recovery. Selecting **Create Sandbox...** loads the [ACA adapter](../extensions/vscode/src/sandboxes/aca.ts). It uses the selected [sign-in provider](#which-application-requests-an-entra-token) and the same [provisioning library](../packages/aca-provisioning/) as the demo. Neither the CLI nor the connection library loads the Azure Sandboxes SDK.
+**VS Code example with Sandboxes.** Both editions ship the [Sandboxes command](../extensions/vscode/src/sandboxes.ts). It owns confirmation, progress, cancellation, saved connections and recovery. A creation request loads the [ACA adapter](../extensions/vscode/src/sandboxes/aca.ts). It uses the selected [sign-in provider](#which-application-requests-an-entra-token) and the same [provisioning library](../packages/aca-provisioning/) as the demo. The CLI and connection library stay independent of YAML, repository access and the Azure Sandboxes SDK.
 
 ```mermaid
 flowchart TB
     create["Sandboxes · Create"] --> picker["Provider registry"]
     picker --> aca["ACA adapter"]
-    aca --> inspect["Verify signed-in developer and existing group"]
+    aca --> source["Resolve a folder snapshot or Git commit<br/>Read optional project and Dev Container files"]
+    source --> inspect["Verify signed-in developer and existing group"]
     inspect --> consent["Review exposure, cost and lifetime"]
     consent -->|Approve| provision["Provision Agent Host in a new sandbox"]
     provision -.->|Label before creation, then sandbox ID| recovery["Local recovery record"]
@@ -413,9 +414,38 @@ flowchart TB
     recovery -.->|Separate confirmation| remove["Delete matching sandbox"]
 ```
 
-**What changes on reconnect?** Setup obtains Microsoft Graph access to identify the developer, reads the group through Azure Resource Manager and requests a separate sandbox management token. Reconnecting needs the ingress session and saved key only. The extension validates the stored destination through the same resolver used by file imports. A changed account or destination stops the attempt. The [setup guide](../extensions/vscode/docs/setup.md#sandboxes) covers the required scopes and network choices.
+**What changes on reconnect?** Setup obtains Microsoft Graph access to identify the developer, reads the group through Azure Resource Manager and requests a separate sandbox management token. Reconnecting needs the ingress session and saved key only. VS Code Microsoft sign-in selects the saved account and silently requests a current token for each upstream connection. Azure CLI checks the selected account and requests an ingress token for that connection. Neither path requests Azure DevOps access again. The extension validates the stored destination through the same resolver used by file imports. A changed account or destination stops the attempt. The [setup guide](../extensions/vscode/docs/setup.md#sandboxes) covers the required scopes and network choices.
 
-**How does another platform fit?** Register a built-in provider with a stable ID and a lazy loader. Its `prepare` method gathers platform inputs and returns a plan for review. Its `create` callback reports progress, checkpoints ownership and delivers a verified destination and key separately. Its `remove` method verifies ownership before deleting the resource. A provider can deliver a direct authenticated WebSocket host or an ACA assignment. A platform with a different handshake will also need support in the transport layer.
+**What does the project control?** The [project reader](../packages/aca-provisioning/src/project.ts) accepts a selected folder, an Azure Repos or public GitHub HTTPS URL, or [remote-ahp.yaml](workspace-profiles.md). It finds the developer container inside the chosen source. A local selection holds the actual bytes in memory until approval. Git resolves the revision and reads configuration at that commit, then fetches the same revision inside the sandbox. The [ACA manifest adapter](../packages/aca-provisioning/src/manifest.ts) interprets `sandbox.aca` as native per-VM data. Separate `ai` settings select the supported harness and model. They grant no identity or network access by themselves.
+
+**Why is there no region setting?** The platform team provisions the group first. The adapter reads the group's location from Azure Resource Manager, derives the SDK endpoint and checks the management endpoint if Azure supplies one. It checks that the published port belongs to the same region and records the region for later removal. Reconnect uses the verified host. Older recovery records without a region retain East US 2. No project can replace the management URL, approved private IP, identity or group.
+
+**How does another platform fit?** Register a built-in provider with a stable ID and a lazy loader. Its `prepare` method reads the selected provider's native file and returns a plan for review. Its `create` callback reports progress, checkpoints ownership and delivers a verified destination and key separately. Its `remove` method verifies ownership before deleting the resource. Only ACA is implemented. A platform with a different handshake will also need support in the transport layer.
+
+### Private Azure Repos checkout
+
+**VS Code and ACA example, version 0.10.0.** A developer can start with an HTTPS URL and no local clone. The workstation must be able to reach Azure DevOps. It relays repository data in memory, so the transfer uses workstation bandwidth. Git creates the checkout in the developer container. The [older JSON managed-identity integration](workspace-profiles.md#azure-repos-and-azure-artifacts) is a separate choice for deployments that need continuing repository access.
+
+```mermaid
+flowchart TB
+    developer["Developer selects an HTTPS URL"] --> read["Confirm repository and account"]
+    read --> editor["Provisioning adapter on the workstation"]
+    editor -->|Azure DevOps bearer over HTTPS| repos["dev.azure.com · one repository"]
+    repos -->|Revision and project files| preview["Review commit, commands, group and cost"]
+    preview -->|Create| vm["ACA sandbox · ingress still closed"]
+    vm --> git["Git in the developer container"]
+    git -->|Shallow fetch of the reviewed commit| relay["Temporary local listener in the container"]
+    relay <-->|Git data over ACA exec| host["Workstation forwards only Git reads"]
+    host <-->|Authenticated HTTPS| source["Same Azure Repos repository"]
+    git --> verified["Verify commit and close transfer before setup"]
+    verified --> setup["Run project command, then start Agent Host"]
+```
+
+1. **Preview.** The [VS Code adapter](../extensions/vscode/src/sandboxes/aca.ts) requests [Azure DevOps access](https://learn.microsoft.com/en-us/azure/devops/repos/git/auth-overview) for the same selected account. The [project reader](../packages/aca-provisioning/src/git.ts) resolves the [revision](https://learn.microsoft.com/en-us/rest/api/azure/devops/git/commits/get-commits?view=azure-devops-rest-7.1) and reads [configuration files](https://learn.microsoft.com/en-us/rest/api/azure/devops/git/items/get?view=azure-devops-rest-7.1) at that commit. The user separately approves the billable plan.
+2. **Transfer.** After verifying sandbox egress, the [provisioner](../packages/aca-provisioning/src/workspace.ts) starts a [temporary Git helper](../packages/aca-provisioning/src/checkout.ts) as the container user. It listens only on container loopback. The [workstation](../packages/aca-provisioning/src/azureRepos.ts) uses the ACA management credential for the SDK exec WebSocket. It obtains Azure DevOps access again and attaches that bearer only to the two [Git HTTP](https://git-scm.com/docs/gitprotocol-http) operations on the approved repository. It accepts ref discovery and a depth-one fetch for the reviewed commit. It rejects redirects, push and other destinations.
+3. **Handoff.** The helper exits, the stream closes and setup checks the fetched commit before running project code. The checkout retains a clean HTTPS origin. Remote AHP gives the sandbox no Azure DevOps bearer, group secret, credential helper or ongoing Git egress. Reconnect uses only the normal ingress and host credentials. Failed checkout triggers the usual ownership-checked rollback.
+
+**Trust boundary.** The developer token may cover other repositories that user can access. Restricting the two HTTP operations is an application control. The identity provider or CLI manages its own local sign-in cache. A compromised workstation could still misuse its credentials. The full selected revision is visible to the agent and anyone with adequate sandbox access. Verify that the group is approved for that source, even when working in one subdirectory. See [setup and limits](workspace-profiles.md#private-azure-repos).
 
 ### Separate demo operator
 
@@ -453,14 +483,14 @@ flowchart TB
     closed --> docker["Start ahp-workspace<br/>Default base image or selected devcontainer.json"]
     docker --> stage["Check the VS Code archives<br/>Copy only approved files"]
     stage --> policy["Replace download rules with the approved runtime policy"]
-    policy --> configure["Configure Git, NuGet and Copilot CLI as the container user<br/>Run postCreateCommand once if requested"]
+    policy --> configure["Check out the pinned revision or initialize local Git<br/>Run postCreateCommand once if requested"]
     configure --> host["Start Agent Host inside Docker<br/>Verify a real WebSocket upgrade"]
     host --> listener["Start the host-key listener in the VM"]
     listener --> port["Publish port 8080 through ACA<br/>Read back the Entra policy and endpoint"]
     port --> save["Deliver the assignment and key separately"]
 ```
 
-A [workspace profile](workspace-profiles.md) selects the disk, container, files, optional model and service access. The [bootstrap scripts](../packages/aca-provisioning/assets/) run once at creation. The extension can reconnect to this sandbox by name without rereading the profile, running setup again or changing its permissions. The [live .NET example](../demos/dotnet/) shows an AHP client editing a real file and a local Git commit surviving reconnect.
+The [project configuration](workspace-profiles.md) can request a disk, VM size, idle timeout and package access. The development container owns the toolchain and package restore command. The [bootstrap scripts](../packages/aca-provisioning/assets/) run once. Reconnecting by name preserves the selected model and workspace without reopening the source or replaying setup. The [.NET example](../demos/dotnet/) shows an AHP client editing a file and a local Git commit surviving reconnect.
 
 ### Who creates the host key?
 

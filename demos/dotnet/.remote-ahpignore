@@ -1,0 +1,7 @@
+# Only the app and its development environment belong in the sandbox.
+*
+!.gitignore
+!.devcontainer/
+!.devcontainer/devcontainer.json
+!Hello.csproj
+!Program.cs

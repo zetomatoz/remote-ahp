@@ -1,7 +1,7 @@
 // Explicit live test. A local commit in a newly created sandbox, never a remote push.
 import { AzureCliCredential } from '@azure/identity';
 import { endpointForRegion, SandboxGroupClient } from '@azure/containerapps-sandbox';
-import { createProvisioner, loadProfile, type Assignment, type Ownership, type Profile, type Foundry, type Model } from '@remote-ahp/aca-provisioning';
+import { createProvisioner, groupRegion, loadProfile, type Assignment, type Ownership, type Profile, type Foundry, type Model } from '@remote-ahp/aca-provisioning';
 import { connect, ingressScope } from '@remote-ahp/core';
 import { WebSocket } from 'ws';
 import { randomUUID } from 'node:crypto';
@@ -104,13 +104,12 @@ async function main() {
     };
     await verify();
     const token = new AzureCliCredential({subscription:subscriptionId});
-    const api = createProvisioner(token,group);
     const directory = fileURLToPath(new URL('../../tests/results/dotnet/',import.meta.url));
     await mkdir(directory,{recursive:true,mode:0o700});
     const journal = join(directory,'sandbox.json');
     const cleanup = async (owner:Ownership) => {
         await verify();
-        await api.remove(owner);
+        await createProvisioner(token, { ...group, region: owner.region }).remove(owner);
         await unlink(journal);
         console.log('PASS verified removal of the labelled sandbox');
     };
@@ -119,11 +118,13 @@ async function main() {
     const prompt = process.argv[2] === '--prompt';
     ensure(process.argv.length === (useDefault || prompt ? 3 : 2));
     const info = await az('resource','show','--ids',path,'--api-version','2026-07-01');
-    ensure(info.id.toLowerCase()===path.toLowerCase() && info.location==='eastus2' && info.properties.provisioningState==='Succeeded' &&
+    ensure(info.id.toLowerCase()===path.toLowerCase() && info.properties.provisioningState==='Succeeded' &&
         (info.properties.publicNetworkAccess??'Enabled')==='Enabled' && !info.properties.environmentId && !info.properties.defaultDomain);
+    const region = groupRegion(info.location, info.properties.managementEndpoint);
+    const api = createProvisioner(token, { ...group, region });
     const profile: Profile = useDefault ? {environment:{},files:{}} :
-        await loadProfile(fileURLToPath(new URL('sandbox.json',import.meta.url)));
-    ensure(!profile.environment.git?.remote && !profile.environment.nuget?.azureArtifacts);
+        await loadProfile(fileURLToPath(new URL('remote-ahp.yaml',import.meta.url)));
+    ensure(!profile.environment.checkout && !profile.environment.git?.remote && !profile.environment.nuget?.azureArtifacts);
     const account = process.env.ACA_FOUNDRY_ACCOUNT;
     const identity = process.env.ACA_FOUNDRY_IDENTITY;
     if (prompt && (!account || !identity)) {
@@ -137,7 +138,7 @@ async function main() {
         ensure(attached.length === 1);
         foundry = {account,identityResourceId:attached[0]};
     }
-    const client = new SandboxGroupClient(token,endpointForRegion('eastus2'),subscriptionId,resourceGroup,sandboxGroup,
+    const client = new SandboxGroupClient(token,endpointForRegion(region),subscriptionId,resourceGroup,sandboxGroup,
         {retryOptions:{maxRetries:0}});
     client.pipeline.removePolicy({name:'logPolicy'});
     client.pipeline.removePolicy({name:'redirectPolicy'});
@@ -150,7 +151,7 @@ async function main() {
         return response.token;
     };
     await bearer();
-    log('Existing public East US 2 group verified. One billable sandbox, user-only ingress, no push.');
+    log('Existing public ' + region + ' group verified. One billable sandbox, user-only ingress, no push.');
     log(useDefault ? 'Default container. No public package reads.' : '.NET container with public NuGet reads.');
     if (foundry) log(prompt ? 'Foundry registration and one billable model turn.' :
         'Registering the selected Foundry model on each connection. No inference request.');

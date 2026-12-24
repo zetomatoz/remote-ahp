@@ -33,7 +33,7 @@ export async function sendPrompt(client: WebSocket, request: Request, signal: Ab
     if (typeof chat !== 'string' || !chat || (await state(request,chat)).turns?.length) throw Error('Expected a new chat');
     const turnId = randomUUID();
     const expected = 'ACA-' + randomUUID().slice(0,8).toUpperCase();
-    const text = 'Reply with exactly the following code and nothing else. Do not use tools, files or commands. Code: ' + expected;
+    const text = 'Reply with exactly the single line below. Omit labels, quotes and Markdown. Do not use tools, files or commands.\n' + expected;
     await new Promise<void>((resolve, reject) => {
         function done(success: boolean) {
             signal.removeEventListener('abort', fail);

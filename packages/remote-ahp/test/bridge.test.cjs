@@ -215,7 +215,9 @@ test('public ACA explicitly selects a regional port and never relaxes a private 
     const sessionsFile = join(dir, 'sessions.json');
     const host = { target: 'demo', sessionsFile };
     const demo = { sandbox_id:entry.sandbox_id, host:'demo.eastus2.adcproxy.io', network:'public' };
-    for (const wrong of [{...demo, network:undefined}, {...demo, network:'private'}, {...demo, ip:'10.0.0.1'},
+    const west = { ...demo, host:'demo.westeurope.adcproxy.io' };
+    assert.equal(resolveHost({target:'west', assignment:west}).host, west.host);
+    for (const wrong of [{...demo,host:'demo.west-europe.adcproxy.io'}, {...demo, network:undefined}, {...demo, network:'private'}, {...demo, ip:'10.0.0.1'},
         {...demo, host:'eastus2.adcproxy.io'}, {...demo, host:'a.b.eastus2.adcproxy.io'},
         {...demo, host:'demo.eastus2.adcproxy.io.evil.com'}, {...demo,host:entry.host}]) {
         writeFileSync(sessionsFile, JSON.stringify({demo:wrong}));

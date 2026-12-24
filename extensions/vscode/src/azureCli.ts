@@ -4,7 +4,10 @@ import { guid, type AzureCliIdentity } from './authentication';
 
 // Only these resources can reach az. In particular, a Graph delegated scope
 // is not itself a resource URI. Never derive a resource from a session map.
+const azureDevOpsResource = '499b84ac-1321-427f-aa17-267ca6975798';
+export const azureDevOpsScope = azureDevOpsResource + '/.default';
 const resources = new Map([
+    [azureDevOpsScope, azureDevOpsResource],
     [ingressScope, 'https://auth.adcproxy.io'],
     ['https://graph.microsoft.com/User.Read', 'https://graph.microsoft.com/'],
     ['https://management.azure.com/.default', 'https://management.azure.com/'],

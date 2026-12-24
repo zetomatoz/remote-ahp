@@ -2,7 +2,7 @@
   "name": "remote-ahp",
   "displayName": "Remote - AHP",
   "description": "Connect VS Code Agents to remote workspaces on your own infrastructure over AHP. No SSH or separate CLI required.",
-  "version": "0.8.0",
+  "version": "0.10.0",
   "publisher": "zetomatoz",
   "license": "MIT",
   "repository": {
@@ -92,7 +92,7 @@
           "scope": "machine",
           "default": "",
           "order": 1,
-          "description": "Full Azure resource ID of an existing East US 2 sandbox group. Set this first to reuse sandbox defaults. Leave empty for manual setup."
+          "description": "Full Azure resource ID of an existing sandbox group. Azure supplies its region. Set this first to reuse sandbox defaults. Leave empty for manual setup."
         },
         "remoteAhp.sandboxes.aca.foundryAccount": {
           "type": "string",
@@ -113,14 +113,14 @@
           "scope": "machine",
           "default": "",
           "order": 4,
-          "description": "Existing VNet connection name for a private sandbox group. Leave empty for a public group. Private IP addresses are requested during creation."
+          "description": "Approved outbound VNet connection name. A manifest requesting a connection must match this setting. Private ingress addresses are requested separately."
         },
         "remoteAhp.sandboxes.aca.workspaceProfile": {
           "type": "string",
           "scope": "machine",
           "default": "",
           "order": 5,
-          "description": "Absolute path to a trusted devcontainer.json or sandbox.json profile on this computer. Leave blank for the pinned base image. Review setup commands, files and network permissions before approving creation."
+          "description": "Absolute path to a trusted remote-ahp.yaml, devcontainer.json or sandbox.json file on this computer. Leave blank for the pinned base image. Review setup commands, files and network permissions before approving creation."
         },
         "remoteAhp.hosts": {
           "type": "array",
@@ -176,6 +176,7 @@
     "out/extension.js",
     "out/sandboxes/aca.js",
     "out/sandboxes/ingress.js",
+    "out/sandboxes/checkout.js",
     "out/assets/bootstrap-hosts.txt",
     "out/assets/configure.sh",
     "out/assets/resolve.sh",

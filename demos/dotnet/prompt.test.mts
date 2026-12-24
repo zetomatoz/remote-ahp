@@ -32,7 +32,7 @@ function fixture(outcome: string) {
         const {turnId,message,type} = params.action;
         assert.equal(type,'chat/turnStarted');
         assert.deepEqual(message.model,{id});
-        assert.match(message.text,/^Reply with exactly .*ACA-[A-F0-9]{8}$/);
+        assert.match(message.text,/^Reply with exactly .*\nACA-[A-F0-9]{8}$/);
         issued++;
         content = outcome==='wrong' ? 'not the expected code' : message.text.slice(-12);
         const reply = (channel:string, type:string) => events.emit('message',Buffer.from(

@@ -1,5 +1,16 @@
 # Remote - AHP changelog
 
+## 0.10.0
+
+- Open a private Azure Repos HTTPS URL from **Create from Git...** or `source.git` in a YAML file. Review the repository and signed-in account before the extension reads configuration.
+- Use Azure CLI or VS Code Microsoft sign-in for a single shallow checkout. Git runs in the sandbox. The Azure DevOps token stays on the workstation and reconnect requires no Git sign-in.
+
+## 0.9.0
+
+- Create a sandbox from a local folder, a public GitHub URL or a trusted `remote-ahp.yaml`. Review the resolved commit or upload list, automatically discovered development container and setup command.
+- Use native ACA sandbox YAML and separate optional AI settings. Existing JSON profiles and direct Dev Container files still work.
+- Use the selected group's Azure region for management, port verification and cleanup. An approved outbound VNet connection can accompany public or private ingress.
+
 ## 0.8.0
 
 - Choose **Create from File...** for a trusted image-based `devcontainer.json` or a workspace profile with project files, Git, NuGet and model preferences. Both editions retain the original default container.

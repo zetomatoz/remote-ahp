@@ -63,11 +63,13 @@ For an [ACA workspace](docs/connect.md#azure-sandbox), use `connect NAME` with t
 
 ## Sandboxes
 
-**Azure Container Apps Sandboxes** provisions one sandbox in an existing East US 2 group. Its Linux microVM boots the `azure-dev` disk and starts one Docker container called `ahp-workspace`. Agent Host and your tools run inside that container. The [default image](packages/aca-provisioning/src/environment.ts) is pinned. A [workspace profile](docs/workspace-profiles.md) can select another disk, a dev container, files, Git author, packages and model.
+**Azure Container Apps Sandboxes** creates a Linux microVM inside an existing sandbox group. Agent Host and your tools run in one Docker container called `ahp-workspace`. With no project selected you get the `azure-dev` disk and a [pinned Microsoft base image](packages/aca-provisioning/src/environment.ts).
 
 Run **Remote-AHP: Sandboxes...** in VS Code. You can [set the group and optional Foundry defaults once](extensions/vscode/docs/setup.md#sandbox-defaults). Choose **Create Sandbox...**, review the billable plan and approve creation. The extension saves the host key in Secret Storage so you can reconnect by name.
 
-**Try a .NET workspace.** Choose **Create from File...** and select [demos/dotnet/sandbox.json](demos/dotnet/sandbox.json). It pairs a .NET 10 `devcontainer.json` with a small project and public NuGet access. Open `/workspace` in Agents. The [scripted demo](demos/dotnet/) edits the greeting through AHP, runs it, commits inside Docker, reconnects and deletes its sandbox. Add [`--prompt`](demos/dotnet/#send-a-prompt-to-foundry) to verify a Copilot CLI response through Foundry and read it again after reconnect.
+**Try a .NET workspace.** In [Remote - AHP 0.10.0](https://marketplace.visualstudio.com/items?itemName=zetomatoz.remote-ahp), select **Create from Folder...** and choose [demos/dotnet](demos/dotnet/). The extension reads [remote-ahp.yaml](demos/dotnet/remote-ahp.yaml), discovers the dev container and shows the files and package access for review. It gets the region from your group. For 0.8.0 in East US 2, use **Create from File...** with [sandbox.json](demos/dotnet/sandbox.json).
+
+**Prefer Git?** Use **Create from Git...** for [private Azure Repos](docs/workspace-profiles.md#private-azure-repos) or public GitHub. Paste an HTTPS clone URL. Remote AHP uses your selected account for Azure Repos and checks out the reviewed commit in the sandbox. You can start without a local clone. [Project configuration](docs/workspace-profiles.md) explains how to select a revision, use a native ACA manifest or keep AI preferences separate. The [scripted demo](demos/dotnet/) tests an edit, a local commit and reconnect. Add [`--prompt`](demos/dotnet/#send-a-prompt-to-foundry) to check inference.
 
 **Connect** in the Marketplace edition [opens a separate Agents window](extensions/vscode/docs/sandboxes.md#why-does-connect-open-another-window) for chat. Keep the original VS Code window open to maintain the connection. **Disconnect** leaves the sandbox running.
 

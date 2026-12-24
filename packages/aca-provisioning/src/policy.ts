@@ -1,6 +1,7 @@
 import { isIPv4 } from 'node:net';
 import type { AddPortRequest, CreateSandboxRequest, EgressPolicy, SandboxPort } from '@azure/containerapps-sandbox';
-import { defaultDisk, feedPath, repositoryUrl, type DiskImage, type Environment } from './environment.js';
+import { resolveMachine } from './manifest.js';
+import { feedPath, repositoryUrl, type DiskImage, type Environment } from './environment.js';
 import { check, guid } from './validation.js';
 export { check, guid };
 
@@ -8,6 +9,8 @@ export interface Group {
     subscriptionId: string;
     resourceGroup: string;
     sandboxGroup: string;
+    /** From the trusted group resource. Missing only on older East US 2 records. */
+    region?: string;
     /** Use a stable label key across creation and recovery. Defaults to remote-ahp. */
     labelKey?: string;
 }
@@ -17,11 +20,11 @@ export interface Developer {
     objectId: string;
 }
 
-export type Route = { network: 'public' } | {
+export type Route = { network: 'public'; vnetConnection?: string } | {
     network: 'private';
     domain: string;
     ip: string;
-    vnetConnection: string;
+    vnetConnection?: string;
 };
 
 export interface Foundry {
@@ -33,13 +36,17 @@ export interface Foundry {
 export type Assignment = { sandbox_id: string; host: string } &
     ({ network: 'public' } | { ip: string });
 
-export const region = 'eastus2';
+export const legacyRegion = 'eastus2';
+export function validateRegion(region: string) {
+    check(typeof region === 'string' && /^[a-z][a-z0-9]{1,62}$/.test(region));
+}
 export const responsesPath = '/openai/v1/responses';
 const dnsLabel = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 const privateIp = (ip: string) => isIPv4(ip) && /^(10|192\.168|172\.(1[6-9]|2\d|3[01]))\./.test(ip);
 const name = /^[a-z0-9][a-z0-9-]{0,62}$/i;
 
 export function validateGroup(group: Group) {
+    if (group.region !== undefined) validateRegion(group.region);
     check(guid.test(group.subscriptionId) && typeof group.resourceGroup === 'string' &&
         /^[a-z0-9_.-]{1,90}$/i.test(group.resourceGroup) && !group.resourceGroup.endsWith('.') &&
         typeof group.sandboxGroup === 'string' && name.test(group.sandboxGroup) &&
@@ -47,15 +54,17 @@ export function validateGroup(group: Group) {
 }
 
 export function validatePlan(group: Group, developer: Developer, route: Route, foundry?: Foundry) {
+    validateGroup(group);
+    check(route.vnetConnection === undefined || typeof route.vnetConnection === 'string' && name.test(route.vnetConnection));
     check(guid.test(developer.tenantId) && guid.test(developer.objectId));
     if (route.network === 'private') {
-        check(route.domain.endsWith('.eastus2.azurecontainerapps.io') &&
+        check(route.domain.endsWith('.' + (group.region ?? legacyRegion) + '.azurecontainerapps.io') &&
             route.domain.split('.').every(part => dnsLabel.test(part)) &&
-            privateIp(route.ip) && typeof route.vnetConnection === 'string' && name.test(route.vnetConnection));
+            privateIp(route.ip));
         if (foundry) check(foundry.privateIp && privateIp(foundry.privateIp));
     } else {
         check(route.network === 'public' && !('ip' in route) && !('domain' in route) &&
-            !('vnetConnection' in route) && foundry?.privateIp === undefined);
+            foundry?.privateIp === undefined);
     }
     if (foundry) {
         const id = foundry.identityResourceId.split('/');
@@ -65,17 +74,20 @@ export function validatePlan(group: Group, developer: Developer, route: Route, f
     }
 }
 
-export function sandboxRequest(labels: Record<string, string>, route: Route, disk: DiskImage = defaultDisk): CreateSandboxRequest {
+export function sandboxRequest(labels: Record<string, string>, route: Route, legacyDisk?: DiskImage, manifest?: unknown): CreateSandboxRequest {
+    const { disk, resources, interval, vnet, labels: requested } = resolveMachine(manifest, legacyDisk);
+    check(vnet === undefined || vnet === route.vnetConnection);
+    check(Object.keys(labels).every(key => !Object.hasOwn(requested, key)));
     return {
-        labels, ports: [],
+        labels: { ...requested, ...labels }, ports: [],
         sourcesRef: { diskImage: { ...disk, isPublic: 'name' in disk } },
-        resources: { cpu: '2000m', memory: '4096Mi' },
+        resources,
         lifecycle: {
-            autoSuspend: { enabled: true, interval: 900, mode: 'Disk' },
+            autoSuspend: { enabled: true, interval, mode: 'Disk' },
             autoDelete: { enabled: true, deleteIntervalSeconds: 3600, trigger: 'AfterCreation' }
         },
         egressPolicy: { defaultAction: 'Deny' },
-        customerVnetConnectionName: route.network === 'private' ? route.vnetConnection : undefined
+        customerVnetConnectionName: route.vnetConnection
     };
 }
 
@@ -84,7 +96,7 @@ const managed = (identityResourceId: string, resource = devOps) => ({
     managedIdentityRef: { type: 'UserAssigned' as const, format: 'Bearer {value}', resource, identityResourceId }
 });
 
-export function runtimePolicy(foundry?: Foundry, env: Environment = {}): EgressPolicy {
+export function runtimePolicy(foundry?: Foundry, env: Environment = {}, manifest?: unknown): EgressPolicy {
     const rules: NonNullable<EgressPolicy['rules']> = [];
     const authorize = (valueRef: ReturnType<typeof managed> | { secretRef: { secretId: string; secretKey: string; format: string } }) => ({
         type: 'Transform' as const, headers: [
@@ -107,6 +119,14 @@ export function runtimePolicy(foundry?: Foundry, env: Environment = {}): EgressP
                 methods: [operation === 'info/refs' ? 'GET' : 'POST'], path: url.pathname + '/' + operation }, action: auth });
         }
     }
+    // Azure Repos is a one-time transfer over the management channel, with no sandbox network grant.
+    if (env.checkout?.git.startsWith('https://github.com/')) {
+        const path = new URL(env.checkout.git).pathname;
+        for (const [method, operation] of [['GET','info/refs'],['POST','git-upload-pack']]) {
+            rules.push({ name: 'repo-' + operation.replace('/', '-'), match: { scheme: 'https', host: 'github.com',
+                methods: [method], path: path + '/' + operation }, action: { type: 'Allow' } });
+        }
+    }
     if (env.nuget?.public) rules.push({
         name: 'nuget-public', match: { scheme: 'https', host: 'api.nuget.org', methods: ['GET','HEAD'] },
         action: { type: 'Allow' }
@@ -124,6 +144,9 @@ export function runtimePolicy(foundry?: Foundry, env: Environment = {}): EgressP
                     { name: 'Cookie', operation: 'Remove' } ] } });
         }
     }
+    const extra = resolveMachine(manifest).rules;
+    for (const rule of extra) check(!rules.some(current => current.match.host === rule.match.host));
+    rules.push(...extra);
     return rules.length ? { defaultAction: 'Deny', trafficInspection: 'Full', rules } : { defaultAction: 'Deny' };
 }
 
@@ -135,11 +158,11 @@ export function portRequest(developer: Developer): AddPortRequest {
 }
 
 // The service can return the HTTP policy nested or at the top level.
-export function verifyRuntimePolicy(policy: EgressPolicy, foundry?: Foundry, env: Environment = {}) {
+export function verifyRuntimePolicy(policy: EgressPolicy, foundry?: Foundry, env: Environment = {}, manifest?: unknown) {
     const http = policy.http ?? policy;
     check(http.defaultAction === 'Deny' && !http.hostRules?.length && !policy.http?.defaultForward &&
         (http.enforcementMode ?? 'Enforced') === 'Enforced' && (http.trafficInspection ?? 'Full') === 'Full');
-    const expected = runtimePolicy(foundry, env).rules ?? [];
+    const expected = runtimePolicy(foundry, env, manifest).rules ?? [];
     const actual = http.rules ?? [];
     check(actual.length === expected.length);
     for (const [i, rule] of actual.entries()) {
@@ -168,7 +191,7 @@ export function verifyRuntimePolicy(policy: EgressPolicy, foundry?: Foundry, env
     }
 }
 
-export function assignment(id: string, ports: SandboxPort[], developer: Developer, route: Route): Assignment {
+export function assignment(id: string, ports: SandboxPort[], developer: Developer, route: Route, region = legacyRegion): Assignment {
     check(ports.length === 1);
     const { auth, url, port, protocol } = ports[0];
     const entra = auth?.entraId;

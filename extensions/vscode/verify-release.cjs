@@ -28,6 +28,7 @@ async function verify(path, edition) {
         assert.equal(setting.type, 'string');
         assert.equal(setting.default, '');
     }
+    assert.match(configuration.properties[prefix + 'sandboxes.aca.workspaceProfile'].description, /remote-ahp\.yaml/);
     assert.equal(identity.Publisher, manifest.publisher);
     assert.equal(identity.Id, manifest.name);
     assert.equal(identity.Version, version);
@@ -35,9 +36,11 @@ async function verify(path, edition) {
     const files = await readZip(path, name => /\.(?:[cm]?js|node)$/.test(name) || name.startsWith('extension/out/assets/'));
     const assets = ['bootstrap-hosts.txt', 'configure.sh', 'resolve.sh', 'setup.sh', 'stage-host.sh', 'start.sh'];
     assert.deepEqual([...files.keys()].sort(), ['extension/out/extension.js', 'extension/out/sandboxes/aca.js',
-        'extension/out/sandboxes/ingress.js', ...assets.map(name => 'extension/out/assets/' + name)].sort());
-    assert.ok(files.get('extension/out/sandboxes/ingress.js').equals(
-        readFileSync(join(__dirname, '../../packages/aca-provisioning/dist/ingress.js'))));
+        'extension/out/sandboxes/ingress.js', 'extension/out/sandboxes/checkout.js', ...assets.map(name => 'extension/out/assets/' + name)].sort());
+    for (const script of ['ingress.js', 'checkout.js']) {
+        assert.ok(files.get('extension/out/sandboxes/' + script).equals(
+            readFileSync(join(__dirname, '../../packages/aca-provisioning/dist', script))));
+    }
     for (const asset of assets) {
         assert.ok(files.get('extension/out/assets/' + asset).equals(
             readFileSync(join(__dirname, '../../packages/aca-provisioning/assets', asset))));
@@ -45,6 +48,9 @@ async function verify(path, edition) {
     const bundle = files.get('extension/out/extension.js').toString('utf8');
     const provider = files.get('extension/out/sandboxes/aca.js').toString('utf8');
     assert.ok(bundle.includes('./sandboxes/aca.js') && !bundle.includes('SandboxGroupClient'));
+    for (const marker of ['ACA Sandbox Manifest', 'raw.githubusercontent.com', 'application/x-git-upload-pack-request', '.remote-ahpignore']) {
+        assert.ok(provider.includes(marker) && !bundle.includes(marker));
+    }
     assert.ok(provider.includes('SandboxGroupClient') && provider.includes('https://management.azuredevcompute.io/.default'));
     assert.ok(!/AzureCliCredential|DefaultAzureCredential|registerRemoteAgentHost|createProfile|settings\.json|anonymous-get\.mjs/.test(provider));
     assert.equal(bundle.includes('registerRemoteAgentHost'), insiders);

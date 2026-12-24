@@ -4,7 +4,7 @@ set -euo pipefail
 umask 077
 ulimit -c 0
 user=$(node -p 'require("./runtime.json").user')
-folder=$(node -p 'require("./runtime.json").folder')
+folder=$(node -p 'require("./runtime.json").projectFolder')
 echo gate-runtime > step
 install -m 0444 ingress.mjs /opt/remote-ahp-ingress.mjs
 (cd / && setpriv --reuid=nobody --regid=nogroup --clear-groups --no-new-privs node --check /opt/remote-ahp-ingress.mjs)

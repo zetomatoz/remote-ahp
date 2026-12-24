@@ -28,7 +28,9 @@ The [provider registry](../extensions/vscode/src/sandboxes.ts) loads management 
 
 ## Azure Container Apps implementation
 
-Azure Container Apps (ACA) is the first provider. In VS Code, run **Remote-AHP: Sandboxes...** and follow the [walkthrough](../extensions/vscode/docs/sandboxes.md). Your platform team supplies an existing East US 2 group, networking, permissions and any optional model deployment. Creation is billable.
+Azure Container Apps (ACA) is the first provider. In VS Code, run **Remote-AHP: Sandboxes...** and follow the [walkthrough](../extensions/vscode/docs/sandboxes.md). Your platform team supplies an existing group, networking, permissions and any optional model deployment. Creation is billable.
+
+In 0.10.0, select [Azure Repos](workspace-profiles.md#private-azure-repos), a public GitHub repository, a folder or [remote-ahp.yaml](workspace-profiles.md). The adapter discovers the container, resolves the approved revision or file list and checks any native ACA manifest before creating a VM. The group determines the region. The reference disposable infrastructure still uses East US 2.
 
 The VS Code adapter reads [sandbox defaults](../extensions/vscode/docs/setup.md#sandbox-defaults) from user settings only. It checks the group in Azure each time, derives public or private access from the group and resolves any configured managed identity against the group's current attachments. The summary and **Show details** describe the same plan. Only explicit approval starts creation. Reconnect and deletion use the original saved assignment and ownership record, even if the defaults have changed.
 
@@ -53,7 +55,7 @@ flowchart TB
 
 The [ACA adapter](../extensions/vscode/src/sandboxes/aca.ts) checks the group and identifies the developer. The [provisioning library](../packages/aca-provisioning/) saves a recovery checkpoint with a unique label before creation and another with the sandbox ID as soon as it is available. The sandbox starts with no exposed ports. Setup limits downloads, applies the runtime egress policy and starts the host.
 
-- **Private ingress** requires the approved private IP, matching DNS and a route to TCP 443. The bridge pins the connection to the approved IP while checking the TLS hostname.
+- **Private ingress** requires the approved private IP, matching DNS and a route to TCP 443. The bridge pins the connection to the approved IP while checking the TLS hostname. An outbound VNet connection is independent. A project can request a connection that matches the approved user setting.
 - **Public ingress** requires explicit approval and the regional hostname returned by ACA. A private connection failure never switches to public ingress.
 
 Both routes restrict the port to the intended developer. The identity used to manage the sandbox, the developer’s ingress authorization and the optional workload identity for [Foundry](connect.md#foundry) have separate responsibilities.

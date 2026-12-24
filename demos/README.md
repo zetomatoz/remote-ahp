@@ -4,7 +4,7 @@ Use [.NET](dotnet/) for workspace profiles, public NuGet, an edit over AHP and a
 
 | Demo | Operator creates | Connection |
 | --- | --- | --- |
-| [.NET 10](dotnet/) | One labelled sandbox in an existing public group | Scripted bridge test with Azure CLI sign-in or manual VS Code creation from a file |
+| [.NET 10](dotnet/) | One labelled sandbox in an existing group | VS Code folder or Git project with native ACA YAML, or a scripted Azure CLI test in a public group |
 | [Public ACA](vscode-aca/) | Temporary group, sandbox group, identity, Foundry deployment and sandbox | Public East US 2 ingress protected by Entra and a host key |
 | [Private ACA](vscode-aca/private-networking/) | One labelled sandbox in an existing test foundation | Private DNS, routed TCP 443, Entra and a host key |
 

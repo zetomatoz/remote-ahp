@@ -30,7 +30,7 @@ Open **Remote-AHP: Sandboxes...** in the original editor window. Keep `remoteAhp
 
 ### Before creating a sandbox
 
-Ask the platform team for an existing **East US 2** sandbox group, its resource ID and permission to read the group and manage its sandboxes. The team owns the group, networking, role assignments and any inference infrastructure. The extension creates one disposable sandbox. Group creation and role grants stay outside the editor.
+Ask the platform team for an existing sandbox group, its resource ID and permission to read the group and manage its sandboxes. The team owns the group, region, networking, role assignments and any inference infrastructure. The extension creates one disposable sandbox. In version 0.10.0, Azure supplies the region and the adapter checks the management endpoint. Version 0.8.0 requires East US 2.
 
 Choose [Azure CLI](#azure-cli) to use your existing `az login` without registering an app, or [VS Code Microsoft sign-in](#microsoft-sign-in) to use the editor’s provider. **Setup needs more permissions than reconnect.** Both methods request separate access tokens for the same user in the sandbox tenant. The table shows the Microsoft sign-in scopes. Azure CLI requests the corresponding resource for each service.
 
@@ -40,6 +40,9 @@ Choose [Azure CLI](#azure-cli) to use your existing `az login` without registeri
 | `https://graph.microsoft.com/User.Read` | Read the signed-in user's tenant-local object ID with [Microsoft Graph](https://learn.microsoft.com/en-us/graph/api/user-get). The port allows that user only. |
 | `https://management.azure.com/.default` | Read the sandbox group's region, network configuration and linked managed identities. |
 | `https://management.azuredevcompute.io/.default` | Use the [Azure Sandboxes SDK](https://sandboxes.azure.com/docs/sandboxes/quickstart/setup-typescript-sdk) to provision and remove a sandbox in that group. |
+| `499b84ac-1321-427f-aa17-267ca6975798/.default` | Only for [private Azure Repos](../../../docs/workspace-profiles.md#private-azure-repos) after you approve the repository. Azure CLI requests the [Azure DevOps resource](https://learn.microsoft.com/en-us/azure/devops/repos/git/auth-overview) by GUID. |
+
+Only a private Azure Repos checkout requires the same user to have repository read access in Azure DevOps. If your organization supplies a Microsoft sign-in client, its registration also needs delegated Azure DevOps access and any required consent. Neither a PAT nor a repository secret in the group is required. Check that the workstation can reach `dev.azure.com` over HTTPS and the regional ACA management endpoint over WSS.
 
 ### Sandbox defaults
 
@@ -47,11 +50,11 @@ In **0.8.0 or later**, run **Remote-AHP: Sandboxes... → Configure Sandbox Defa
 
 | Setting under `remoteAhp.sandboxes.aca` | What to enter |
 | --- | --- |
-| `groupResourceId` | The full Azure resource ID of your existing East US 2 sandbox group. The ID contains the subscription and resource group. |
+| `groupResourceId` | Full Azure resource ID of your existing group. It identifies the subscription and resource group. |
 | `foundryAccount` | Optional account name with an existing Responses deployment. Default deployment is `gpt-5-nano`. Omit the URL and domain. |
 | `managedIdentity` | Optional name of a user-assigned identity attached to the group with inference access. Supply the full resource ID if the same name appears twice. Leave blank to pick an identity or skip model registration each time. |
-| `vnetConnection` | Optional VNet connection name for a private group. Leave blank for a public group. Setup still asks for the approved private IPv4 addresses. |
-| `workspaceProfile` | Optional absolute path to a local `devcontainer.json` or [sandbox.json](../../../docs/workspace-profiles.md). Leave empty for the default container. |
+| `vnetConnection` | Optional approved outbound VNet connection for the group. A native manifest requesting one must match this name. Private ingress uses a separate IPv4 prompt. |
+| `workspaceProfile` | Optional absolute local path to [remote-ahp.yaml](../../../docs/workspace-profiles.md), `devcontainer.json` or `sandbox.json`. Leave empty for the default container. |
 
 For example, replace the sample values in **Preferences: Open User Settings (JSON)** with your group's values.
 
@@ -69,8 +72,10 @@ The Insiders VSIX uses `remoteAhpInsiders.sandboxes.aca` in its own profile. Con
 
 ### Create and connect
 
+Both editions offer **Create from Git...**, **Create from Folder...** and **Create from File...**. These choices keep your group and inference defaults and replace the selected project for this creation. [Choose your source](../../../docs/workspace-profiles.md) and check the project setup command before approval. For a saved YAML path or the empty base image, use the regular command below.
+
 1. Choose **Create Sandbox...** under **Sandboxes...**. Accept the suggested name or give the workspace a unique name. If prompted, select a sign-in method for this sandbox. Azure CLI supplies the tenant. With VS Code Microsoft sign-in, enter the tenant GUID if prompted. Paste the full group resource ID if you haven't set [sandbox defaults](#sandbox-defaults).
-2. The adapter checks the group. A private group requires the approved private ingress IPv4 address and existing VNet connection name. The workstation needs matching DNS and a route to TCP 443. An unlinked public group requires **Create with public ingress**. Both routes use Entra authentication on port 8080. Ambiguous configurations stop setup.
+2. The adapter checks the group. A private group requires an approved private ingress IPv4 address, matching DNS and a route to TCP 443. Leave the outbound VNet prompt empty if none is needed. An unlinked public group requires **Create with public ingress**. Both routes use Entra authentication on port 8080. Ambiguous configurations stop setup.
 3. Runtime egress is denied except for the approved model, Git and package routes. If the group has user-assigned identities, you can choose one with inference rights and supply an existing Foundry account with the requested deployment. Private Foundry also requires its approved private IPv4 address. The adapter configures the Responses route and requests model registration at connection time. It does not deploy a model or send a test prompt.
 4. Review the **billable** plan. Check the group, signed-in account, public or private access, model access and deletion time. For a profile also check the disk, image, files, setup command, repository access and package sources. **Show details** displays the resource group, subscription, tenant, user object ID, port policy and full managed identity ID when applicable. **Back to summary** returns to the decision. Only **Create with public ingress** or **Create with private ingress** starts provisioning. The extension verifies the effective port policy before saving the host key in Secret Storage.
 5. Choose **Connect** or select the name later in **Connect to Host...**. The Marketplace edition [opens a separate Agents window](sandboxes.md#why-does-connect-open-another-window). Choose **Remote - AHP** there and open `/workspace`. Use manual approvals. Provisioning confirms host readiness and port policy. A successful upstream connection and a working model turn are separate checks.
@@ -79,7 +84,7 @@ The Insiders VSIX uses `remoteAhpInsiders.sandboxes.aca` in its own profile. Con
 
 Reconnecting uses only the saved host key and ingress sign-in. Each sandbox keeps the original provider, account, tenant and destination for both reconnect and cleanup. For Azure CLI it also checks the active subscription. For VS Code it keeps the original application choice. Changing the profile default affects new sandboxes and configured or imported ACA connections. It cannot migrate a sandbox.
 
-**Disconnect** stops the bridge. It leaves the remote workspace running. Export your work before deletion. The sandbox requests suspension after 15 minutes idle and deletion one hour after creation. A suspended or expired workspace may no longer be reachable. Connect never recreates a sandbox.
+**Disconnect** stops the bridge. It leaves the remote workspace running. Export your work before deletion. The default idle suspension interval is 15 minutes. A project may request another interval. Deletion remains one hour after creation. A suspended or expired workspace may be unreachable. Connect never recreates it.
 
 After disconnecting, open **Sandboxes...**, select the name and confirm **Delete Sandbox...**. The adapter checks the recorded creation label and the sandbox ID when known. It removes only the matching sandbox. **Forget Saved Credential...** removes local key access while keeping the recovery record. Use **Delete Sandbox...** for a record marked **Cleanup required**, including after interrupted setup or automatic expiry. Keep the original profile until removal is confirmed.
 

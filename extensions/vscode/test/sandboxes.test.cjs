@@ -4,11 +4,12 @@ const { Writable, Readable } = require('node:stream');
 const { once, EventEmitter } = require('node:events');
 const { join, delimiter, basename } = require('node:path');
 const { tmpdir } = require('node:os');
-const { mkdtempSync, readFileSync, writeFileSync, rmSync } = require('node:fs');
+const { mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } = require('node:fs');
 const { syncBuiltinESMExports } = require('node:module');
 const { WebSocket, WebSocketServer } = require('../../../packages/remote-ahp/node_modules/ws');
 const { adapter } = require('./editor.cjs');
-const { createHash } = require('node:crypto');
+const { createHash, randomBytes } = require('node:crypto');
+const { spawn: spawnFixture, execFileSync } = require('node:child_process');
 
 const tenant = 'aaaaaaaa-1111-4111-8111-111111111111', principal = 'bbbbbbbb-2222-4222-8222-222222222222';
 const subscription = 'cccccccc-3333-4333-8333-333333333333', id = 'dddddddd-4444-4444-8444-444444444444';
@@ -16,6 +17,9 @@ const base = '/subscriptions/' + subscription + '/resourceGroups/group/providers
 const group = base + 'Microsoft.App/sandboxGroups/approved';
 const identity = base + 'Microsoft.ManagedIdentity/userAssignedIdentities/inference';
 const management = 'https://management.azuredevcompute.io/.default', ingress = 'https://auth.adcproxy.io/.default';
+const devops = '499b84ac-1321-427f-aa17-267ca6975798';
+const repoScope = devops + '/.default';
+const privateRepo = 'https://dev.azure.com/fabrikam/Project%20One/_git/App';
 const arm = 'https://management.azure.com/.default', graph = 'https://graph.microsoft.com/User.Read';
 const account = { id:'home.account', label:'Developer' };
 
@@ -32,7 +36,7 @@ function mockCli(t) {
             user:{type:'user',name:'Dev@example.org'}},
         scopes:[], calls:[], overrides:{}
     };
-    const scopes = new Map([['https://auth.adcproxy.io',ingress],['https://graph.microsoft.com/',graph],
+    const scopes = new Map([[devops,repoScope],['https://auth.adcproxy.io',ingress],['https://graph.microsoft.com/',graph],
         ['https://management.azure.com/',arm],['https://management.azuredevcompute.io',management]]);
     const mock = t.mock.method(require('node:child_process'),'execFile',(exe,args,options,done) => {
         assert.equal(basename(exe),file);
@@ -119,6 +123,17 @@ function setup(t, insiders = false) {
     };
     t.mock.method(globalThis,'fetch',async (url,options) => {
         assert.equal(options.redirect,'error');
+        if (url.startsWith('https://dev.azure.com/')) {
+            assert.equal(options.credentials,'omit');
+            assert.equal(options.headers.Authorization,'Bearer synthetic-'+repoScope);
+            assert.ok(session.approvals[0].detail.includes(privateRepo));
+            return session.azure(url,options);
+        }
+        if (session.github && (url.startsWith('https://api.github.com/') || url.startsWith('https://raw.githubusercontent.com/'))) {
+            assert.equal(options.headers.Authorization, undefined);
+            assert.equal(options.credentials, 'omit');
+            return session.github(url);
+        }
         const user = url === 'https://graph.microsoft.com/v1.0/me?$select=id' ||
             url === 'https://graph.microsoft.com/v1.0/me?$select=id,displayName,mail,userPrincipalName';
         if (!user) assert.equal(url,'https://management.azure.com'+group+'?api-version=2026-07-01');
@@ -135,7 +150,7 @@ function setup(t, insiders = false) {
     t.after(()=>{mock.mock.restore(); syncBuiltinESMExports();});
     let sandbox, ports=[];
     function reply(options, data) {
-        assert.equal(options.hostname,'management.eastus2.azuredevcompute.io');
+        assert.equal(options.hostname,'management.' + info.location + '.azuredevcompute.io');
         const auth = Object.entries(options.headers).find(([k])=>k.toLowerCase()==='authorization');
         assert.ok(auth?.[1]==='Bearer synthetic-'+management);
         const url = new URL(options.path, 'https://example.org');
@@ -149,6 +164,7 @@ function setup(t, insiders = false) {
             assert.equal(request.labels['remote-ahp'],record().recovery.owner.label);
             assert.equal(record().recovery.owner.sandboxId, undefined);
             assert.deepEqual(request.ports,[]);
+            session.request = request;
             session.created++;
             return sandbox = {id,...request,state:'Running'};
         }
@@ -166,11 +182,13 @@ function setup(t, insiders = false) {
             session.uploads.push(name);
             assert.notEqual(name,'host.key');
             if (name==='host.sha256') session.verifier = data.toString();
+            else if (name==='checkout.mjs' || name==='configure.sh') session[name] = data;
             else if (name==='runtime.json') session.runtime = JSON.parse(data.toString());
             else assert.ok(data.length > 0);
             return {success:true,bytesWritten:data.length};
         }
         if (path.endsWith('/ports')) return {ports};
+        assert.ok(!data.includes('synthetic-'));
         const body = JSON.parse(data);
         if (path.endsWith('/executeShellCommand')) {
             const c = body.command;
@@ -187,11 +205,11 @@ function setup(t, insiders = false) {
         assert.deepEqual(body.auth.entraId.objectIds,[principal]);
         assert.deepEqual(body.auth.entraId.tenantIds,[tenant]);
         if (session.badPort) body.auth.anonymous=true;
-        ports = [{...body,url:'https://unit.'+(info.properties.defaultDomain ?? 'eastus2.adcproxy.io')}];
+        ports = [{...body,url:'https://unit.'+(info.properties.defaultDomain ?? info.location + '.adcproxy.io')}];
         return {ports};
     }
     t.mock.method(require('node:https'),'request',(options,done)=>{
-        if (options.host === 'unit.eastus2.adcproxy.io') {
+        if (options.host === 'unit.' + info.location + '.adcproxy.io') {
             if (session.echoPort) {
                 // Only in the offline test, redirect the verified destination to
                 // a loopback echo server that checks the upgrade on the wire.
@@ -201,6 +219,11 @@ function setup(t, insiders = false) {
             session.upgraded = options.headers.Authorization==='Bearer synthetic-'+ingress &&
                 options.path==='/?tkn='+session.key;
             throw Error('offline upgrade');
+        }
+        if (session.execPort && options.host === 'management.' + info.location + '.azuredevcompute.io') {
+            assert.equal(options.headers.Authorization,'Bearer synthetic-'+management);
+            assert.ok(options.path.includes('/'+id+'/exec/stream?'));
+            return require('node:http').request({host:'127.0.0.1',port:session.execPort,headers:options.headers,path:options.path});
         }
         const chunks=[];
         const req = new Writable({ write(chunk,_,cb) { chunks.push(chunk); cb(); } });
@@ -301,7 +324,7 @@ test('private group keeps the pinned route and optionally registers an existing 
     assert.equal(session.deleted,1);
 });
 
-test('rejects an ambiguous group, a different region, failed reads and a different Microsoft account',async t=>{
+test('rejects an ambiguous group, an inconsistent management endpoint, failed reads and a different Microsoft account',async t=>{
     const {create,session,info,record}=setup(t);
     session.switchAt=graph;
     await create();
@@ -309,9 +332,9 @@ test('rejects an ambiguous group, a different region, failed reads and a differe
     session.deny=true;
     await create();
     session.deny=false;
-    info.location='westus';
+    info.properties.managementEndpoint='https://management.westus.azuredevcompute.io';
     await create();
-    info.location='eastus2';
+    delete info.properties.managementEndpoint;
     info.properties.environmentId='linked';
     await create();
     assert.equal(session.created,0);
@@ -598,7 +621,6 @@ test('invalid defaults and mismatched or ambiguous identities stop before approv
     await reject({[accountSetting]:'teamfoundry'},/resource ID/);
     await reject({[groupSetting]:group,[accountSetting]:'https://wrong'},/account name/);
     await reject({[groupSetting]:group,[vnetSetting]:'?'},/VNet connection name/);
-    await reject({[groupSetting]:group,[vnetSetting]:'private'},/public group/);
     await reject({[groupSetting]:group,[accountSetting]:'teamfoundry'},/requires a managed identity/);
     info.identity={userAssignedIdentities:{[identity]:{},[identity.replace('/group/','/another/')]:{}}};
     await reject({[groupSetting]:group,[identitySetting]:'unknown'},/exactly one/);
@@ -627,9 +649,7 @@ test('private defaults keep both approved IP prompts and require explicit identi
     await manage(2,1);
 });
 
-for (const insiders of [false,true]) test('Azure CLI creates, reconnects after reload and deletes in '+(insiders?'Insiders':'Marketplace'),async t=>{
-    const cli=mockCli(t);
-    const {session,record,inputs,run,manage,editor,state,secrets,reload} = setup(t,insiders);
+async function mockAgents(t,session,insiders) {
     const echo = new WebSocketServer({host:'127.0.0.1',port:0});
     t.after(()=>{for (const client of echo.clients) client.terminate(); echo.close();});
     await once(echo,'listening');
@@ -648,6 +668,12 @@ for (const insiders of [false,true]) test('Azure CLI creates, reconnects after r
         queueMicrotask(()=>proc.emit('spawn'));
         return proc;
     });
+}
+
+for (const insiders of [false,true]) test('Azure CLI creates, reconnects after reload and deletes in '+(insiders?'Insiders':'Marketplace'),async t=>{
+    const cli=mockCli(t);
+    const {session,record,inputs,run,manage,editor,state,secrets,reload} = setup(t,insiders);
+    await mockAgents(t,session,insiders);
     await run('useAzureCli');
     assert.deepEqual(state.get(preference),selected);
     assert.deepEqual(cli.scopes,[ingress]);
@@ -860,4 +886,298 @@ test('cancelling the Azure CLI ingress check keeps the last verified preference'
     await run('useAzureCli');
     assert.deepEqual(state.get(preference),original);
     assert.deepEqual(session.requests,[]);
+});
+
+for (const insiders of [false,true]) {
+    const edition = insiders ? 'Insiders' : 'Marketplace';
+    test(edition + ' loads the .NET YAML from a folder in West Europe and saves the region for removal', async t => {
+        const {session,info,state,editor,manage,inputs,config,record,reload,messages}=setup(t,insiders);
+        state.set(preference,{tenant});
+        info.location='westeurope';
+        info.properties.managementEndpoint='https://management.westeurope.azuredevcompute.io';
+        info.identity={userAssignedIdentities:{[identity]:{}}};
+        Object.assign(config,{[groupSetting]:group,[identitySetting]:identity,[accountSetting]:'teamfoundry',
+            [profileSetting]:'/this/should/be/overridden'});
+        editor.window.showOpenDialog = options => {
+            assert.equal(options.canSelectFolders,true);
+            return [{scheme:'file',fsPath:join(__dirname,'../../../demos/dotnet')}];
+        };
+        inputs.push('hello');
+        session.inspectDetails=true;
+        await manage(4);
+        assert.equal(session.created,1,JSON.stringify(messages));
+        assert.equal(record().recovery.owner.region,'westeurope');
+        assert.equal(record().host.assignment.host,'unit.westeurope.adcproxy.io');
+        assert.equal(record().host.foundryModel.displayName,'ACA Foundry nano');
+        assert.deepEqual(session.runtime.feeds,[]);
+        assert.match(session.runtime.image,/devcontainers\/dotnet@sha256/);
+        assert.match(session.approvals[0].detail,/westeurope.*2 vCPUs, 4 GiB/);
+        assert.match(session.approvals[0].detail,/restore Hello.csproj/);
+        assert.match(session.details,/\.devcontainer\/devcontainer.json/);
+        assert.match(session.details,/Program.cs/);
+        assert.equal(session.policy.rules[1].match.host,'api.nuget.org');
+        assert.equal(session.policy.rules[1].match.scheme,'https');
+        assert.ok(!session.uploads.some(name=>/yaml|check.mts/.test(name)));
+        assert.ok(session.uploads.includes('Hello.csproj'));
+        reload();
+        await manage(2,1);
+        assert.equal(session.deleted,1);
+    });
+
+    test(edition + ' checks out a pinned public Git source with no local project upload', async t => {
+        const {session,info,state,manage,inputs,config,record,messages,reload,run,editor}=setup(t,insiders);
+        await mockAgents(t,session,insiders);
+        state.set(preference,{tenant});
+        info.location='westeurope';
+        config[groupSetting]=group;
+        const sha='a'.repeat(40);
+        const urls=[];
+        session.github = url => {
+            urls.push(url);
+            if(url==='https://api.github.com/repos/owner/repo/commits/HEAD') return new Response(sha);
+            assert.ok(url.startsWith('https://raw.githubusercontent.com/owner/repo/'+sha+'/'));
+            if(url.endsWith('/remote-ahp.yaml')) return new Response('version: 1\nsandbox:\n  aca:\n    resources: {cpu: 4000m, memory: 8192Mi}');
+            if(url.endsWith('/.devcontainer.json')) return new Response('{"image":"mcr.microsoft.com/devcontainers/base:ubuntu","postCreateCommand":"echo ready"}');
+            return new Response(null,{status:404});
+        };
+        inputs.push('https://github.com/owner/repo','git');
+        await manage(5);
+        assert.equal(session.created,1,JSON.stringify(messages));
+        assert.equal(session.request.resources.cpu,'4000m');
+        assert.match(session.approvals[0].detail,/4 vCPUs, 8 GiB/);
+        assert.match(session.approvals[0].detail,/echo ready/);
+        assert.ok(session.approvals[0].detail.includes(sha));
+        assert.equal(session.runtime.checkout.commit,sha);
+        assert.equal(session.runtime.checkout.git,'https://github.com/owner/repo.git');
+        assert.equal(session.uploads.length,8);
+        assert.deepEqual(session.policy.rules.map(rule=>rule.match.path),['/owner/repo.git/info/refs','/owner/repo.git/git-upload-pack']);
+        assert.ok(!JSON.stringify(record()).includes(sha));
+        assert.equal(urls.length,4);
+        editor.window.showInputBox=()=>assert.fail('Unexpected prompt on reconnect');
+        const previous=session.key;
+        let local;
+        for(let attempt=0;attempt<2;attempt++) {
+            reload();
+            await run('connect');
+            assert.ok(session.registration);
+            const {address,connectionToken}=session.registration;
+            assert.notEqual(connectionToken,local);
+            local=connectionToken;
+            session.upgraded=false;
+            const socket = new WebSocket(address+'/?tkn='+connectionToken);
+            await once(socket,'open');
+            const ping=JSON.stringify({jsonrpc:'2.0',id:attempt+1,method:'ping'});
+            const reply=once(socket,'message',{signal:AbortSignal.timeout(5000)});
+            socket.send(ping);
+            assert.equal((await reply)[0].toString(),ping);
+            assert.equal(session.upgraded,true);
+            socket.close();
+            await once(socket,'close');
+            await run('disconnect');
+        }
+        assert.equal(urls.length,4);
+        assert.equal(session.key,previous);
+        assert.equal(session.created,1);
+        await manage(2,1);
+        assert.equal(session.deleted,1);
+    });
+}
+
+test('approved VNet is independent of ingress and a YAML request cannot switch it', async t => {
+    const {session,editor,state,config,manage,inputs,messages}=setup(t);
+    state.set(preference,{tenant});
+    const dir=mkdtempSync(join(tmpdir(),'ahp-yaml-'));
+    t.after(()=>rmSync(dir,{recursive:true,force:true}));
+    const path=join(dir,'remote-ahp.yaml');
+    config[groupSetting]=group;
+    editor.window.showOpenDialog = options => {
+        assert.ok(options.filters['Workspace profiles'].includes('yaml'));
+        return [{scheme:'file',fsPath:path}];
+    };
+    writeFileSync(path,'version: 1\nsandbox:\n  aca:\n    ports: [{port: 80}]\n');
+    inputs.push('dev');
+    await manage(3);
+    assert.match(messages.at(-1),/sandbox.aca/);
+    writeFileSync(path,'version: 1\nsandbox:\n  aca:\n    customerVnetConnectionName: approved\n');
+    inputs.push('dev');
+    await manage(3);
+    assert.match(messages.at(-1),/VNet connection/);
+    assert.equal(session.approvals.length,0);
+    assert.equal(session.requests.length,0);
+    config[vnetSetting]='approved';
+    config[profileSetting]=path;
+    inputs.push('dev');
+    await manage(0);
+    assert.equal(session.created,1,JSON.stringify(messages));
+    assert.equal(session.request.vnetConnectionName,'approved');
+    assert.match(session.approvals[0].detail,/Outbound VNet connection approved/);
+    assert.match(session.approvals[0].detail,/Public internet address/);
+    await manage(2,1);
+});
+// Only the services are fixtures. The real SDK sends its non-terminal exec
+// frames over loopback and the uploaded helper performs the actual shallow fetch.
+async function mockCheckout(t,session) {
+    const root=mkdtempSync(join(tmpdir(),'ahp-azrepo-'));
+    const origin=join(root,'origin'), workspace=join(root,'workspace'), helper=join(root,'checkout.mjs');
+    const env={...process.env,HOME:root,GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:join(root,'.gitconfig'),
+        GIT_TERMINAL_PROMPT:'0',NO_PROXY:'127.0.0.1'};
+    t.after(()=>rmSync(root,{recursive:true,force:true}));
+    mkdirSync(origin);
+    mkdirSync(workspace);
+    const git=(cwd,...args)=>execFileSync('git',args,{cwd,env,encoding:'utf8'}).trim();
+    git(origin,'init','-q','-b','main');
+    git(origin,'config','user.email','fixture@example.org');
+    git(origin,'config','user.name','Fixture');
+    const contents=randomBytes(85_000);
+    writeFileSync(join(origin,'sample.bin'),contents);
+    git(origin,'add','.');
+    git(origin,'commit','-qm','first');
+    git(origin,'commit','--allow-empty','-qm','reviewed');
+    const commit=git(origin,'rev-parse','HEAD');
+    const server=new WebSocketServer({host:'127.0.0.1',port:0});
+    t.after(()=>{for(const connection of server.clients)connection.terminate();server.close();});
+    await once(server,'listening');
+    session.execPort=server.address().port;
+    server.on('connection',client=>{
+        const send=obj=>client.send(JSON.stringify(obj));
+        let child;
+        client.on('close',()=>child?.kill());
+        client.on('message',bytes=>{
+            assert.ok(!bytes.includes('synthetic-'));
+            const msg=JSON.parse(bytes.toString());
+            if(msg.type==='start'){
+                assert.equal(msg.start.command,'docker');
+                assert.equal(msg.start.tty,false);
+                assert.equal(msg.start.stdin,true);
+                assert.deepEqual(msg.start.args.slice(-2),['/run/remote-ahp/checkout.mjs',commit]);
+                writeFileSync(helper,session['checkout.mjs']);
+                send({type:'session_id',data:'test'});
+                child=spawnFixture(process.execPath,[helper,commit],{cwd:workspace,env});
+                child.stdout.on('data',chunk=>send({type:'stdout',data:chunk.toString('base64')}));
+                child.once('close',exitCode=>send({type:'exit_code',exitCode}));
+            }else{
+                assert.equal(msg.type,'stdin');
+                const data=Buffer.from(msg.data,'base64');
+                assert.ok(!data.includes('synthetic-'));
+                child.stdin.write(data);
+            }
+        });
+    });
+    return {
+        commit,
+        uploadPack(options) {
+            const refs=options.method==='GET';
+            const data=execFileSync('git',['upload-pack','--stateless-rpc',...(refs?['--advertise-refs']:[]),origin],
+                {env,input:options.body});
+            const body=refs?Buffer.concat([Buffer.from('001e# service=git-upload-pack\n0000'),data]):data;
+            return new Response(body,{headers:{'Content-Type':options.headers.Accept}});
+        },
+        verify(){
+            const configure=session['configure.sh'].toString().split("ahp-workspace node -e '")[1].split("' < runtime.json")[0];
+            execFileSync(process.execPath,['-e',configure],{cwd:workspace,env,input:JSON.stringify(session.runtime)});
+            assert.equal(git(workspace,'rev-parse','HEAD'),commit);
+            assert.equal(git(workspace,'rev-list','--count','HEAD'),'1');
+            assert.equal(git(workspace,'remote','get-url','origin'),privateRepo);
+            assert.ok(!git(workspace,'config','--local','--list').includes('synthetic-'));
+            assert.deepEqual(readFileSync(join(workspace,'sample.bin')),contents);
+        }
+    };
+}
+
+for(const insiders of [false,true]) for (const useCli of [false,true]) {
+    const target=(insiders?'Insiders':'Marketplace')+(useCli?' CLI':' Microsoft');
+    test(target+' reads private Azure Repos after consent and reconnects without Git credentials',async t=>{
+        const cli=useCli && mockCli(t);
+        const {session,config,state,inputs,manage,record,messages,run,reload,editor}=setup(t,insiders);
+        const fixture=await mockCheckout(t,session);
+        const {commit}=fixture;
+        await mockAgents(t,session,insiders);
+        state.set(preference,useCli?selected:{tenant});
+        config[groupSetting]=group;
+        inputs.push(privateRepo.replace('https://','https://fabrikam@'),'private');
+        let reads=0,requests=0;
+        session.azure=(value,options)=>{
+            const url=new URL(value);
+            if(url.pathname.includes('/_apis/')) {
+                assert.equal(session.created,0);
+                assert.equal(session.approvals.length,1);
+                if(url.pathname.endsWith('/commits'))return Response.json({value:[{commitId:commit}]});
+                assert.equal(url.searchParams.get('versionDescriptor.version'),commit);
+                reads++;
+                return new Response(null,{status:404});
+            }
+            assert.equal(session.created,1);
+            assert.equal(session.approvals.length,2);
+            assert.equal(value,privateRepo+(!requests++?'/info/refs?service=git-upload-pack':'/git-upload-pack'));
+            return fixture.uploadPack(options);
+        };
+        await manage(5);
+        assert.ok(record()?.host,JSON.stringify(messages));
+        assert.equal(reads,3);
+        assert.ok(requests===2 || requests===3);
+        fixture.verify();
+        assert.equal(session.approvals[0].action,'Read repository');
+        assert.ok(session.approvals[1].detail.includes(commit));
+        assert.match(session.approvals[1].detail,/No local checkout/);
+        assert.equal(session.runtime.checkout.git,privateRepo);
+        assert.ok(session.uploads.includes('checkout.mjs'));
+        assert.ok(!JSON.stringify([record(),session.policy]).includes('dev.azure.com'));
+        const scopes=cli?cli.scopes:session.requests;
+        assert.equal(scopes.filter(scope=>scope===repoScope).length,2);
+        const beforeReconnect=scopes.length;
+        reload();
+        editor.window.showInputBox=()=>assert.fail('Unexpected key prompt');
+        await run('connect');
+        const {address,connectionToken}=session.registration;
+        const socket=new WebSocket(address+'/?tkn='+connectionToken);
+        await once(socket,'open');
+        const ping=JSON.stringify({jsonrpc:'2.0',id:1,method:'ping'});
+        const reply=once(socket,'message',{signal:AbortSignal.timeout(5000)});
+        socket.send(ping);
+        assert.equal((await reply)[0].toString(),ping);
+        socket.close();
+        await once(socket,'close');
+        await run('disconnect');
+        assert.deepEqual(scopes.slice(beforeReconnect),useCli?[ingress]:[ingress,ingress]);
+        await manage(2,1);
+        assert.equal(session.deleted,1);
+        assert.equal(scopes.filter(scope=>scope===repoScope).length,2);
+        if(useCli)assert.deepEqual(session.requests,[]);
+    });
+}
+
+test('declined Azure Repos read or changed account never sends metadata or creates a sandbox',async t=>{
+    const {session,config,state,inputs,manage}=setup(t);
+    state.set(preference,{tenant});
+    config[groupSetting]=group;
+    let contact=0;
+    session.azure=()=>{contact++;throw Error('private diagnostic');};
+    session.decline=true;
+    inputs.push(privateRepo,'private');
+    await manage(5);
+    assert.ok(!session.requests.includes(repoScope));
+    session.decline=false;
+    session.switchAt=repoScope;
+    inputs.push(privateRepo,'private');
+    await manage(5);
+    assert.ok(session.requests.includes(repoScope));
+    assert.equal(contact,0);
+    assert.equal(session.created,0);
+});
+
+test('Azure Repos token loss after approval rolls back before publishing ingress',async t=>{
+    const {session,config,state,inputs,manage,record,secrets}=setup(t);
+    config[groupSetting]=group;
+    state.set(preference,{tenant});
+    inputs.push(privateRepo,'private');
+    session.azure=url=>{
+        session.switchAt=repoScope;
+        return url.includes('/commits?')?Response.json({value:[{commitId:'a'.repeat(40)}]}):new Response(null,{status:404});
+    };
+    await manage(5);
+    assert.equal(session.created,1);
+    assert.equal(session.deleted,1);
+    assert.equal(secrets.size,0);
+    assert.equal(record(),undefined);
+    assert.ok(!session.uploads.includes('host.sha256'));
 });

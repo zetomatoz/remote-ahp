@@ -21,7 +21,9 @@ const provider = buildSync({
     define: { ...options.define, 'import.meta.url': 'providerUrl' }
 });
 mkdirSync('out/assets', { recursive: true });
-copyFileSync('../../packages/aca-provisioning/dist/ingress.js', 'out/sandboxes/ingress.js');
+for (const script of ['ingress.js', 'checkout.js']) {
+    copyFileSync(join('../../packages/aca-provisioning/dist', script), join('out/sandboxes', script));
+}
 for (const file of require('./package.json').files.filter(file => file.startsWith('out/assets/'))) {
     copyFileSync(join('../../packages/aca-provisioning/assets', basename(file)), file);
 }
@@ -32,7 +34,7 @@ for (const file of Object.keys({ ...clients.metafile.inputs, ...provider.metafil
     if (!match) continue;
     const [, dir, name] = match;
     const version = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).version;
-    const license = readdirSync(dir).find(f => /^licen[cs]e(\.(md|txt))?$/i.test(f));
+    const license = readdirSync(dir).find(f => /^licen[cs]e(?:-MIT)?(\.(md|txt))?$/i.test(f));
     if (!license) throw Error('Missing license for ' + name);
     const id = name + '@' + version;
     if (!licenses.has(id)) licenses.set(id, id + '\n' + readFileSync(join(dir, license), 'utf8'));

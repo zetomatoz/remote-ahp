@@ -1,0 +1,4 @@
+harness: copilot-cli
+inference: foundry
+model: gpt-5-nano
+displayName: ACA Foundry nano

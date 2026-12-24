@@ -148,6 +148,14 @@ function setup(failure = '') {
         get deleted() { return deleted; }, get result() { return result; } };
 }
 
+test('Azure Repos requires a developer credential callback before creating any sandbox',async ()=>{
+    const t=setup();
+    const environment={checkout:{git:'https://dev.azure.com/fabrikam/team/_git/app',commit:'a'.repeat(40)}};
+    await assert.rejects(t.api.provision({...t.plan,environment,files:{}}),/preflight/);
+    assert.equal(t.owner,undefined);
+    assert.deepEqual(t.scopes,[]);
+});
+
 test('a public assignment passes through the SDK and a separate key callback', async () => {
     const t = setup();
     const phases: string[] = [];
