@@ -1,5 +1,7 @@
 # Architecture
 
+[Open the animated walkthrough](https://zetomatoz.github.io/remote-ahp/) to compare Enterprise and Direct Mode, trace a private Git request and try disconnecting during a Git grant. You can also open [the local copy](interactive/index.html) in a browser from your checkout. The simulation uses no Azure credentials.
+
 [Why a bridge?](#why-a-bridge) · [Client integration](#integrating-an-ahp-client) · [Authentication](#authentication) · [Local token security](#local-token-security) · [VS Code example](#vs-code-example) · [Extension builds](#how-one-codebase-produces-two-extensions) · [Provisioning](#before-the-first-connection) · [Private Azure Repos](#private-azure-repos-checkout) · [Private networking](#private-networking) · [C4 diagrams](#system-overview) · [Code walkthrough](#first-code-walkthrough)
 
 ## System overview

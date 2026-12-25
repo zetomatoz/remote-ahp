@@ -2,6 +2,8 @@
 
 **Connect VS Code Agents to a workspace on your own infrastructure.**
 
+**[Watch the animated walkthrough](https://zetomatoz.github.io/remote-ahp/)** · Compare Direct and Enterprise Mode, follow a Git request and see what happens when your laptop disconnects.
+
 Ask an agent to run tests against a private service. The agent uses the checkout, tools and network access on the remote host. You review commands and see the results in VS Code.
 
 The extension connects to an [Agent Host Protocol (AHP)](https://microsoft.github.io/agent-host-protocol/) server over a secure WebSocket. It embeds the TypeScript bridge, so you can connect without SSH or a separately installed runtime.

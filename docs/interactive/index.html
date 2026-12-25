@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="theme-color" content="#f9f8f4">
+    <title>How Remote AHP works · An interactive architecture guide</title>
+    <meta name="description" content="Follow a private Git request through Remote AHP 0.11.0. See where code travels, who handles credentials and what happens when you disconnect.">
+    <link rel="icon" href="mark.svg">
+    <link rel="stylesheet" href="style.css">
+    <script defer src="landscape.js"></script>
+    <script defer src="sprites.js"></script>
+    <script defer src="scene.js"></script>
+    <script defer src="guide.js"></script>
+</head>
+<body id="top">
+    <a class="skip" href="#walkthrough">Skip to walkthrough</a>
+    <header>
+        <div class="width topbar">
+            <a href="#top" class="brand"><img src="mark.svg" width="35" height="35" alt="">Remote AHP</a>
+            <a href="https://github.com/zetomatoz/remote-ahp/releases/tag/vscode-v0.11.0" class="version" target="_blank" rel="noopener">v0.11.0</a>
+            <nav aria-label="Page sections">
+                <a href="#walkthrough" aria-current="location">Walkthrough</a>
+                <a href="#deep-dives">Deep dives</a>
+                <a href="#trade-offs">Trade-offs</a>
+            </nav>
+            <a class="source" href="https://github.com/zetomatoz/remote-ahp/tree/vscode-v0.11.0" target="_blank" rel="noopener" aria-label="Remote AHP on GitHub, opens in a new tab">
+                <i data-icon="github"></i><span>GitHub</span><i data-icon="external"></i>
+            </a>
+        </div>
+    </header>
+    <main class="width">
+        <section id="walkthrough" aria-labelledby="heading">
+            <div class="title-row">
+                <h1 id="heading">How Remote AHP works<span>.</span></h1>
+                <div role="group" aria-label="Provisioning mode" class="mode">
+                    <button id="enterprise" aria-pressed="true"><i data-icon="building"></i>Enterprise</button>
+                    <button id="direct" aria-pressed="false"><i data-icon="laptop"></i>Direct</button>
+                </div>
+            </div>
+            <noscript>Enable JavaScript to play the guide. In Enterprise Mode, Git runs inside the sandbox. APIM checks access and ACA’s proxy adds your credential outside the guest.</noscript>
+            <article id="player" aria-label="Animated walkthrough">
+                <div class="stage">
+                    <canvas width="640" height="218" id="world" aria-hidden="true"></canvas>
+                    <div id="pins" role="group" aria-label="Explore the components"></div>
+                    <div class="legend" aria-label="Line colors">
+                        <span id="git-label"><b class="git"></b>Git data</span>
+                        <span id="policy-label"><b class="policy"></b>Authorization</span>
+                        <span id="ahp-label"><b class="ahp"></b>Agent session</span>
+                    </div>
+                    <button class="icon-only" id="expand" aria-label="Expand walkthrough" title="Expand walkthrough"><i data-icon="expand"></i></button>
+                    <button class="icon-only" id="motion" aria-pressed="false" aria-label="Pause scene motion" title="Pause scene motion"><i data-icon="waves"></i></button>
+                </div>
+                <div class="playback">
+                    <div class="controls">
+                        <button class="icon-only primary" id="play" aria-label="Play walkthrough"><i data-icon="play"></i></button>
+                        <div class="steps" role="group" aria-label="Jump to a step"></div>
+                        <button class="speed" title="Playback speed" aria-label="Playback speed, 1 times">1×</button>
+                    </div>
+                    <div class="caption-row">
+                        <div class="caption" aria-live="polite" aria-atomic="true">
+                            <div class="caption-title"><span id="step-count"></span><h2 id="step-title"></h2></div>
+                            <p id="summary"></p>
+                        </div>
+                        <div class="arrows">
+                            <button class="icon-only" id="prev" aria-label="Previous step" title="Previous step"><i data-icon="left"></i></button>
+                            <button class="icon-only" id="next" aria-label="Next step" title="Next step"><i data-icon="right"></i></button>
+                        </div>
+                    </div>
+                </div>
+            </article>
+        </section>
+        <section id="deep-dives" aria-labelledby="dives-heading">
+            <div class="section-header">
+                <h2 id="dives-heading">Deep dives<span>.</span></h2>
+                <span class="meta">Enterprise Mode · Azure Repos</span>
+            </div>
+            <div class="study">
+                <div class="topics" role="group" aria-label="Select a deep dive">
+                    <button data-topic="access" aria-pressed="true"><i data-icon="sliders"></i>Git permissions<i data-icon="chevron"></i></button>
+                    <button data-topic="tokens" aria-pressed="false"><i data-icon="key"></i>Where secrets live<i data-icon="chevron"></i></button>
+                    <button data-topic="owners" aria-pressed="false"><i data-icon="users"></i>Developer isolation<i data-icon="chevron"></i></button>
+                    <button data-topic="bridge" aria-pressed="false"><i data-icon="plug"></i>Reconnect<i data-icon="chevron"></i></button>
+                    <button data-topic="evidence" aria-pressed="false"><i data-icon="verified"></i>What we tested<i data-icon="chevron"></i></button>
+                </div>
+                <div id="topic" class="topic">
+                    <section id="access" aria-labelledby="lab-title">
+                        <div class="lab-heading"><h3 id="lab-title">Can the sandbox still use Git?</h3><span class="tag">Simulation</span></div>
+                        <div class="lab-options">
+                            <div role="group" aria-label="Git access window" id="permissions">
+                                <button data-grant="closed" aria-pressed="true">Closed</button>
+                                <button data-grant="read" aria-pressed="false">Read · 15 min</button>
+                                <button data-grant="write" aria-pressed="false">Read + push · 2 min</button>
+                            </div>
+                            <button role="switch" aria-checked="true" id="online" aria-label="Workstation connected"><span class="switch"></span><span>Connected</span></button>
+                        </div>
+                        <div class="matrix" aria-live="polite" aria-label="Allowed actions">
+                            <div><code>commit</code><strong></strong></div>
+                            <div><code>fetch / pull</code><strong></strong></div>
+                            <div><code>push</code><strong></strong></div>
+                        </div>
+                        <p id="outcome" aria-live="polite"></p>
+                        <div class="actions">
+                            <button id="renew"><i data-icon="key"></i>Expire OAuth token</button>
+                            <button id="expire"><i data-icon="clock"></i>Expire grant</button>
+                            <button id="revoke"><i data-icon="ban"></i>Revoke now</button>
+                        </div>
+                        <p class="small">Assumes a running sandbox and a permitted branch. Any process inside can use the open window. Revocation blocks new requests.</p>
+                    </section>
+                    <section id="tokens" hidden>
+                        <h3>Who can see each credential?</h3>
+                        <div class="secret-path" aria-label="Credential flow"></div>
+                        <div class="credential-list" id="credential-list"></div>
+                        <p class="small">The app’s own OAuth secret is separate. The sandbox group’s secret store held no developer Git tokens in the DEV test.</p>
+                    </section>
+                    <section id="owners" hidden>
+                        <h3>Two developers, one sandbox group</h3>
+                        <div class="isolation">
+                            <div><span class="initial">A</span><b>Alex</b><span class="wire"></span><i data-icon="cube"></i>Alex’s VM</div>
+                            <div><span class="initial">B</span><b>Blair</b><span class="wire"></span><i data-icon="cube"></i>Blair’s VM</div>
+                        </div>
+                        <div class="attempt"><button id="cross"><i data-icon="switch"></i>Try opening Blair’s VM as Alex</button><span id="denied" role="status"></span></div>
+                        <p>APIM takes the owner’s tenant and object ID from the signed Entra token. It records them when it creates the VM and checks them on later operations. ACA also restricts the incoming connection to that owner.</p>
+                        <p class="small">This depends on a dedicated group. If developers can change the group directly, they can bypass those checks. Group administrators are trusted.</p>
+                    </section>
+                    <section id="bridge" hidden>
+                        <h3>Why the editor still needs a bridge</h3>
+                        <div class="bridge-path">
+                            <div><i data-icon="laptop"></i>VS Code Agents</div><span></span>
+                            <div><i data-icon="plug"></i>Local bridge</div><span></span>
+                            <div><i data-icon="shield"></i>ACA ingress</div><span></span>
+                            <div><i data-icon="cube"></i>Agent Host</div>
+                        </div>
+                        <p>Agent Host Protocol (AHP) carries messages and approvals. ACA checks your Entra identity before the WebSocket opens. The VS Code client we tested couldn’t add that header, so the extension’s local bridge supplies it.</p>
+                        <p>On reconnect, the extension gets a current Entra token and retrieves the saved host key. The sandbox gate checks the key. Git access stays as it was.</p>
+                        <p class="small">Keep the original VS Code window open for the live session. A remote command that is already running can still use an active Git grant after disconnect.</p>
+                    </section>
+                    <section id="evidence" hidden>
+                        <h3>What passed in DEV</h3>
+                        <p>Two real Entra users. One shared ACA group. One private Azure Repos repository. Both used the 0.11.0 Marketplace extension and separate Azure CLI sign-ins.</p>
+                        <figure class="proof">
+                            <figcaption>After the original OAuth tokens expired</figcaption>
+                            <div class="proof-row"><strong>Developer A</strong><span>Expiry</span><b>Pull</b><b>Push +87s</b></div>
+                            <div class="proof-row"><strong>Developer B</strong><span>Expiry</span><b>Pull</b><b>Push +86s</b></div>
+                        </figure>
+                        <ul class="checks">
+                            <li>Both pulled a new commit and pushed to a test branch with fresh grants. Azure Repos recorded the correct developer. Neither had to repeat consent.</li>
+                            <li>Each user was denied access to the other’s workspace and Git controls.</li>
+                            <li>Both restarted VS Code and reconnected with zero host key prompts.</li>
+                            <li>Read-only access blocked pushes. Revocation blocked new reads.</li>
+                        </ul>
+                        <p class="small">The operator ran Git inside the VMs. The test used replacement workspaces for expiry, one privileged operator and public Entra-protected ingress. Private routing and model-driven Git remain unverified.</p>
+                    </section>
+                </div>
+            </div>
+        </section>
+        <section id="trade-offs" aria-labelledby="compare-heading">
+            <div class="section-header">
+                <h2 id="compare-heading">Trade-offs<span>.</span></h2>
+                <span class="meta">Private Azure Repos · v0.11.0</span>
+            </div>
+            <table>
+                <thead><tr><th scope="col">Decision</th><th scope="col"><i data-icon="building"></i>Enterprise</th><th scope="col"><i data-icon="laptop"></i>Direct <small>Default</small></th></tr></thead>
+                <tbody>
+                    <tr><th scope="row">Best fit</th><td>Teams sharing a group with centrally enforced ownership.</td><td>Developers who control their own sandbox setup.</td></tr>
+                    <tr><th scope="row">Code path</th><td>Git in the microVM. ACA’s proxy connects to Azure Repos.</td><td>One shallow checkout through workstation memory into a dev container.</td></tr>
+                    <tr><th scope="row">Later pulls &amp; pushes</th><td>Short grants using your own identity. Branch rules still apply.</td><td>The checkout credential provides no further access. A separately configured managed identity acts as itself.</td></tr>
+                    <tr><th scope="row">Flexibility</th><td>One approved disk and repository per gateway configuration.</td><td>Local folders, project manifests and dev containers.</td></tr>
+                    <tr><th scope="row">Cost &amp; operations</th><td>The platform team runs APIM, policies, an image and OAuth connections. Each Git HTTP request adds a permission check.</td><td>Fewer cloud components. Developers need management rights and a workstation for the private checkout.</td></tr>
+                    <tr><th scope="row">If a service fails</th><td>New Git requests stop if APIM cannot verify access. You can still commit inside the running VM.</td><td>If the local relay drops during checkout, provisioning can fail. After checkout the relay is no longer needed.</td></tr>
+                    <tr><th scope="row">Copilot CLI + Foundry</th><td>The reference image still needs model registration and a separate inference policy.</td><td>Optional model setup supports managed identity through ACA egress.</td></tr>
+                </tbody>
+            </table>
+        </section>
+    </main>
+    <footer class="width">
+        <a class="brand" href="#top"><img src="mark.svg" width="26" height="26" alt="">Remote AHP</a>
+        <a href="https://github.com/zetomatoz/remote-ahp/blob/vscode-v0.11.0/docs/architecture.md" target="_blank" rel="noopener">Architecture<i data-icon="external"></i></a>
+        <a href="https://github.com/zetomatoz/remote-ahp/blob/vscode-v0.11.0/docs/enterprise.md" target="_blank" rel="noopener">Enterprise guide<i data-icon="external"></i></a>
+    </footer>
+    <dialog id="detail" aria-labelledby="detail-title">
+        <button class="icon-only" id="close" aria-label="Close details"><i data-icon="close"></i></button>
+        <canvas id="portrait" width="96" height="88" aria-hidden="true"></canvas>
+        <h2 id="detail-title"></h2>
+        <p id="detail-text"></p>
+        <p class="small" id="detail-note"></p>
+    </dialog>
+</body>
+</html>

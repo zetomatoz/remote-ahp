@@ -4,6 +4,8 @@
 
 **Give every coding agent a remote development environment on infrastructure you control. No SSH required.**
 
+**[Watch the animated walkthrough](https://zetomatoz.github.io/remote-ahp/)** · Compare Direct and Enterprise Mode, follow a Git request and see what happens when your laptop disconnects.
+
 Think GitHub Codespaces, self-hosted and agent-native. Remote AHP brings together on-demand sandbox provisioning, enterprise identity and secure connectivity from any client that speaks the [Agent Host Protocol (AHP)](https://microsoft.github.io/agent-host-protocol/).
 
 ![Remote AHP provisions a sandbox and sets egress policies. AHP messages flow through ingress to the server in the dev container. The sandbox platform provides the optional proxies and external secret vault.](docs/remote-ahp.svg)

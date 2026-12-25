@@ -1,5 +1,9 @@
 # Remote - AHP changelog
 
+## 0.11.1
+
+- Open the [animated walkthrough](https://zetomatoz.github.io/remote-ahp/) from the Marketplace overview to explore sandbox provisioning, Git permissions and reconnect. Extension behavior is unchanged.
+
 ## 0.11.0
 
 - Opt in to [Enterprise Mode](https://github.com/zetomatoz/remote-ahp/blob/main/extensions/vscode/docs/sandboxes.md#enterprise-mode) on either edition. Use the platform team's API Management gateway to provision a prebuilt workspace in a shared ACA sandbox group.
