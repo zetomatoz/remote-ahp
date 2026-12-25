@@ -1,0 +1,162 @@
+<!-- Inlined at API scope after validating the delegated identity. Enrollment uses no workspace. -->
+<choose>
+    <when condition='@(!context.Operation.Id.StartsWith("git-", StringComparison.Ordinal))'>
+        <!-- This is a fixed provisioning recipe, never an ACA or shell pass-through. -->
+        <choose>
+            <when condition='@(!context.Variables.ContainsKey("owner"))'>
+                <return-response><set-status code="403" reason="Forbidden" /></return-response>
+            </when>
+            <when condition='@(context.Operation.Id == "profile")'>
+                <return-response>
+                    <set-status code="200" reason="Profile" />
+                    <set-header name="Cache-Control" exists-action="override"><value>no-store</value></set-header>
+                    <set-header name="Content-Type" exists-action="override"><value>application/json</value></set-header>
+                    <set-body>@{
+                        var p = JObject.Parse(@"{
+                            'tenant':'{{ahp-tenant}}','region':'{{ahp-region}}','group':'{{ahp-group}}',
+                            'disk':'{{ahp-disk}}','repository':'{{ahp-repository}}','network':'{{ahp-network}}',
+                            'hours':1,'cpu':2,'memoryGiB':4
+                        }");
+                        p["owner"] = (string)context.Variables["owner"];
+                        if ((string)p["network"] == "private") {
+                            p["domain"] = "{{ahp-domain}}";
+                            p["ip"] = "{{ahp-ip}}";
+                        }
+                        return p.ToString();
+                    }</set-body>
+                </return-response>
+            </when>
+        </choose>
+        <set-variable name="requestId" value='@(context.Operation.Id == "recover"
+            ? context.Request.MatchedParameters["requestId"] : context.Request.Headers.GetValueOrDefault("X-Workspace-Request",""))' />
+        <set-variable name="sid" value='@(context.Operation.Id == "create" || context.Operation.Id == "recover"
+            ? "" : context.Request.MatchedParameters["id"])' />
+        <choose>
+            <when condition='@{
+                var guid = @"\A[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}\z";
+                return !Regex.IsMatch((string)context.Variables["requestId"], guid)
+                    || (context.Operation.Id != "create" &amp;&amp; context.Operation.Id != "recover"
+                    &amp;&amp; !Regex.IsMatch((string)context.Variables["sid"], guid));
+            }'>
+                <return-response><set-status code="400" reason="Invalid identifier" /></return-response>
+            </when>
+        </choose>
+        <set-variable name="url" value='@("{{ahp-endpoint}}/sandboxes/" + (string)context.Variables["sid"])' />
+        <choose>
+            <when condition='@(context.Operation.Id == "create")'>
+                <send-request mode="new" response-variable-name="result" timeout="25" ignore-error="false">
+                    <set-url>{{ahp-endpoint}}/sandboxes?api-version=2026-09-01-preview</set-url>
+                    <set-method>POST</set-method>
+                    <set-header name="Content-Type" exists-action="override"><value>application/json</value></set-header>
+                    <set-body>@{
+                        var vm = JObject.Parse(@"{
+                            'labels':{'tenant':'{{ahp-tenant}}','remote-ahp':'enterprise-v1'},
+                            'ports':[], 'resources':{'cpu':'2000m','memory':'4096Mi'},
+                            'sourcesRef':{'diskImage':{'id':'{{ahp-disk}}','isPublic':false}},
+                            'entrypoint':['/bin/sleep'],'cmd':['3600'],
+                            'lifecycle':{'autoSuspendPolicy':{'enabled':false},'autoDeletePolicy':{
+                                'enabled':true,'deleteIntervalInSeconds':3600,'trigger':'AfterCreation'}},
+                            'egressPolicy':{'defaultAction':'Deny','trafficInspection':'Full','rules':[]},
+                            'identitySettings':[{'identity':'{{ahp-proxy-id}}','lifecycle':'None'}]
+                        }");
+                        vm["labels"]["owner"] = (string)context.Variables["owner"];
+                        vm["labels"]["request"] = (string)context.Variables["requestId"];
+                        var vnet = "{{ahp-vnet}}";
+                        if (vnet != "none") { vm["customerVnetConnectionName"] = vnet; }
+                        return vm.ToString();
+                    }</set-body>
+                    <authentication-managed-identity resource="https://management.azuredevcompute.io" />
+                </send-request>
+            </when>
+            <otherwise>
+                <send-request mode="new" response-variable-name="result" timeout="10" ignore-error="false">
+                    <set-url>@{
+                        if (context.Operation.Id == "recover") {
+                            var labels = "request=" + (string)context.Variables["requestId"] + ",owner=" + (string)context.Variables["owner"];
+                            return "{{ahp-endpoint}}/sandboxes?api-version=2026-09-01-preview&amp;labels=" + Uri.EscapeDataString(labels);
+                        }
+                        return (string)context.Variables["url"] + "?api-version=2026-09-01-preview";
+                    }</set-url>
+                    <set-method>GET</set-method>
+                    <authentication-managed-identity resource="https://management.azuredevcompute.io" />
+                </send-request>
+            </otherwise>
+        </choose>
+        <choose>
+            <when condition='@(((IResponse)context.Variables["result"]).StatusCode == 404
+                &amp;&amp; (context.Operation.Id == "show" || context.Operation.Id == "remove"))'>
+                <return-response><set-status code="410" reason="Gone" /></return-response>
+            </when>
+            <when condition='@(((IResponse)context.Variables["result"]).StatusCode != (context.Operation.Id == "create" ? 201 : 200))'>
+                <return-response><set-status code="502" reason="Sandbox request failed" /></return-response>
+            </when>
+        </choose>
+        <!-- Verify server-side labels for *every* operation before acting as the gateway identity. -->
+        <set-variable name="owned" value='@{
+            var vm = ((IResponse)context.Variables["result"]).Body.As&lt;JObject&gt;(preserveContent:true);
+            if (context.Operation.Id == "recover") {
+                if (((JArray)vm["value"]).Count != 1 || !String.IsNullOrEmpty((string)vm["nextLink"])) { return ""; }
+                vm = (JObject)vm["value"][0];
+            }
+            var id = (string)vm["id"] ?? "";
+            var labels = (JObject)vm["labels"];
+            var expected = (string)context.Variables["sid"];
+            if (!Regex.IsMatch(id, @"\A[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}\z")
+                || (expected != "" &amp;&amp; id != expected) || labels == null
+                || (string)labels["owner"] != (string)context.Variables["owner"]
+                || (string)labels["request"] != (string)context.Variables["requestId"]
+                || (string)labels["tenant"] != "{{ahp-tenant}}" || (string)labels["remote-ahp"] != "enterprise-v1"
+                || (string)vm["sourcesRef"]["diskImage"]["id"] != "{{ahp-disk}}"
+                || (bool?)vm["sourcesRef"]["diskImage"]["isPublic"] == true) { return ""; }
+            return id;
+        }' />
+        <choose>
+            <when condition='@((string)context.Variables["owned"] == "")'>
+                <return-response><set-status code="404" reason="Workspace not found" /></return-response>
+            </when>
+            <when condition='@(context.Operation.Id == "create" || context.Operation.Id == "recover")'>
+                <return-response>
+                    <set-status code='@(context.Operation.Id == "create" ? 201 : 200)' reason="Workspace" />
+                    <set-header name="Content-Type" exists-action="override"><value>application/json</value></set-header>
+                    <set-body>@(new JObject(new JProperty("id",(string)context.Variables["owned"])).ToString())</set-body>
+                </return-response>
+            </when>
+            <when condition='@(context.Operation.Id == "remove")'>
+                <send-request mode="new" response-variable-name="removed" timeout="20" ignore-error="false">
+                    <set-url>@((string)context.Variables["url"] + "?api-version=2026-09-01-preview")</set-url>
+                    <set-method>DELETE</set-method>
+                    <authentication-managed-identity resource="https://management.azuredevcompute.io" />
+                </send-request>
+                <choose>
+                    <when condition='@(new int[] {200,202,204,404}.Contains(((IResponse)context.Variables["removed"]).StatusCode))'>
+                        <return-response><set-status code="204" reason="Deletion requested" /></return-response>
+                    </when>
+                </choose>
+                <return-response><set-status code="502" reason="Delete failed" /></return-response>
+            </when>
+        </choose>
+        <set-variable name="state" value='@((string)((IResponse)context.Variables["result"]).Body.As&lt;JObject&gt;(preserveContent:true)["state"])' />
+        <choose>
+            <when condition='@(context.Operation.Id == "show")'>
+                <return-response>
+                    <set-status code="200" reason="State" />
+                    <set-header name="Content-Type" exists-action="override"><value>application/json</value></set-header>
+                    <set-body>@(new JObject(new JProperty("state",(string)context.Variables["state"])).ToString())</set-body>
+                </return-response>
+            </when>
+            <when condition='@((string)context.Variables["state"] != "Running")'>
+                <return-response><set-status code="409" reason="Sandbox not running" /></return-response>
+            </when>
+            <when condition='@{
+                var vm = ((IResponse)context.Variables["result"]).Body.As&lt;JObject&gt;(preserveContent:true);
+                var identities = (JArray)vm["identitySettings"];
+                return identities == null || identities.Count != 1
+                    || !String.Equals((string)identities[0]["identity"], "{{ahp-proxy-id}}", StringComparison.OrdinalIgnoreCase)
+                    || !String.Equals((string)identities[0]["lifecycle"], "None", StringComparison.OrdinalIgnoreCase);
+            }'>
+                <return-response><set-status code="403" reason="Unsafe identity configuration" /></return-response>
+            </when>
+        </choose>
+        <set-variable name="verifiedWorkspace" value="@(true)" />
+    </when>
+</choose>

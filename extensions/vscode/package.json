@@ -2,7 +2,7 @@
   "name": "remote-ahp",
   "displayName": "Remote - AHP",
   "description": "Connect VS Code Agents to remote workspaces on your own infrastructure over AHP. No SSH or separate CLI required.",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "publisher": "zetomatoz",
   "license": "MIT",
   "repository": {
@@ -40,6 +40,11 @@
       {
         "command": "remoteAhp.sandboxes",
         "title": "Sandboxes...",
+        "category": "Remote-AHP"
+      },
+      {
+        "command": "remoteAhp.enterpriseGit",
+        "title": "Enterprise Git Access...",
         "category": "Remote-AHP"
       },
       {
@@ -81,6 +86,31 @@
     "configuration": {
       "title": "Remote - AHP",
       "properties": {
+        "remoteAhp.sandboxes.mode": {
+          "type": "string",
+          "scope": "machine",
+          "enum": ["direct", "enterprise"],
+          "default": "direct",
+          "description": "Direct uses your Azure permissions to create sandboxes. Enterprise uses your organization's API Management endpoint and approved repository. Existing workspaces retain their original provider."
+        },
+        "remoteAhp.sandboxes.enterprise.endpoint": {
+          "type": "string",
+          "scope": "machine",
+          "default": "",
+          "description": "Trusted HTTPS endpoint supplied by your platform team, such as https://contoso.azure-api.net/enterprise. This destination receives your provisioning API tokens."
+        },
+        "remoteAhp.sandboxes.enterprise.applicationId": {
+          "type": "string",
+          "scope": "machine",
+          "default": "",
+          "description": "Application ID of the enterprise provisioning API that exposes Sandbox.Use. Use the GUID supplied by your platform team."
+        },
+        "remoteAhp.sandboxes.enterprise.tenantId": {
+          "type": "string",
+          "scope": "machine",
+          "default": "",
+          "description": "Optional Entra tenant ID to pin the enterprise account. Leave blank to use the selected sign-in tenant or be prompted."
+        },
         "remoteAhp.executable": {
           "type": "string",
           "scope": "machine",
@@ -175,6 +205,7 @@
   "files": [
     "out/extension.js",
     "out/sandboxes/aca.js",
+    "out/sandboxes/enterprise.js",
     "out/sandboxes/ingress.js",
     "out/sandboxes/checkout.js",
     "out/assets/bootstrap-hosts.txt",

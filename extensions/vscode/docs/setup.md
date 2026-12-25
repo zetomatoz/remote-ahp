@@ -26,11 +26,13 @@ The check verifies that VS Code can obtain a token. It cannot prove network reac
 
 ## Sandboxes
 
+For a shared group managed by your platform team, use the [Enterprise settings and sign-in guide](sandboxes.md#enterprise-mode). In that mode the editor requests the provisioning API's `Sandbox.Use` scope and ACA ingress access. Credential Manager handles Azure DevOps consent separately. The management permissions and project settings below apply to **Direct Mode**.
+
 Open **Remote-AHP: Sandboxes...** in the original editor window. Keep `remoteAhp.executable` empty and use the same profile for setup, reconnect and removal.
 
 ### Before creating a sandbox
 
-Ask the platform team for an existing sandbox group, its resource ID and permission to read the group and manage its sandboxes. The team owns the group, region, networking, role assignments and any inference infrastructure. The extension creates one disposable sandbox. In version 0.10.0, Azure supplies the region and the adapter checks the management endpoint. Version 0.8.0 requires East US 2.
+Ask the platform team for an existing sandbox group, its resource ID and permission to read the group and manage its sandboxes. The team owns the group, region, networking, role assignments and any inference infrastructure. The extension creates one disposable sandbox. Azure supplies the region and the adapter checks the management endpoint. Version 0.8.0 requires East US 2.
 
 Choose [Azure CLI](#azure-cli) to use your existing `az login` without registering an app, or [VS Code Microsoft sign-in](#microsoft-sign-in) to use the editor’s provider. **Setup needs more permissions than reconnect.** Both methods request separate access tokens for the same user in the sandbox tenant. The table shows the Microsoft sign-in scopes. Azure CLI requests the corresponding resource for each service.
 

@@ -8,6 +8,8 @@ The extension connects to an [Agent Host Protocol (AHP)](https://microsoft.githu
 
 [Try Sandboxes step by step](docs/sandboxes.md) · [Install from VSIX](docs/setup.md#install-from-vsix) · [Configure a host](#save-a-host) · [Troubleshooting](#troubleshooting)
 
+**Sharing a sandbox group?** Version 0.11.0 adds [Enterprise Mode](docs/sandboxes.md#enterprise-mode). A platform gateway creates your workspace and lets Git run in the sandbox with short access windows tied to your developer account. Direct Mode remains the default.
+
 The extension passes a temporary local token to a separate Agents window through its settings file. Another application with access to that file could use the bridge until you disconnect.
 
 ![Connecting to an Agent Host and opening the Northwind workspace in VS Code Agents](media/connect.gif)

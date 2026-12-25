@@ -63,11 +63,13 @@ For an [ACA workspace](docs/connect.md#azure-sandbox), use `connect NAME` with t
 
 ## Sandboxes
 
-**Azure Container Apps Sandboxes** creates a Linux microVM inside an existing sandbox group. Agent Host and your tools run in one Docker container called `ahp-workspace`. With no project selected you get the `azure-dev` disk and a [pinned Microsoft base image](packages/aca-provisioning/src/environment.ts).
+**Direct Mode** is the default. You manage your sandbox and choose the project. Version 0.11.0 adds [Enterprise Mode](docs/enterprise.md) for teams sharing a sandbox group. Azure API Management creates the approved workspace. Git clones, pulls and pushes inside the sandbox using time-limited access under the developer’s identity. [Set up either VS Code edition](extensions/vscode/docs/sandboxes.md#enterprise-mode).
+
+**Direct Mode with Azure Container Apps Sandboxes** creates a Linux microVM inside an existing sandbox group. Agent Host and your tools run in one Docker container called `ahp-workspace`. With no project selected you get the `azure-dev` disk and a [pinned Microsoft base image](packages/aca-provisioning/src/environment.ts).
 
 Run **Remote-AHP: Sandboxes...** in VS Code. You can [set the group and optional Foundry defaults once](extensions/vscode/docs/setup.md#sandbox-defaults). Choose **Create Sandbox...**, review the billable plan and approve creation. The extension saves the host key in Secret Storage so you can reconnect by name.
 
-**Try a .NET workspace.** In [Remote - AHP 0.10.0](https://marketplace.visualstudio.com/items?itemName=zetomatoz.remote-ahp), select **Create from Folder...** and choose [demos/dotnet](demos/dotnet/). The extension reads [remote-ahp.yaml](demos/dotnet/remote-ahp.yaml), discovers the dev container and shows the files and package access for review. It gets the region from your group. For 0.8.0 in East US 2, use **Create from File...** with [sandbox.json](demos/dotnet/sandbox.json).
+**Try a .NET workspace.** In [Remote - AHP 0.11.0](https://marketplace.visualstudio.com/items?itemName=zetomatoz.remote-ahp), select **Create from Folder...** and choose [demos/dotnet](demos/dotnet/). The extension reads [remote-ahp.yaml](demos/dotnet/remote-ahp.yaml), discovers the dev container and shows the files and package access for review. It gets the region from your group. For 0.8.0 in East US 2, use **Create from File...** with [sandbox.json](demos/dotnet/sandbox.json).
 
 **Prefer Git?** Use **Create from Git...** for [private Azure Repos](docs/workspace-profiles.md#private-azure-repos) or public GitHub. Paste an HTTPS clone URL. Remote AHP uses your selected account for Azure Repos and checks out the reviewed commit in the sandbox. You can start without a local clone. [Project configuration](docs/workspace-profiles.md) explains how to select a revision, use a native ACA manifest or keep AI preferences separate. The [scripted demo](demos/dotnet/) tests an edit, a local commit and reconnect. Add [`--prompt`](demos/dotnet/#send-a-prompt-to-foundry) to check inference.
 

@@ -396,7 +396,9 @@ The operator prepares a running Agent Host, makes it reachable and gives the dev
 
 An AHP client needs a running host and the credentials for that host. The same person can create and connect to a sandbox, or an operator can deliver a prepared assignment. **Connect** never provisions infrastructure.
 
-**VS Code example with Sandboxes.** Both editions ship the [Sandboxes command](../extensions/vscode/src/sandboxes.ts). It owns confirmation, progress, cancellation, saved connections and recovery. A creation request loads the [ACA adapter](../extensions/vscode/src/sandboxes/aca.ts). It uses the selected [sign-in provider](#which-application-requests-an-entra-token) and the same [provisioning library](../packages/aca-provisioning/) as the demo. The CLI and connection library stay independent of YAML, repository access and the Azure Sandboxes SDK.
+**VS Code example with Sandboxes.** Both editions share the [Sandboxes command](../extensions/vscode/src/sandboxes.ts). It owns confirmation, progress, cancellation, saved connections and recovery. Direct Mode loads the [ACA adapter](../extensions/vscode/src/sandboxes/aca.ts). [Enterprise Mode](#enterprise-mode) loads a [gateway client](../extensions/vscode/src/sandboxes/enterprise.ts) instead. Both produce the same assignment and a separate host key. The CLI and connection library stay independent of YAML, repository access and the Azure Sandboxes SDK.
+
+**Direct Mode** lets the developer choose and manage a workspace in an existing sandbox group. The editor uses the selected [sign-in provider](#which-application-requests-an-entra-token) and the same [provisioning library](../packages/aca-provisioning/) as the demo.
 
 ```mermaid
 flowchart TB
@@ -446,6 +448,27 @@ flowchart TB
 3. **Handoff.** The helper exits, the stream closes and setup checks the fetched commit before running project code. The checkout retains a clean HTTPS origin. Remote AHP gives the sandbox no Azure DevOps bearer, group secret, credential helper or ongoing Git egress. Reconnect uses only the normal ingress and host credentials. Failed checkout triggers the usual ownership-checked rollback.
 
 **Trust boundary.** The developer token may cover other repositories that user can access. Restricting the two HTTP operations is an application control. The identity provider or CLI manages its own local sign-in cache. A compromised workstation could still misuse its credentials. The full selected revision is visible to the agent and anyone with adequate sandbox access. Verify that the group is approved for that source, even when working in one subdirectory. See [setup and limits](workspace-profiles.md#private-azure-repos).
+
+### Enterprise Mode
+
+The [Enterprise deployment](enterprise.md) gives a platform team control over a shared ACA group. In this example VS Code uses the same bridge and reconnect path as Direct Mode. APIM handles provisioning and Git authorization. The developer can use the assigned Agent Host without group-wide management access.
+
+```mermaid
+flowchart TB
+    editor["VS Code · either edition"] -->|"Delegated provisioning token"| api["Platform APIM"]
+    api -->|"System identity · create and label"| vm["ACA sandbox · private image"]
+    vm -->|"Clone approved repository as acadev"| checkout["/workspace"]
+    checkout -->|"Close Git access"| start["Start Agent Host on loopback"]
+    start --> gate["Gate on port 8080 · verify host key"]
+    bridge["Client bridge"] -->|"WSS · developer identity and key"| ingress["ACA ingress · check owner"]
+    ingress --> gate
+```
+
+**Why can't another developer claim my sandbox?** The gateway obtains the tenant and object ID from a validated user token. It records the owner when it creates the VM and checks the record before granting access or deleting it. The labels are trustworthy only because developers cannot write to the group. A developer with direct management rights could bypass that boundary. Keep Direct and Enterprise groups separate.
+
+**How does Git run after the laptop disconnects?** During a short grant the ACA egress proxy asks an [APIM webhook](../infra/enterprise/policies/webhook.xml) to authorize each matching HTTP request. The webhook checks the live grant and verifies that the Credential Manager connection belongs to the owner. The proxy injects the delegated bearer on the way to Azure Repos. Repository bytes flow directly through ACA. The guest gets no reusable token, but any process there can use the allowed access until expiry or revocation. The [operator guide](enterprise.md#how-it-works) explains refresh and offboarding.
+
+**Where is the dev container?** The prebuilt Enterprise image runs the tools directly in the microVM. The Docker container, project discovery and optional model registration described below apply to Direct Mode. The choice of provisioning mode does not change the [local loopback token](#where-the-local-token-is-exposed) or the [Insiders registration option](#can-vs-code-agents-keep-the-token-out-of-settings).
 
 ### Separate demo operator
 

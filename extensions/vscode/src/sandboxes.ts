@@ -9,6 +9,7 @@ import type { Assignment } from './importWorkspace';
 // built-in modules can receive the callbacks. Never load code from a workspace.
 export interface SandboxProvider {
     prepare(signal: AbortSignal, report: (phase: string) => void, defaults: SandboxDefaults): Promise<SandboxPlan | undefined>;
+    validate?(recovery: unknown): void;
     remove(recovery: unknown, signal: AbortSignal): Promise<void>;
 }
 export interface SandboxPlan {
@@ -31,7 +32,7 @@ interface Adapter {
     id: string;
     name: string;
     settings: string[];
-    load(context: vscode.ExtensionContext): SandboxProvider;
+    load(context: vscode.ExtensionContext, config: vscode.WorkspaceConfiguration): SandboxProvider;
 }
 
 const providers: Adapter[] = [
@@ -45,6 +46,11 @@ const providers: Adapter[] = [
     }
 ];
 
+function enterprise(context: vscode.ExtensionContext, config: vscode.WorkspaceConfiguration) {
+    const module: typeof import('./sandboxes/enterprise') = require('./sandboxes/enterprise.js');
+    return module.enterprise(context, config);
+}
+const managed = { id: 'enterprise', name: 'Enterprise', settings: [], load: enterprise };
 const prefix = 'remote-ahp.sandbox.v1.';
 interface SandboxRecord {
     name: string;
@@ -116,7 +122,7 @@ async function confirm(name: string, plan: SandboxPlan, signal: AbortSignal) {
     return false;
 }
 
-async function create(context: vscode.ExtensionContext, adapter: Adapter, defaults: SandboxDefaults,
+async function create(context: vscode.ExtensionContext, config: vscode.WorkspaceConfiguration, adapter: Adapter, defaults: SandboxDefaults,
     connectionHint: string, taken: Set<string>, signal: AbortSignal,
     report: (message: string) => void) {
     const validate = (name: string) => !/^[a-z0-9][a-z0-9-]{0,62}$/.test(name) ?
@@ -127,7 +133,7 @@ async function create(context: vscode.ExtensionContext, adapter: Adapter, defaul
         value: adapter.id + '-' + randomUUID().slice(0, 8)
     });
     if (!name || validate(name)) return;
-    const plan = await adapter.load(context).prepare(signal, report, defaults);
+    const plan = await adapter.load(context, config).prepare(signal, report, defaults);
     if (!plan || !await confirm(name, plan, signal)) return;
     signal.throwIfAborted();
     const id = prefix + randomUUID();
@@ -165,16 +171,44 @@ async function create(context: vscode.ExtensionContext, adapter: Adapter, defaul
     }, action) === action) return host;
 }
 
+// Unlike provisioning and removal, time-limited Git access can be managed while
+// the bridge is running. Always select an existing assignment in this profile.
+export async function enterpriseGit(context: vscode.ExtensionContext, namespace: string, signal: AbortSignal,
+    selected?: string) {
+    try {
+        const entries = records(context).filter(({entry}) => entry.provider === managed.id);
+        if (!entries.length) {
+            void vscode.window.showInformationMessage('Create an Enterprise sandbox in Sandboxes first.');
+            return;
+        }
+        const id = selected ?? (await vscode.window.showQuickPick(entries.map(({id, entry}) =>
+            ({label: entry.name, detail: entry.description, id})), { title: 'Enterprise Git Access' }))?.id;
+        if (!id) return;
+        const entry = context.globalState.get<SandboxRecord>(id);
+        if (entry?.provider !== managed.id) return;
+        // A forgotten key or incomplete deletion must still permit revocation.
+        await enterprise(context, vscode.workspace.getConfiguration(namespace)).access(entry.name, entry.recovery, !!entry.host, signal);
+    } catch {
+        void vscode.window.showErrorMessage('Git access unconfirmed. Check the original gateway and account, then retry or revoke access in Enterprise Git Access.');
+    }
+}
+
 export async function sandboxes(context: vscode.ExtensionContext, others: Host[], controller: AbortController,
     client: { namespace: string; connectionHint: string }, createIssue?: string): Promise<SandboxHost | undefined> {
     const all = records(context);
     const config = vscode.workspace.getConfiguration(client.namespace);
+    const mode = config.inspect<string>('sandboxes.mode')?.globalValue ?? 'direct';
+    const direct = mode === 'direct' ? providers : [];
     const items = [
-        ...providers.flatMap(adapter => creationChoices(adapter, config)),
+        ...direct.flatMap(adapter => creationChoices(adapter, config)),
+        ...(mode === 'enterprise' ? [
+            { label: 'Create Enterprise Sandbox...', description: 'Use the approved image and repository', adapter: managed, defaults: {} },
+            { label: 'Connect Enterprise Git...', description: 'Link your developer account in Credential Manager', link: true }
+        ] : []),
         ...all.map(({id, entry}) => ({ label: entry.name, description: entry.host ? 'Provisioned' : 'Cleanup required',
             detail: entry.description, id, entry })),
         { label: 'Configure Sandbox Defaults...', settings: true },
-        ...providers.flatMap(adapter => {
+        ...direct.flatMap(adapter => {
             const base = { adapter, defaults: creationChoices(adapter, config)[0].defaults };
             return [
                 { ...base, label: 'Create from File...', description: 'remote-ahp.yaml, devcontainer.json or sandbox.json', from: 'file' },
@@ -191,6 +225,11 @@ export async function sandboxes(context: vscode.ExtensionContext, others: Host[]
         signal.throwIfAborted();
         if ('settings' in choice) {
             await vscode.commands.executeCommand('workbench.action.openSettings', client.namespace + '.sandboxes');
+            return;
+        }
+        if ('link' in choice) {
+            phase = 'connecting Enterprise Git';
+            await enterprise(context, config).link(signal);
             return;
         }
         if ('adapter' in choice) {
@@ -224,7 +263,7 @@ export async function sandboxes(context: vscode.ExtensionContext, others: Host[]
             }, async (progress, token) => {
                 const subscription = token.onCancellationRequested(() => controller.abort());
                 try {
-                    return await create(context, choice.adapter, defaults, client.connectionHint, taken, signal, message => {
+                    return await create(context, config, choice.adapter, defaults, client.connectionHint, taken, signal, message => {
                         phase = message;
                         progress.report({ message });
                     });
@@ -233,10 +272,16 @@ export async function sandboxes(context: vscode.ExtensionContext, others: Host[]
         }
         const { id, entry } = choice;
         const remove = 'Delete Sandbox...';
-        const operation = await vscode.window.showQuickPick(entry.host ? ['Connect', remove] : [remove],
+        const git = 'Manage Git Access...';
+        const actions = entry.provider === managed.id ? ['Connect', git, remove] : ['Connect', remove];
+        const operation = await vscode.window.showQuickPick(entry.host ? actions : [remove],
             { title: 'Manage ' + entry.name, placeHolder: entry.host ? client.connectionHint : entry.description });
         if (!operation) return;
         if (operation === 'Connect') return entry.host;
+        if (operation === git) {
+            await enterpriseGit(context, client.namespace, signal, id);
+            return;
+        }
         const action = 'Delete Sandbox';
         const approved = await vscode.window.showWarningMessage('Delete sandbox “' + entry.name + '”?', {
             modal: true, detail: entry.description + '\nThis deletes the remote workspace and unsaved work, then removes the local key and assignment.'
@@ -244,13 +289,15 @@ export async function sandboxes(context: vscode.ExtensionContext, others: Host[]
         if (approved !== action) return;
         signal.throwIfAborted();
         phase = 'removing the sandbox';
-        const adapter = providers.find(candidate => candidate.id === entry.provider);
+        const adapter = [...providers, managed].find(candidate => candidate.id === entry.provider);
         if (!adapter) throw Error();
+        const provider: SandboxProvider = adapter.load(context, config);
+        provider.validate?.(entry.recovery);
         await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Deleting sandbox' }, async () => {
             // An ambiguous delete must not leave a connectable alias. Keep its
             // recovery data and Secret Storage reference until absence is verified.
             await context.globalState.update(id, { ...entry, host: undefined });
-            await adapter.load(context).remove(entry.recovery, signal);
+            await provider.remove(entry.recovery, signal);
             await clear(context, id);
         });
         void vscode.window.showInformationMessage('Sandbox removal confirmed. Local assignment cleared.');

@@ -9,14 +9,14 @@ const options = {
     define: { 'process.env.WS_NO_BUFFER_UTIL': 'true', 'process.env.WS_NO_UTF_8_VALIDATE': 'true' }
 };
 const clients = buildSync({
-    ...options, external: ['vscode', './sandboxes/aca.js'], outdir: 'out',
+    ...options, external: ['vscode', './sandboxes/aca.js', './sandboxes/enterprise.js'], outdir: 'out',
     entryPoints: ['src/extension.ts', 'src/insiders.ts', 'src/bridge.ts', 'src/authentication.ts']
 });
 
 // Keep Azure management code outside the two activation bundles. The library
 // resolves ../assets/ from its module URL, including in a relocated VSIX.
 const provider = buildSync({
-    ...options, external: ['vscode'], entryPoints: ['src/sandboxes/aca.ts'], outfile: 'out/sandboxes/aca.js',
+    ...options, external: ['vscode'], entryPoints: ['src/sandboxes/aca.ts', 'src/sandboxes/enterprise.ts'], outdir: 'out/sandboxes',
     banner: { js: "const providerUrl = require('node:url').pathToFileURL(__filename).href;" },
     define: { ...options.define, 'import.meta.url': 'providerUrl' }
 });

@@ -1,12 +1,16 @@
 # Try Sandboxes in VS Code
 
+Choose **Direct Mode** (default) below if you manage your own ACA sandboxes. If your team gave you a gateway URL and application ID, skip to [Enterprise Mode](#enterprise-mode).
+
+## Direct Mode
+
 Use this guide to create one Azure Container Apps (ACA) sandbox, connect twice and remove it. **You should see two connections to the same workspace and zero prompts for an Agent Host key.** Your selected provider might require a fresh sign-in.
 
 **Cost and lifetime.** Approval creates a billable sandbox. Defaults are 2 vCPUs, 4 GiB of memory and suspension after 15 idle minutes. A project can change those settings. Review the effective values before creation. Azure is asked to delete the sandbox one hour after creation. Test reconnect promptly and export any work you need.
 
 ## 1. Get the group ID
 
-You need an **existing sandbox group**. The extension creates one sandbox inside it. Ask the platform team to [prepare the group](https://sandboxes.azure.com/docs/sandboxes/quickstart/setup-bicep) and give you its resource ID. Version 0.10.0 gets the region from the group. With 0.8.0, use East US 2.
+You need an **existing sandbox group**. The extension creates one sandbox inside it. Ask the platform team to [prepare the group](https://sandboxes.azure.com/docs/sandboxes/quickstart/setup-bicep) and give you its resource ID. The extension reads the region from the group. With 0.8.0, use East US 2.
 
 | Have this ready | What to use |
 | --- | --- |
@@ -121,3 +125,36 @@ Save your work first. Close the separate Agents window. Run **Remote-AHP: Discon
 | **Cleanup required** or removal unconfirmed | Keep the profile. Restore the original account and access, then retry **Delete Sandbox...** from that entry. Ask the group operator to verify the sandbox if cleanup still fails. |
 
 When reporting a problem, include the extension and editor versions, operating system, setup phase, public or private route, and whether each connection succeeded. Omit tokens, private addresses, authentication output and profile files.
+
+## Enterprise Mode
+
+Use version 0.11.0 or later of either edition and a [platform gateway](../../../docs/enterprise.md) prepared by your team. The gateway supplies the region, image, repository, network and lifetime. You need permission to use it and access to the approved Azure Repos repository. You don't need to clone anything locally or manage a sandbox group.
+
+### One-time setup
+
+1. Ask your platform team for the **endpoint**, **provisioning application ID** and **tenant ID**. Confirm the endpoint independently. It will receive an access token for the provisioning API.
+2. Run **Preferences: Open User Settings (JSON)**. Add the settings below to your local user settings. Replace the example values. In Insiders, replace every `remoteAhp.` prefix with `remoteAhpInsiders.` and [enable the proposed API](insiders.md). Workspace settings and project files cannot choose this endpoint.
+3. Choose **Use Azure CLI for ACA** after `az login --tenant <tenant-id>`, or use **Check Microsoft Sign-in for ACA** with the public client ID approved by your team. The public client ID identifies the editor. The application ID in the settings identifies the API. They are different. Keep the same account through cleanup.
+4. Run **Sandboxes... → Connect Enterprise Git...**. Review the account. In the browser, use the same work identity to authorize Credential Manager for Azure DevOps. Return to VS Code and select **Check connection**. If VS Code asks for confirmation, verify the final address starts with `https://portal.azure.com/`. Copy only the value of the `code` or `consentCode` query parameter from that address. Stop at the next `&` if there is one. Never paste the entire URL, a Microsoft sign-in code or an access token. Cancel if unsure. You can also do this during creation.
+
+```json
+{
+  "remoteAhp.sandboxes.mode": "enterprise",
+  "remoteAhp.sandboxes.enterprise.endpoint": "https://example.azure-api.net/enterprise",
+  "remoteAhp.sandboxes.enterprise.applicationId": "<provisioning-application-id>",
+  "remoteAhp.sandboxes.enterprise.tenantId": "<tenant-id>"
+}
+```
+
+### Create, work and reconnect
+
+The **Enterprise Git Access...** command controls network permissions. Run Git commands inside the remote workspace using a shell or agent supplied by the platform. A regular VS Code terminal on your computer runs locally. The sample image provides Agent Host and Git. An interactive shell for developers and a model for chat require separate platform setup.
+
+1. In **Sandboxes... → Create Enterprise Sandbox...**, give the workspace a local name. Review the repository, developer, region, hourly lifetime and network. **Show details** includes the group and disk. Confirm the billable creation and initial Git read.
+2. The sandbox clones the default branch into `/workspace`. The gateway closes Git access before starting Agent Host. Select **Connect** and open `/workspace`. In the standard edition keep the first editor window open. Insiders stays in Agents.
+3. Inspect and edit the checkout. Local commits require a Git author name and email. Committing does not require a grant. For a pull, run **Enterprise Git Access... → Grant read for 15 minutes** in the original window, then run `git pull --ff-only` in the sandbox. For a push, review the changes and branch first, then choose **Grant read and push for 2 minutes** and push to an approved branch. Repository permissions and branch policies still apply.
+4. **Any process in that sandbox can use your approved Git operations during the window.** Run **Enterprise Git Access... → Revoke Git access** as soon as you finish. Disconnecting alone leaves the grant in effect until its deadline.
+5. **Disconnect**, then **Connect to Host...** and select the same name in the same editor profile. Reconnect uses the saved host key and a new ingress access token. It does not clone again or renew Git access.
+6. Save your work remotely before the hour ends. Disconnect and use **Sandboxes...** to select the entry and **Delete Sandbox...**. This removes the workspace and its local key. The Credential Manager connection remains for future workspaces. Ask your operator to remove it if you no longer want it.
+
+To return to the ordinary creation flow, set `sandboxes.mode` to `direct`. Keep the original gateway settings until your Enterprise sandboxes are gone. On interrupted setup, use the recovery entry in **Sandboxes...** before trying again. If that fails, give the operator your account, gateway and approximate creation time. Never send browser links or keys.

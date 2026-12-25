@@ -4,6 +4,8 @@ An AHP client needs a running Agent Host, a reachable address and the credential
 
 ## From creation to cleanup
 
+The examples below use **Direct Mode**. In [Enterprise Mode](enterprise.md) the platform controls the image, repository and network. Developers receive an API endpoint and application ID instead of group management access. The same editor can keep saved assignments from both modes.
+
 ```mermaid
 flowchart TB
     plan["Review provider, identity, cost and lifetime"] -->|Approve| create["Create workspace and start Agent Host"]
@@ -30,7 +32,7 @@ The [provider registry](../extensions/vscode/src/sandboxes.ts) loads management 
 
 Azure Container Apps (ACA) is the first provider. In VS Code, run **Remote-AHP: Sandboxes...** and follow the [walkthrough](../extensions/vscode/docs/sandboxes.md). Your platform team supplies an existing group, networking, permissions and any optional model deployment. Creation is billable.
 
-In 0.10.0, select [Azure Repos](workspace-profiles.md#private-azure-repos), a public GitHub repository, a folder or [remote-ahp.yaml](workspace-profiles.md). The adapter discovers the container, resolves the approved revision or file list and checks any native ACA manifest before creating a VM. The group determines the region. The reference disposable infrastructure still uses East US 2.
+In Direct Mode, select [Azure Repos](workspace-profiles.md#private-azure-repos), a public GitHub repository, a folder or [remote-ahp.yaml](workspace-profiles.md). The adapter discovers the container, resolves the approved revision or file list and checks any native ACA manifest before creating a VM. The group determines the region. The reference disposable infrastructure still uses East US 2.
 
 The VS Code adapter reads [sandbox defaults](../extensions/vscode/docs/setup.md#sandbox-defaults) from user settings only. It checks the group in Azure each time, derives public or private access from the group and resolves any configured managed identity against the group's current attachments. The summary and **Show details** describe the same plan. Only explicit approval starts creation. Reconnect and deletion use the original saved assignment and ownership record, even if the defaults have changed.
 

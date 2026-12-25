@@ -1,0 +1,174 @@
+<policies>
+    <inbound>
+        <base />
+        <!-- Only requests bound to the authenticated owner by the API policy reach the VM. -->
+        <choose>
+            <when condition='@(!context.Variables.GetValueOrDefault&lt;bool&gt;("verifiedWorkspace", false))'>
+                <return-response><set-status code="403" reason="Forbidden" /></return-response>
+            </when>
+        </choose>
+        <!-- Only the owner can open a time-limited window. The hook rechecks the live
+             grant and the developer's OAuth identity on each Git request. -->
+        <choose>
+            <when condition='@(context.Operation.Id == "read" || context.Operation.Id == "write" || context.Operation.Id == "close")'>
+                <set-variable name="hook" value='@("{{ahp-hook-url}}/" + context.Operation.Id + "/" +
+                    (DateTimeOffset.UtcNow.ToUnixTimeSeconds() + (context.Operation.Id == "write" ? 120 : 900)).ToString())' />
+                <send-request mode="new" response-variable-name="policy" timeout="15" ignore-error="false">
+                    <set-url>@((string)context.Variables["url"] + "/egresspolicy?api-version=2026-09-01-preview")</set-url>
+                    <set-method>POST</set-method>
+                    <set-header name="Content-Type" exists-action="override"><value>application/json</value></set-header>
+                    <set-body>@{
+                        var policy = JObject.Parse("{'defaultAction':'Deny','trafficInspection':'Full','rules':[]}");
+                        if (context.Operation.Id == "close") { return policy.ToString(); }
+                        var hook = JObject.Parse(@"{
+                            'failBehavior':'Deny','timeoutMs':5000,
+                            'authHeaders':[{'name':'Authorization','operation':'Set','valueRef':{
+                                'managedIdentityRef':{'type':'UserAssigned','identityResourceId':'{{ahp-proxy-id}}',
+                                    'resource':'api://{{ahp-hook-api}}','format':'Bearer {value}'}
+                            }}]
+                        }");
+                        hook["endpoint"] = (string)context.Variables["hook"];
+                        var vnet = "{{ahp-vnet}}";
+                        hook["routingMode"] = vnet == "none" ? "Default" : "Vnet";
+                        var repo = new Uri("{{ahp-repository}}").AbsolutePath;
+                        foreach (var op in new string[] {"info/refs","git-upload-pack","git-receive-pack"}) {
+                            if (op == "git-receive-pack" &amp;&amp; context.Operation.Id != "write") { continue; }
+                            var match = JObject.Parse("{'scheme':'https','host':'dev.azure.com','normalizePath':true}");
+                            match["path"] = repo + "/" + op;
+                            match["methods"] = new JArray(op == "info/refs" ? "GET" : "POST");
+                            ((JArray)policy["rules"]).Add(new JObject(new JProperty("name","repo-" + op.Replace("/","-")),
+                                new JProperty("match",match),new JProperty("hookRef",hook)));
+                        }
+                        return policy.ToString();
+                    }</set-body>
+                    <authentication-managed-identity resource="https://management.azuredevcompute.io" />
+                </send-request>
+                <choose>
+                    <when condition='@(((IResponse)context.Variables["policy"]).StatusCode != 200)'>
+                        <return-response><set-status code="502" reason="Policy update failed" /></return-response>
+                    </when>
+                </choose>
+                <send-request mode="new" response-variable-name="effective" timeout="10" ignore-error="false">
+                    <set-url>@((string)context.Variables["url"] + "?api-version=2026-09-01-preview")</set-url>
+                    <set-method>GET</set-method>
+                    <authentication-managed-identity resource="https://management.azuredevcompute.io" />
+                </send-request>
+            </when>
+        </choose>
+        <choose>
+            <when condition='@{
+                var updating = context.Variables.ContainsKey("effective");
+                var response = (IResponse)context.Variables[updating ? "effective" : "result"];
+                if (response.StatusCode != 200) { return true; }
+                var vm = response.Body.As&lt;JObject&gt;();
+                var raw = vm["egressPolicy"];
+                var http = raw["http"] ?? raw;
+                if (raw["http"] != null) {
+                    foreach (var field in new string[] {"defaultAction","defaultForward","trafficInspection","enforcementMode","hostRules","rules"}) {
+                        if (raw[field] != null &amp;&amp; !JToken.DeepEquals(raw[field],http[field])) { return true; }
+                    }
+                }
+                var rules = (JArray)http["rules"] ?? new JArray();
+                var op = context.Operation.Id;
+                var count = op == "read" || op == "checkout" ? 2 : op == "write" ? 3 : 0;
+                if ((string)vm["id"] != (string)context.Variables["owned"]
+                    || (string)http["defaultAction"] != "Deny" || http["defaultForward"] != null
+                    || ((string)http["enforcementMode"] ?? "Enforced") != "Enforced"
+                    || ((string)http["trafficInspection"] ?? "Full") != "Full"
+                    || ((JArray)http["hostRules"])?.Count &gt; 0 || ((JArray)raw["validationWarnings"])?.Count &gt; 0
+                    || rules.Count != count) { return true; }
+                foreach (var section in new string[] {"transportRules","tds","postgres"}) {
+                    var other = raw[section];
+                    if (other != null &amp;&amp; ((string)other["defaultAction"] != "Deny"
+                        || ((JArray)other["rules"])?.Count &gt; 0)) { return true; }
+                }
+                for (int i = 0; i &lt; count; ++i) {
+                    var rule = rules[i];
+                    var service = i == 0 ? "info/refs" : i == 1 ? "git-upload-pack" : "git-receive-pack";
+                    var hook = rule["hookRef"];
+                    if (rule["action"] != null || ((JArray)rule["proxyActions"])?.Count &gt; 0
+                        || (string)rule["match"]["host"] != "dev.azure.com"
+                        || (string)rule["match"]["path"] != new Uri("{{ahp-repository}}").AbsolutePath + "/" + service
+                        || (string)hook["failBehavior"] != "Deny"
+                        || (updating &amp;&amp; (string)hook["endpoint"] != (string)context.Variables["hook"])) { return true; }
+                }
+                return false;
+            }'>
+                <return-response><set-status code="409" reason="Unexpected egress policy" /></return-response>
+            </when>
+            <when condition='@(context.Variables.ContainsKey("effective"))'>
+                <return-response><set-status code="204" reason="Git policy applied" /></return-response>
+            </when>
+        </choose>
+        <set-variable name="command" value='@{
+            if (context.Operation.Id == "checkout") {
+                var repo = "{{ahp-repository}}";
+                if (Regex.IsMatch(repo, @"\Ahttps://dev\.azure\.com/[A-Za-z0-9][\w.-]{0,63}/[A-Za-z0-9][\w.-]{0,127}/_git/[A-Za-z0-9][\w.-]{0,127}\z")
+                    &amp;&amp; !repo.Contains("..")) { return "/opt/ahp/checkout " + repo; }
+            }
+            if (context.Operation.Id == "start") {
+                var verifier = context.Request.Headers.GetValueOrDefault("X-Host-Verifier","");
+                if (Regex.IsMatch(verifier, @"\A[a-f0-9]{64}\z")) { return "printf %s " + verifier + " | /opt/ahp/start"; }
+            }
+            if (context.Operation.Id == "activate") { return "/opt/ahp/status"; }
+            return "";
+        }' />
+        <choose>
+            <when condition='@((string)context.Variables["command"] == "")'>
+                <return-response><set-status code="400" reason="Invalid operation" /></return-response>
+            </when>
+        </choose>
+        <send-request mode="new" response-variable-name="exec" timeout="15" ignore-error="false">
+            <set-url>@((string)context.Variables["url"] + "/executeShellCommand?api-version=2026-09-01-preview")</set-url>
+            <set-method>POST</set-method>
+            <set-header name="Content-Type" exists-action="override"><value>application/json</value></set-header>
+            <set-body>@(new JObject(new JProperty("command",(string)context.Variables["command"])).ToString())</set-body>
+            <authentication-managed-identity resource="https://management.azuredevcompute.io" />
+        </send-request>
+        <set-variable name="progress" value='@{
+            var r = (IResponse)context.Variables["exec"];
+            if (r.StatusCode != 200) { return ""; }
+            var data = r.Body.As&lt;JObject&gt;();
+            return (int?)data["exitCode"] == 0 ? ((string)data["stdout"] ?? "").Trim() : "";
+        }' />
+        <choose>
+            <when condition='@((string)context.Variables["progress"] != "ready" &amp;&amp; (string)context.Variables["progress"] != "starting")'>
+                <return-response><set-status code="502" reason="Guest setup failed" /></return-response>
+            </when>
+            <when condition='@(context.Operation.Id == "checkout" &amp;&amp; (string)context.Variables["progress"] == "ready")'>
+                <return-response><set-status code="204" reason="Checkout ready" /></return-response>
+            </when>
+            <when condition='@(context.Operation.Id != "activate")'>
+                <return-response><set-status code="202" reason="Starting" /></return-response>
+            </when>
+            <when condition='@((string)context.Variables["progress"] != "ready")'>
+                <return-response><set-status code="409" reason="Starting" /></return-response>
+            </when>
+        </choose>
+        <send-request mode="new" response-variable-name="opened" timeout="15" ignore-error="false">
+            <set-url>@((string)context.Variables["url"] + "/ports/add?api-version=2026-09-01-preview")</set-url>
+            <set-method>POST</set-method>
+            <set-header name="Content-Type" exists-action="override"><value>application/json</value></set-header>
+            <set-body>@{
+                var port = JObject.Parse(@"{'port':8080,'protocol':'Http','auth':{
+                    'anonymous':false,'entraId':{'enabled':true,'tenantIds':['{{ahp-tenant}}']}}}");
+                port["auth"]["entraId"]["objectIds"] = new JArray((string)context.Variables["owner"]);
+                return port.ToString();
+            }</set-body>
+            <authentication-managed-identity resource="https://management.azuredevcompute.io" />
+        </send-request>
+        <choose>
+            <when condition='@(((IResponse)context.Variables["opened"]).StatusCode != 200)'>
+                <return-response><set-status code="502" reason="Port activation failed" /></return-response>
+            </when>
+        </choose>
+        <return-response>
+            <set-status code="200" reason="Activated" />
+            <set-header name="Content-Type" exists-action="override"><value>application/json</value></set-header>
+            <set-body>@(new JObject(new JProperty("ports",((IResponse)context.Variables["opened"]).Body.As&lt;JObject&gt;()["ports"])).ToString())</set-body>
+        </return-response>
+    </inbound>
+    <backend><base /></backend>
+    <outbound><base /></outbound>
+    <on-error><base /></on-error>
+</policies>

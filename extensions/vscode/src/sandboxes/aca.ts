@@ -2,12 +2,11 @@ import vscode = require('vscode');
 import { isIPv4 } from 'node:net';
 import { createProvisioner, DATA_PLANE_SCOPE, validatePlan, type Group, type Foundry,
     groupRegion, loadProfile, loadProject, ProjectError, resolveMachine, runtimeConfig, workloadIdentities, type Profile, type Ownership, type Route } from '@remote-ahp/aca-provisioning';
-import { ingressScope } from '@remote-ahp/core';
-import { accountKey, guid, microsoftScopes, type MicrosoftConfig, type SandboxIdentity as Identity, type SignIn } from '../authentication';
-import { azureDevOpsScope, cliAccount, cliToken } from '../azureCli';
+import { guid, microsoftScopes, type SandboxIdentity as Identity } from '../authentication';
+import { azureDevOpsScope, cliToken } from '../azureCli';
 import type { SandboxDefaults, SandboxProvider } from '../sandboxes';
+import { authorize, signIn, selectIdentity } from './signIn';
 
-type Account = vscode.AuthenticationSessionAccountInformation;
 interface Recovery { identity: Identity; owner: Ownership }
 interface GroupInfo {
     id: string;
@@ -40,38 +39,6 @@ async function input(prompt: string, valid: (value: string) => boolean, value?: 
     if (answer === undefined) return;
     if (!valid(answer.trim())) throw Error();
     return answer.trim();
-}
-
-async function signIn(scope: string, config: MicrosoftConfig, signal: AbortSignal, expected?: Account) {
-    signal.throwIfAborted();
-    const result = await vscode.authentication.getSession('microsoft', microsoftScopes(scope, config),
-        { createIfNone: true, account: expected });
-    signal.throwIfAborted();
-    if (!result.accessToken || !result.account.id || (expected && expected.id !== result.account.id)) throw Error();
-    return result;
-}
-
-async function selectIdentity(context: vscode.ExtensionContext, signal: AbortSignal, report: (phase: string) => void) {
-    const saved = context.globalState.get<SignIn>(accountKey);
-    if (saved) return saved;
-    const choice = await vscode.window.showQuickPick([
-        { provider: 'microsoft', label: 'VS Code Microsoft sign-in', description: 'Use the editor’s Microsoft Authentication provider' },
-        { provider: 'azureCli', label: 'Azure CLI', description: 'Use the active az login account and subscription for this sandbox' }
-    ], { title: 'Sign-in for this sandbox' });
-    if (!choice) return;
-    if (choice.provider === 'microsoft') return {};
-    report('checking the current Azure CLI user and subscription');
-    return cliAccount(signal);
-}
-
-async function authorize(config: SignIn, tenant: string, subscriptionId: string, signal: AbortSignal): Promise<Identity> {
-    if (config.provider === 'azureCli') {
-        if (config.subscriptionId !== subscriptionId.toLowerCase()) throw Error('Different subscription.');
-        await cliToken(config, ingressScope, signal);
-        return config;
-    }
-    const { account } = await signIn(ingressScope, { ...config, tenant }, signal);
-    return { tenant, clientId: config.clientId, account: { id: account.id, label: account.label } };
 }
 
 // The two read-only requests have fixed origins. Never follow redirects with a bearer.
@@ -170,7 +137,7 @@ export function aca(context: vscode.ExtensionContext): SandboxProvider {
                 const [, subscriptionId, resourceGroup, sandboxGroup] = resource.exec(path)!;
                 report(config.provider === 'azureCli' ? 'checking Azure CLI sign-in and subscription for ACA ingress' :
                     'checking Microsoft sign-in for ACA ingress');
-                const identity = await authorize(config, tenant, subscriptionId, signal);
+                const identity = await authorize(config, tenant, signal, subscriptionId);
                 const label = identity.provider === 'azureCli' ? identity.user + ' (Azure CLI)' : identity.account.label;
                 return { tenant, path, subscriptionId, resourceGroup, sandboxGroup, identity, label };
             }

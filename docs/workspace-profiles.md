@@ -1,5 +1,7 @@
 # Choose the sandbox environment
 
+These project settings belong to **Direct Mode**. In [Enterprise Mode](enterprise.md) a platform gateway supplies the repository, image, network and limits. Repository files cannot change that profile or select a credential destination.
+
 **Start with no file.** Remote AHP boots a Linux microVM from the public `azure-dev` disk. Inside that VM it starts one Docker container called `ahp-workspace` using a [pinned Microsoft base image](../packages/aca-provisioning/src/environment.ts). Agent Host works as `acadev` in `/workspace`. The [architecture diagram](architecture.md#where-the-workspace-lives) shows what you see from the portal and from Agents.
 
 | I want to… | What to select in **Sandboxes...** |
@@ -14,7 +16,7 @@
 | Reuse my choices | **Configure Sandbox Defaults...** → set `workspaceProfile` to an absolute path in [User settings](../extensions/vscode/docs/setup.md#sandbox-defaults) |
 | Ignore all defaults once | **Create with Other Settings...** |
 
-**Version 0.10.0** includes developer sign-in for private Azure Repos, YAML, public GitHub and local folders in both editions. These choices keep the user's group and inference defaults and replace the source for one creation. Opening a repository or reconnecting never starts discovery. Version 0.8.0 accepts the [older JSON format](#existing-json-profiles) and direct container files.
+**Direct Mode** includes developer sign-in for private Azure Repos, YAML, public GitHub and local folders in both editions. These choices keep the user's group and inference defaults and replace the source for one creation. Opening a repository or reconnecting never starts discovery. Version 0.8.0 accepts the [older JSON format](#existing-json-profiles) and direct container files.
 
 ## One project entry point
 

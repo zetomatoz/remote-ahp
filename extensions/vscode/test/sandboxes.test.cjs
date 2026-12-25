@@ -1,8 +1,8 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { Writable, Readable } = require('node:stream');
-const { once, EventEmitter } = require('node:events');
-const { join, delimiter, basename } = require('node:path');
+const { once } = require('node:events');
+const { join } = require('node:path');
 const { tmpdir } = require('node:os');
 const { mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } = require('node:fs');
 const { syncBuiltinESMExports } = require('node:module');
@@ -11,63 +11,10 @@ const { adapter } = require('./editor.cjs');
 const { createHash, randomBytes } = require('node:crypto');
 const { spawn: spawnFixture, execFileSync } = require('node:child_process');
 
-const tenant = 'aaaaaaaa-1111-4111-8111-111111111111', principal = 'bbbbbbbb-2222-4222-8222-222222222222';
-const subscription = 'cccccccc-3333-4333-8333-333333333333', id = 'dddddddd-4444-4444-8444-444444444444';
-const base = '/subscriptions/' + subscription + '/resourceGroups/group/providers/';
-const group = base + 'Microsoft.App/sandboxGroups/approved';
+const { tenant, principal, subscription, id, base, group, management, ingress, repoScope, arm, graph, mockCli, mockAgents } = require('./sandbox-fixture.cjs');
 const identity = base + 'Microsoft.ManagedIdentity/userAssignedIdentities/inference';
-const management = 'https://management.azuredevcompute.io/.default', ingress = 'https://auth.adcproxy.io/.default';
-const devops = '499b84ac-1321-427f-aa17-267ca6975798';
-const repoScope = devops + '/.default';
 const privateRepo = 'https://dev.azure.com/fabrikam/Project%20One/_git/App';
-const arm = 'https://management.azure.com/.default', graph = 'https://graph.microsoft.com/User.Read';
 const account = { id:'home.account', label:'Developer' };
-
-// Exercise the real cross-platform executable resolver, then intercept the
-// process boundary so no test can use a developer's actual Azure CLI login.
-function mockCli(t) {
-    const folder = mkdtempSync(join(tmpdir(), 'mock-az-'));
-    const file = process.platform==='win32' ? 'az.exe' : 'az';
-    writeFileSync(join(folder,file),'',{mode:0o700});
-    const path = process.env.PATH;
-    process.env.PATH = folder + delimiter + path;
-    const cli = {
-        account: {environmentName:'AzureCloud', state:'Enabled', tenantId:tenant, id:subscription,
-            user:{type:'user',name:'Dev@example.org'}},
-        scopes:[], calls:[], overrides:{}
-    };
-    const scopes = new Map([[devops,repoScope],['https://auth.adcproxy.io',ingress],['https://graph.microsoft.com/',graph],
-        ['https://management.azure.com/',arm],['https://management.azuredevcompute.io',management]]);
-    const mock = t.mock.method(require('node:child_process'),'execFile',(exe,args,options,done) => {
-        assert.equal(basename(exe),file);
-        assert.equal(options.shell,false);
-        assert.notEqual(options.cwd,process.cwd());
-        assert.ok(options.timeout>0 && options.maxBuffer>0 && options.signal);
-        cli.calls.push(args);
-        const suffix = ['--only-show-errors','--output','json'];
-        if (cli.intercept?.(args,options,done)) return;
-        if (args[1]==='show') {
-            assert.deepEqual(args,['account','show',...suffix]);
-            return done(null,JSON.stringify(cli.account),'');
-        }
-        assert.deepEqual(args,['account','get-access-token','--subscription',subscription,'--resource',args[5],...suffix]);
-        const scope = scopes.get(args[5]);
-        assert.ok(scope);
-        cli.scopes.push(scope);
-        cli.onIssue?.(scope);
-        done(null,JSON.stringify({tokenType:'Bearer',tenant,subscription,expires_on:Math.floor(Date.now()/1000)+3600,
-            accessToken:'synthetic-'+scope,...cli.overrides}),'');
-    });
-    syncBuiltinESMExports();
-    t.after(()=>{
-        process.env.PATH=path;
-        mock.mock.restore();
-        syncBuiltinESMExports();
-        rmSync(folder,{recursive:true,force:true});
-        assert.ok(!JSON.stringify(cli.calls).includes('synthetic-'));
-    });
-    return cli;
-}
 
 function setup(t, insiders = false) {
     const ui = adapter(t, insiders);
@@ -648,27 +595,6 @@ test('private defaults keep both approved IP prompts and require explicit identi
     assert.equal(record().host.foundryAccount,'teamfoundry');
     await manage(2,1);
 });
-
-async function mockAgents(t,session,insiders) {
-    const echo = new WebSocketServer({host:'127.0.0.1',port:0});
-    t.after(()=>{for (const client of echo.clients) client.terminate(); echo.close();});
-    await once(echo,'listening');
-    session.echoPort=echo.address().port;
-    echo.on('connection',(client,request)=>{
-        session.upgraded=request.headers.authorization==='Bearer synthetic-'+ingress && request.url==='/?tkn='+session.key;
-        if (!session.upgraded) return client.terminate();
-        client.on('message',data=>client.send(data.toString()));
-    });
-    if (!insiders) t.mock.method(require('node:child_process'),'spawn',(_,args)=>{
-        assert.equal(args[0],'--agents');
-        const dir=args[2];
-        t.after(()=>rmSync(dir,{recursive:true,force:true}));
-        session.registration=JSON.parse(readFileSync(join(dir,'User/settings.json')))['chat.remoteAgentHosts'][0];
-        const proc=Object.assign(new EventEmitter(),{unref(){}});
-        queueMicrotask(()=>proc.emit('spawn'));
-        return proc;
-    });
-}
 
 for (const insiders of [false,true]) test('Azure CLI creates, reconnects after reload and deletes in '+(insiders?'Insiders':'Marketplace'),async t=>{
     const cli=mockCli(t);

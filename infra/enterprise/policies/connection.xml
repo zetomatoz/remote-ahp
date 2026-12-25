@@ -1,0 +1,128 @@
+<policies>
+    <inbound>
+        <base />
+        <!-- common.xml verifies the developer and derives the tenant-local object id.
+             The browser supplies only its one-use confirmation code. -->
+        <choose>
+            <when condition='@(!Regex.IsMatch(context.Variables.GetValueOrDefault&lt;string&gt;("owner",""), @"\A[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}\z"))'>
+                <return-response><set-status code="403" reason="Forbidden" /></return-response>
+            </when>
+        </choose>
+        <set-variable name="connectionUri" value='@("https://management.azure.com{{ahp-apim}}/authorizationProviders/remote-ahp-git/authorizations/dev-" + (string)context.Variables["owner"])' />
+        <choose>
+            <when condition='@(context.Operation.Id == "git-confirm")'>
+                <set-variable name="consent" value='@(context.Request.Headers.GetValueOrDefault("X-Consent-Code",""))' />
+                <choose>
+                    <when condition='@(!Regex.IsMatch((string)context.Variables["consent"], @"\A[A-Za-z0-9_.-]{8,256}\z"))'>
+                        <return-response><set-status code="400" reason="Invalid consent code" /></return-response>
+                    </when>
+                </choose>
+                <send-request mode="new" response-variable-name="confirmed" timeout="15" ignore-error="false">
+                    <set-url>@((string)context.Variables["connectionUri"] + "/confirmConsentCode?api-version=2024-05-01")</set-url>
+                    <set-method>POST</set-method>
+                    <set-header name="Content-Type" exists-action="override"><value>application/json</value></set-header>
+                    <set-body>@(new JObject(new JProperty("consentCode", (string)context.Variables["consent"])).ToString())</set-body>
+                    <authentication-managed-identity resource="https://management.azure.com/" />
+                </send-request>
+                <choose>
+                    <when condition='@(((IResponse)context.Variables["confirmed"]).StatusCode != 200)'>
+                        <return-response><set-status code="409" reason="Consent was not confirmed" /></return-response>
+                    </when>
+                </choose>
+                <return-response>
+                    <set-status code="204" reason="Confirmed" />
+                    <set-header name="Cache-Control" exists-action="override"><value>no-store</value></set-header>
+                </return-response>
+            </when>
+        </choose>
+        <send-request mode="new" response-variable-name="account" timeout="10" ignore-error="false">
+            <set-url>@((string)context.Variables["connectionUri"] + "?api-version=2024-05-01")</set-url>
+            <set-method>GET</set-method>
+            <authentication-managed-identity resource="https://management.azure.com/" />
+        </send-request>
+        <set-variable name="result" value='@(((IResponse)context.Variables["account"]).StatusCode)' />
+        <choose>
+            <when condition='@((int)context.Variables["result"] != 200 &amp;&amp; (int)context.Variables["result"] != 404)'>
+                <return-response><set-status code="502" reason="Credential Manager unavailable" /></return-response>
+            </when>
+            <when condition='@(context.Operation.Id == "git-status")'>
+                <choose>
+                    <when condition='@((int)context.Variables["result"] == 200 &amp;&amp; (string)((IResponse)context.Variables["account"]).Body.As&lt;JObject&gt;()["properties"]["status"] == "Connected")'>
+                        __VERIFY_GIT__
+                    </when>
+                </choose>
+                <return-response>
+                    <set-status code="200" reason="Status" />
+                    <set-header name="Content-Type" exists-action="override"><value>application/json</value></set-header>
+                    <set-header name="Cache-Control" exists-action="override"><value>no-store</value></set-header>
+                    <set-body>@(new JObject(new JProperty("connected", context.Variables.GetValueOrDefault&lt;bool&gt;("gitVerified", false))).ToString())</set-body>
+                </return-response>
+            </when>
+            <when condition='@(context.Operation.Id == "git-login")'>
+                <choose>
+                    <when condition='@((int)context.Variables["result"] == 404)'>
+                        <send-request mode="new" response-variable-name="created" timeout="15" ignore-error="false">
+                            <set-url>@((string)context.Variables["connectionUri"] + "?api-version=2024-05-01")</set-url>
+                            <set-method>PUT</set-method>
+                            <set-header name="Content-Type" exists-action="override"><value>application/json</value></set-header>
+                            <set-body>{"properties":{"authorizationType":"OAuth2","oauth2grantType":"AuthorizationCode"}}</set-body>
+                            <authentication-managed-identity resource="https://management.azure.com/" />
+                        </send-request>
+                        <choose>
+                            <when condition='@(((IResponse)context.Variables["created"]).StatusCode != 201 &amp;&amp; ((IResponse)context.Variables["created"]).StatusCode != 200)'>
+                                <return-response><set-status code="502" reason="Could not initialize connection" /></return-response>
+                            </when>
+                        </choose>
+                    </when>
+                </choose>
+                <!-- Idempotent on retry after a partial connection setup. -->
+                <send-request mode="new" response-variable-name="permission" timeout="15" ignore-error="false">
+                    <set-url>@((string)context.Variables["connectionUri"] + "/accessPolicies/{{ahp-apim-oid}}?api-version=2024-05-01")</set-url>
+                    <set-method>PUT</set-method>
+                    <set-header name="Content-Type" exists-action="override"><value>application/json</value></set-header>
+                    <set-body>{"properties":{"objectId":"{{ahp-apim-oid}}","tenantId":"{{ahp-tenant}}"}}</set-body>
+                    <authentication-managed-identity resource="https://management.azure.com/" />
+                </send-request>
+                <choose>
+                    <when condition='@(((IResponse)context.Variables["permission"]).StatusCode != 201 &amp;&amp; ((IResponse)context.Variables["permission"]).StatusCode != 200)'>
+                        <return-response><set-status code="502" reason="Could not authorize gateway" /></return-response>
+                    </when>
+                </choose>
+                <send-request mode="new" response-variable-name="links" timeout="15" ignore-error="false">
+                    <set-url>@((string)context.Variables["connectionUri"] + "/getLoginLinks?api-version=2024-05-01")</set-url>
+                    <set-method>POST</set-method>
+                    <set-header name="Content-Type" exists-action="override"><value>application/json</value></set-header>
+                    <set-body>{"postLoginRedirectUrl":"https://portal.azure.com/"}</set-body>
+                    <authentication-managed-identity resource="https://management.azure.com/" />
+                </send-request>
+                <set-variable name="loginLink" value='@{
+                    var response = (IResponse)context.Variables["links"];
+                    if (response.StatusCode != 200) { return ""; }
+                    var url = (string)response.Body.As&lt;JObject&gt;()["loginLink"] ?? "";
+                    var service = "{{ahp-apim}}".Split("/".ToCharArray()).Last();
+                    var global = "https://authorization-manager.consent.azure-apim.net/redirect/apim/" + service + "/login?data=";
+                    var regional = "https://{{ahp-login-host}}/login?data=";
+                    if (!url.StartsWith(global, StringComparison.Ordinal) &amp;&amp; !url.StartsWith(regional, StringComparison.Ordinal)) { return ""; }
+                    var data = url.Substring(url.IndexOf("?", StringComparison.Ordinal) + 6);
+                    if (!Regex.IsMatch(data, @"\A[A-Za-z0-9_./%+=~-]+\z")) { return ""; }
+                    return url;
+                }' />
+                <choose>
+                    <when condition='@(String.IsNullOrEmpty((string)context.Variables["loginLink"]))'>
+                        <return-response><set-status code="502" reason="Login unavailable" /></return-response>
+                    </when>
+                </choose>
+                <return-response>
+                    <set-status code="200" reason="Login required" />
+                    <set-header name="Content-Type" exists-action="override"><value>application/json</value></set-header>
+                    <set-header name="Cache-Control" exists-action="override"><value>no-store</value></set-header>
+                    <set-body>@(new JObject(new JProperty("loginLink", (string)context.Variables["loginLink"])).ToString())</set-body>
+                </return-response>
+            </when>
+        </choose>
+        <return-response><set-status code="404" reason="Unknown operation" /></return-response>
+    </inbound>
+    <backend><base /></backend>
+    <outbound><base /></outbound>
+    <on-error><base /></on-error>
+</policies>

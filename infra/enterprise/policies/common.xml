@@ -1,0 +1,40 @@
+<policies>
+    <inbound>
+        <base />
+        <!-- No app-only provisioning. Assignment to this single-tenant API is managed in Entra. -->
+        <validate-azure-ad-token tenant-id="{{ahp-tenant}}" output-token-variable-name="jwt" failed-validation-httpcode="401">
+            <client-application-ids>
+                <application-id>{{ahp-cli}}</application-id>
+                <application-id>{{ahp-editor}}</application-id>
+            </client-application-ids>
+            <audiences><audience>api://{{ahp-api}}</audience></audiences>
+            <required-claims>
+                <claim name="tid"><value>{{ahp-tenant}}</value></claim>
+                <claim name="scp" match="any" separator=" "><value>Sandbox.Use</value></claim>
+                <claim name="roles" match="any"><value>Sandbox.Developer</value></claim>
+            </required-claims>
+        </validate-azure-ad-token>
+        <set-variable name="owner" value='@(((Jwt)context.Variables["jwt"]).Claims.GetValueOrDefault("oid","").ToLowerInvariant())' />
+        <choose>
+            <when condition='@(!Regex.IsMatch((string)context.Variables["owner"], @"\A[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}\z")
+                || context.Request.Headers.GetValueOrDefault("X-Expected-Owner",(string)context.Variables["owner"]) != (string)context.Variables["owner"])'>
+                <return-response><set-status code="403" reason="Forbidden" /></return-response>
+            </when>
+            <when condition='@(context.Request.Url.Query.Count != 0 || context.Request.Headers.ContainsKey("X-Owner")
+                || (context.Request.Body != null &amp;&amp; !String.IsNullOrEmpty(context.Request.Body.As&lt;string&gt;(preserveContent:true))))'>
+                <return-response><set-status code="400" reason="Unexpected input" /></return-response>
+            </when>
+        </choose>
+        __WORKSPACE__
+    </inbound>
+    <backend><base /></backend>
+    <outbound><base /></outbound>
+    <on-error>
+        <choose>
+            <when condition='@(!context.Variables.ContainsKey("jwt"))'>
+                <return-response><set-status code="401" reason="Unauthorized" /></return-response>
+            </when>
+        </choose>
+        <return-response><set-status code="502" reason="Gateway operation failed" /></return-response>
+    </on-error>
+</policies>

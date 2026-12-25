@@ -2,7 +2,7 @@ import { connect as startBridge, ingressScope, TokenProvider } from '@remote-ahp
 import { accountKey, guid, microsoft, readCredential, secretKey, type SignIn } from './authentication';
 import { azureCli, cliAccount, cliHelp, cliToken } from './azureCli';
 import { imported, importWorkspace, forget } from './importWorkspace';
-import { sandboxes, sandboxHosts, forgetSandboxKey, type SandboxHost } from './sandboxes';
+import { enterpriseGit, sandboxes, sandboxHosts, forgetSandboxKey, type SandboxHost } from './sandboxes';
 import vscode = require('vscode');
 import { readFile } from 'node:fs/promises';
 import { Host, authModes, executable, isWebSocket, launch, plan } from './bridge';
@@ -175,6 +175,15 @@ export function activateClient(context: vscode.ExtensionContext, client: Client)
 
     context.subscriptions.push(
         vscode.commands.registerCommand(namespace + '.sandboxes', manage),
+        vscode.commands.registerCommand(namespace + '.enterpriseGit', async () => {
+            if (busy || operation) {
+                void vscode.window.showInformationMessage('Finish the current operation before changing Git access.');
+                return;
+            }
+            const controller = operation = new AbortController();
+            try { await enterpriseGit(context, namespace, controller.signal); }
+            finally { operation = undefined; }
+        }),
         vscode.commands.registerCommand(namespace + '.importWorkspace', async () => {
             if (operation) return;
             try { await importWorkspace(context, client.category, sandboxHosts(context).map(host => host.name)); }

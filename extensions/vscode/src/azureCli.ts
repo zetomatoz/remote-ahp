@@ -2,8 +2,8 @@ import { execFile } from '@azure/core-process';
 import { ingressScope, type TokenProvider } from '@remote-ahp/core';
 import { guid, type AzureCliIdentity } from './authentication';
 
-// Only these resources can reach az. In particular, a Graph delegated scope
-// is not itself a resource URI. Never derive a resource from a session map.
+// Direct Mode has a fixed resource list. Only the Enterprise adapter can request
+// the separate Sandbox.Use permission for a machine-configured API.
 const azureDevOpsResource = '499b84ac-1321-427f-aa17-267ca6975798';
 export const azureDevOpsScope = azureDevOpsResource + '/.default';
 const resources = new Map([
@@ -55,8 +55,20 @@ export async function cliAccount(signal: AbortSignal, expected?: AzureCliIdentit
 export async function cliToken(identity: AzureCliIdentity, scope: string, signal: AbortSignal) {
     const resource = resources.get(scope);
     if (!resource) throw Error('Unexpected Azure resource.');
+    return acquire(identity, '--resource', resource, signal);
+}
+
+export function enterpriseScope(apiId: string) {
+    return 'api://' + id(apiId) + '/Sandbox.Use';
+}
+
+export async function cliEnterpriseToken(identity: AzureCliIdentity, apiId: string, signal: AbortSignal) {
+    return acquire(identity, '--scope', enterpriseScope(apiId), signal);
+}
+
+async function acquire(identity: AzureCliIdentity, flag: '--scope' | '--resource', value: string, signal: AbortSignal) {
     const account = await cliAccount(signal, identity);
-    const result = await az(['get-access-token', '--subscription', account.subscriptionId, '--resource', resource], signal);
+    const result = await az(['get-access-token', '--subscription', account.subscriptionId, flag, value], signal);
     const expiry = result?.expires_on;
     const expiresOnTimestamp = typeof expiry === 'number' || typeof expiry === 'string' ? Number(expiry) * 1000 : NaN;
     if (result?.tokenType !== 'Bearer' || id(result.tenant) !== account.tenant ||

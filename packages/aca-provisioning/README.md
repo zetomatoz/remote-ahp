@@ -4,7 +4,15 @@
 
 The [demo operator](../../demos/vscode-aca/src/demo.ts) creates disposable public infrastructure or checks a private foundation. The [VS Code adapter](../../extensions/vscode/src/sandboxes/aca.ts) uses a pre-existing group with [VS Code Microsoft sign-in or Azure CLI](../../extensions/vscode/docs/setup.md#before-creating-a-sandbox). The adapter supplies the selected credential to the library. Both VSIX files include the library and assets in a separate provider module. The [connection library](../remote-ahp/) and CLI stay independent of sandbox management.
 
+## Enterprise Mode
+
+Import `EnterpriseClient` and `enterpriseTarget` from `@remote-ahp/aca-provisioning/enterprise` for the [platform-managed flow](../../docs/enterprise.md). This entry point uses Node's HTTPS fetch and shared assignment validation. It needs a callback for the delegated gateway token. The caller owns the interactive consent UI, local journal and secure key store. See the [VS Code adapter](../../extensions/vscode/src/sandboxes/enterprise.ts).
+
+Call `profile` and `gitStatus` before approval. A missing link uses `login` and, if needed, `confirm`. Pass the reviewed profile to `provision`. Persist each `checkpoint` so `remove` can reconcile a lost create response by request ID. Publish the host only after `saveKey` succeeds. Use `grant` with `read`, `write` or `close` for explicit changes. `remove` requires the original target and account but no Git session. Reconnect goes through the independent bridge.
+
 ## Calling the library
+
+The following example uses Direct Mode, which remains the default.
 
 Install from the local tarball built by `bash scripts/check.sh`. Use Node.js 22 or later at runtime and Node 24 to build and test. The caller must authorize the group and route, obtain the intended developer's tenant and object IDs, and provide a **management** credential for the sandbox group. Use the developer's ingress session only when connecting.
 

@@ -36,7 +36,8 @@ async function testPackages() {
             }
             env[variable] = root;
         }
-        execFileSync(process.execPath, ['--test', 'test/commands.test.cjs', 'test/extension.test.cjs', 'test/insiders.test.cjs', 'test/sandboxes.test.cjs'],
+        execFileSync(process.execPath, ['--test', 'test/commands.test.cjs', 'test/extension.test.cjs', 'test/insiders.test.cjs',
+            'test/sandboxes.test.cjs', 'test/enterprise.test.cjs'],
             { cwd: __dirname, env, stdio: 'inherit' });
     } finally {
         rmSync(dir, { recursive: true, force: true });

@@ -51,7 +51,7 @@ async function exerciseExtension(t, prefix, insiders) {
     t.after(() => assert.equal(providerLoads, 0, 'Ordinary connections and imports must not load the ACA provider'));
     t.mock.method(loader, '_load', function(name, ...rest) {
         if (name === 'vscode') return editor;
-        if (name === './sandboxes/aca.js' || name === '@remote-ahp/aca-provisioning') providerLoads++;
+        if (name.startsWith('./sandboxes/') || name.startsWith('@remote-ahp/aca-provisioning')) providerLoads++;
         return load.call(this, name, ...rest);
     });
     let profile;

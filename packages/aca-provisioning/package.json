@@ -1,13 +1,16 @@
 {
   "name": "@remote-ahp/aca-provisioning",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
   "description": "Provision and remove Remote AHP workspaces in Azure Container Apps Sandboxes",
   "license": "MIT",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
-  "exports": "./dist/index.js",
+  "exports": {
+    ".": "./dist/index.js",
+    "./enterprise": "./dist/enterprise.js"
+  },
   "files": [
     "dist",
     "sandbox.schema.json",

@@ -1,0 +1,55 @@
+<!-- Inlined by Bicep. Only a verified owner or a trusted ACA record supplies owner.
+     Check the subject of this exact bearer at Azure DevOps. A connection name,
+     a profile id, a display name or a successful OAuth redirect is insufficient. -->
+<choose>
+    <when condition='@(Regex.IsMatch((string)context.Variables["owner"], @"\A[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}\z"))'>
+        <get-authorization-context provider-id="remote-ahp-git"
+            authorization-id='@("dev-" + (string)context.Variables["owner"])'
+            context-variable-name="gitCredential" identity-type="managed" ignore-error="true" />
+        <choose>
+            <when condition='@(context.Variables.ContainsKey("gitCredential")
+                &amp;&amp; !String.IsNullOrEmpty(((Authorization)context.Variables["gitCredential"])?.AccessToken))'>
+                <send-request mode="new" response-variable-name="connectionData" timeout="4" ignore-error="false">
+                    <set-url>https://dev.azure.com/{{ahp-org}}/_apis/connectionData?api-version=7.1-preview.1</set-url>
+                    <set-method>GET</set-method>
+                    <set-header name="Authorization" exists-action="override">
+                        <value>@("Bearer " + ((Authorization)context.Variables["gitCredential"]).AccessToken)</value>
+                    </set-header>
+                </send-request>
+                <!-- An invited user's global profile ID can differ from the organization identity. -->
+                <set-variable name="subject" value='@{
+                    var response = (IResponse)context.Variables["connectionData"];
+                    if (response.StatusCode != 200) { return ""; }
+                    var data = response.Body.As&lt;JObject&gt;();
+                    var signedIn = data["authenticatedUser"];
+                    var effective = data["authorizedUser"];
+                    if (signedIn == null || effective == null || String.IsNullOrEmpty((string)signedIn["id"])
+                        || (string)signedIn["id"] != (string)effective["id"]
+                        || (string)signedIn["subjectDescriptor"] != (string)effective["subjectDescriptor"]) { return ""; }
+                    return (string)signedIn["subjectDescriptor"] ?? "";
+                }' />
+                <choose>
+                    <when condition='@(Regex.IsMatch((string)context.Variables["subject"], @"\Aaad\.[A-Za-z0-9_-]{1,256}\z"))'>
+                        <send-request mode="new" response-variable-name="adoUser" timeout="4" ignore-error="false">
+                            <set-url>@("https://vssps.dev.azure.com/{{ahp-org}}/_apis/graph/users/" + (string)context.Variables["subject"] + "?api-version=7.1-preview.1")</set-url>
+                            <set-method>GET</set-method>
+                            <set-header name="Authorization" exists-action="override">
+                                <value>@("Bearer " + ((Authorization)context.Variables["gitCredential"]).AccessToken)</value>
+                            </set-header>
+                        </send-request>
+                        <set-variable name="gitVerified" value='@{
+                            var r = (IResponse)context.Variables["adoUser"];
+                            if (r.StatusCode != 200) { return false; }
+                            var user = r.Body.As&lt;JObject&gt;();
+                            return (string)user["subjectKind"] == "user"
+                                &amp;&amp; (string)user["origin"] == "aad"
+                                &amp;&amp; (string)user["descriptor"] == (string)context.Variables["subject"]
+                                &amp;&amp; String.Equals((string)user["domain"], "{{ahp-tenant}}", StringComparison.OrdinalIgnoreCase)
+                                &amp;&amp; String.Equals((string)user["originId"], (string)context.Variables["owner"], StringComparison.OrdinalIgnoreCase);
+                        }' />
+                    </when>
+                </choose>
+            </when>
+        </choose>
+    </when>
+</choose>

@@ -25,6 +25,12 @@ jobs:
           package-manager-cache: false
       - name: Install locked dependencies
         run: bash scripts/install.sh
+      - name: Compile Enterprise Mode templates without deploying
+        run: |
+          for template in infra/enterprise/*.bicep; do
+            az bicep build --file "$template" --stdout >/dev/null
+          done
+          pwsh -NoProfile -Command '$ErrorActionPreference="Stop"; Get-ChildItem infra/enterprise/policies/*.xml | ForEach-Object { [void][xml](Get-Content -Raw $_) }'
       - name: Collect client, provisioning and demo coverage
         id: measure
         run: bash scripts/coverage.sh --collect-only

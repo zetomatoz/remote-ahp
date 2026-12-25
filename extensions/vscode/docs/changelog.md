@@ -1,5 +1,11 @@
 # Remote - AHP changelog
 
+## 0.11.0
+
+- Opt in to [Enterprise Mode](https://github.com/zetomatoz/remote-ahp/blob/main/extensions/vscode/docs/sandboxes.md#enterprise-mode) on either edition. Use the platform team's API Management gateway to provision a prebuilt workspace in a shared ACA sandbox group.
+- Link your own Azure DevOps account through Credential Manager. Clone in the sandbox, approve temporary Git read or push access and revoke it from VS Code.
+- Direct Mode stays the default. Existing workspaces keep their provider for reconnect and deletion.
+
 ## 0.10.0
 
 - Open a private Azure Repos HTTPS URL from **Create from Git...** or `source.git` in a YAML file. Review the repository and signed-in account before the extension reads configuration.
