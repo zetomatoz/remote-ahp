@@ -10,34 +10,49 @@ import { build, target } from './image/build.mts';
 const subscription = '12345678-0000-0000-0000-000000000000';
 const base = '/subscriptions/' + subscription + '/resourceGroups/rg';
 const identity = base + '/providers/Microsoft.ManagedIdentity/userAssignedIdentities/webhook';
+const model = identity.replace('/webhook', '/foundry-1');
 const builder = '12345678-0000-0000-0000-000000000001';
 const image = '12345678-0000-0000-0000-000000000002';
 const asset = (name: string) => readFileSync(new URL('./image/' + name + '.sh', import.meta.url), 'utf8');
 
-test('image publishing uses the selected subscription, ARM region and only the dedicated proxy identity', () => {
+test('image publishing accepts the webhook and optional model identities in the selected resource group', () => {
+    const ids: Record<string, object> = { [identity]: {} };
     const group = {
         id: base + '/providers/Microsoft.App/sandboxGroups/group', location: 'West Europe',
-        identity: { type: 'UserAssigned', userAssignedIdentities: { [identity]: {} } }
+        identity: { type: 'UserAssigned', userAssignedIdentities: ids }
     };
     const run = (cmd: string) => cmd === 'account' ? { id: subscription, environmentName: 'AzureCloud' } : group;
     assert.deepEqual(target('rg', 'group', run), {
-        endpoint: 'https://management.westeurope.azuredevcompute.io' + base + '/sandboxGroups/group', identity, subscription
+        endpoint: 'https://management.westeurope.azuredevcompute.io' + base + '/sandboxGroups/group', identities: [identity], subscription
     });
     assert.throws(() => target('rg', '../group', run), /names/);
-    group.identity.userAssignedIdentities[identity + '2'] = {};
-    assert.throws(() => target('rg', 'group', run), /single webhook identity/);
+    for (const bad of [identity.toUpperCase(), model.replace('/rg/', '/other/'), model + '/other', model + '!', model.replace('/foundry-', '/_bad-')]) {
+        ids[bad] = {};
+        assert.throws(() => target('rg', 'group', run), /identities/);
+        delete ids[bad];
+    }
+    for (let i = 1; i <= 8; i++) ids[model + i] = {};
+    assert.deepEqual(target('rg', 'group', run).identities, Object.keys(ids));
+    ids[model + '9'] = {};
+    assert.throws(() => target('rg', 'group', run), /dedicated Foundry/);
+    group.identity.userAssignedIdentities = {};
+    assert.throws(() => target('rg', 'group', run), /dedicated Foundry/);
 });
 
-function fixture(fault?: 'busy' | 'guest' | 'stage' | 'open' | 'ownership' | 'public') {
+function fixture(fault?: 'busy' | 'guest' | 'stage' | 'open' | 'ownership' | 'public' | 'missing' | 'duplicate' | 'late',
+    identities = [identity]) {
     let vm: any, disk: any;
     const events: string[] = [];
     async function request(path: string, method?: string, data?: any) {
         if (path === 'sandboxes' && !method) return { value: fault === 'busy' ? [{}] : [] };
         if (path === 'sandboxes' && method === 'POST') {
             assert.deepEqual(data.ports, []);
-            assert.deepEqual(data.identitySettings, [{ identity, lifecycle: 'None' }]);
+            assert.deepEqual(data.identitySettings, identities.map(id => ({ identity: id, lifecycle: 'None' })));
             assert.equal(data.egressPolicy.defaultAction, 'Deny');
             if (fault === 'guest') data.identitySettings[0].lifecycle = 'All';
+            if (fault === 'missing') data.identitySettings.pop();
+            if (fault === 'duplicate') data.identitySettings[1] = data.identitySettings[0];
+            data.identitySettings.reverse();
             vm = { id: builder, state: 'Running', ...structuredClone(data) };
             return vm;
         }
@@ -62,6 +77,7 @@ function fixture(fault?: 'busy' | 'guest' | 'stage' | 'open' | 'ownership' | 'pu
             const phase = data.command.match(/bash stage (\w+)/)?.[1];
             if (phase) events.push(phase);
             if (fault === 'ownership') vm.labels.run = 'another-builder';
+            if (fault === 'late' && phase === 'offline') vm.identitySettings[0].lifecycle = 'All';
             return { exitCode: 0, stdout: phase ? 'started' : fault === 'stage' ? '1' : '0' };
         }
         assert(path.endsWith('/commit'));
@@ -70,10 +86,23 @@ function fixture(fault?: 'busy' | 'guest' | 'stage' | 'open' | 'ownership' | 'pu
         return { diskImage: disk };
     }
     return {
-        events, run: () => build(request, identity, { pins: 'fixture', files: { stage: Buffer.from('test') } },
+        events, run: () => build(request, identities, { pins: 'fixture', files: { stage: Buffer.from('test') } },
             async () => {}, () => {})
     };
 }
+
+test('no group identity is available to the builder, including at image commit', async () => {
+    const identities = [identity, model];
+    await assert.rejects(fixture(undefined, []).run(), /identities/);
+    await assert.rejects(fixture(undefined, [identity, identity]).run(), /identities/);
+    assert.equal(await fixture(undefined, identities).run(), image);
+    for (const fault of ['missing', 'duplicate', 'guest', 'late'] as const) {
+        const scenario = fixture(fault, identities);
+        await assert.rejects(scenario.run(), /Unsafe image builder configuration/);
+        assert(!scenario.events.includes('commit'));
+        assert.equal(scenario.events.at(-1), 'delete');
+    }
+});
 
 test('download narrowly, restore deny before offline extraction, commit only a private disk and remove the builder', async () => {
     const { run, events } = fixture();
@@ -87,6 +116,45 @@ test('download narrowly, restore deny before offline extraction, commit only a p
         if (fault === 'stage') assert.deepEqual(scenario.events, ['allow', 'downloads', 'deny', 'delete']);
     }
 });
+
+test('offline stage requires bundled Copilot and a readable ACA CA before the image is ready',
+    { skip: process.platform === 'win32' }, t => {
+        const home = mkdtempSync(join(tmpdir(), 'ahp-image-copilot-'));
+        t.after(() => rmSync(home, { recursive: true, force: true }));
+        const commit = 'c'.repeat(40);
+        const base = join(home, '.vscode');
+        const server = join(base, 'cli/servers/Stable-' + commit + '/server');
+        const runtime = join(server, 'node_modules/@microsoft/copilot-sdk-linux-x64/prebuilds/linux-x64');
+        const cert = '/usr/local/share/ca-certificates/adc-proxy-ca.crt';
+        const stage = asset('stage').split("<<'STAGE'\n")[1].split('\nSTAGE\n')[0].replace(cert, '"$HOME/ca.crt"');
+        // Stub extraction only. The same shell block checks the pinned server layout as the sandbox user.
+        const run = () => {
+            writeFileSync(join(base, 'code'), '#!/bin/bash\necho ' + commit + '\n', { mode: 0o700 });
+            return spawnSync('bash', ['-seu', '--', commit], { cwd: home, env: { HOME: home, PATH: process.env.PATH },
+                input: 'tar() { :; }\n' + stage });
+        };
+        for (const dir of ['bin', 'out/vs/platform/agentHost/node', 'node_modules/@microsoft/copilot-sdk']) {
+            mkdirSync(join(server, dir), { recursive: true });
+        }
+        mkdirSync(runtime, { recursive: true });
+        mkdirSync(join(home, '.copilot'));
+        writeFileSync(join(server, 'bin/code-server'), '', { mode: 0o700 });
+        writeFileSync(join(server, 'out/vs/platform/agentHost/node/agentHostMain.js'), '');
+        writeFileSync(join(server, 'node_modules/@microsoft/copilot-sdk/package.json'), '{}');
+        for (const name of ['copilot-launcher', 'copilot-runtime']) {
+            assert.notEqual(run().status, 0);
+            writeFileSync(join(runtime, name), '', { mode: 0o700 });
+        }
+        assert.notEqual(run().status, 0);
+        writeFileSync(join(home, 'ca.crt'), 'fixture');
+        assert.equal(run().status, 0);
+        assert.deepEqual(JSON.parse(readFileSync(join(home, '.copilot/settings.json'), 'utf8')),
+            { includeCoAuthoredBy: true, disableAllHooks: true });
+        const start = asset('start');
+        assert(start.includes('NODE_EXTRA_CA_CERTS=' + cert));
+        assert(start.includes('--no-new-privs') && start.includes('env -i HOME=/home/acadev'));
+        assert(!/GITHUB_TOKEN|COPILOT_GITHUB_TOKEN|OPENAI_API_KEY|AZURE_CLIENT_SECRET|npm install/.test(start));
+    });
 
 test('checkout is one-shot, binds the repository and starts the host only after a successful clone',
     { skip: process.platform === 'win32' }, async t => {

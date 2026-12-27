@@ -2,7 +2,9 @@
 
 This experimental VSIX runs the bridge inside the **VS Code Insiders Agents window**. It passes the temporary local token to VS Code in memory. It never creates the Marketplace edition's temporary settings file. Microsoft can change or remove the [proposed API](https://code.visualstudio.com/api/advanced-topics/using-proposed-api#sharing-extensions-using-the-proposed-api).
 
-[Managed Mode](sandboxes.md#managed-mode) is the default for new setups in 0.12.0. Configure the `remoteAhpInsiders` user settings and run **Remote-AHP Insiders: Sandboxes...** from Agents. Use **Connect Managed Git...** and **Create Managed Sandbox...** with your platform gateway. The two editions keep separate assignments and credentials.
+[Managed Mode](sandboxes.md#managed-mode) has been the default for new setups since 0.12.0. Configure the `remoteAhpInsiders` user settings and run **Remote-AHP Insiders: Sandboxes...** from Agents. Use **Connect Managed Git...** and **Create Managed Sandbox...** with your platform gateway. The two editions keep separate assignments and credentials.
+
+**Managed Foundry inference.** Use the [Insiders VSIX](#install-and-connect) for 0.13.0 or later and an [updated gateway](../../../docs/managed-foundry.md). A managed identity needs no personal model sign-in. For delegated access, run **Remote-AHP Insiders: Sandboxes... → Connect Managed Foundry...** in Agents and [authorize your work account](sandboxes.md#optional-foundry-sign-in) separately from Git. Check the deployment and identity before creation. Any sandbox process can incur charges attributed to you, even after Git access closes.
 
 For [Direct Mode](sandboxes.md#direct-mode), set `remoteAhpInsiders.sandboxes.mode` to `direct` when allowed or choose **Use Direct Mode for This Setup...** if offered. Both editions share the same [project reader](../../../docs/workspace-profiles.md). Select the [.NET folder](../../../demos/dotnet/), an [Azure Repos](../../../docs/workspace-profiles.md#private-azure-repos) or public GitHub HTTPS URL, or a project YAML file. Set `remoteAhpInsiders.sandboxes.aca.workspaceProfile` to reuse a local file.
 
@@ -26,13 +28,15 @@ Confirm your organization permits both sideloading and the proposal.
 
 **If registration fails**, check the Insiders version, window, opt-in and **Remote-AHP Insiders: Show Connection Log**. The extension closes the bridge on registration failure. It never creates a profile as a fallback. Installing the Marketplace VSIX in Insiders still uses the file-based path. See [security tradeoffs](../../../docs/architecture.md#choosing-a-mitigation).
 
-**For the optional Foundry demo**, the Marketplace launcher enables `chat.agentHost.byokModels.enabled` and `chat.agentHost.byokModels.directEndpoints.enabled` in its isolated profile. Insiders respects the existing profile. Review those experimental settings with the operator before testing model registration. They are unnecessary for the local connection test.
+**For optional Foundry model registration in either mode**, review `chat.agentHost.byokModels.enabled` and `chat.agentHost.byokModels.directEndpoints.enabled` with your operator. If required and approved, enable both experimental settings in your Insiders profile. Insiders leaves your settings unchanged. The Marketplace launcher enables both in its isolated profile. You can skip these settings for a connection-only test.
 
 Use `remoteAhpInsiders.hosts` for saved destinations. Leave `remoteAhpInsiders.executable` empty for either integrated sign-in method. Each sandbox keeps its original method for reconnect and deletion. A missing proposal or a failed registration stops the connection. There is no automatic switch to file-based registration.
 
 ## Using the sandbox walkthrough
 
-Follow the [sandbox walkthrough](sandboxes.md) in Agents. Use **Remote-AHP Insiders: Sandboxes... → Configure Sandbox Defaults...** to set the [group and optional model settings](setup.md#sandbox-defaults) under `remoteAhpInsiders.sandboxes.aca`. These values are independent of the Marketplace edition. Use **Create from File...** for a [workspace profile](../../../docs/workspace-profiles.md) or set `remoteAhpInsiders.sandboxes.aca.workspaceProfile` to its absolute path. The local registration stays in memory. The remote host key stays in Secret Storage for reconnect.
+Follow the [sandbox walkthrough](sandboxes.md) in Agents. The local registration stays in memory. The remote host key stays in Secret Storage for reconnect.
+
+In **Direct Mode** only, use **Remote-AHP Insiders: Sandboxes... → Configure Sandbox Defaults...** to set the [group and optional model settings](setup.md#sandbox-defaults) under `remoteAhpInsiders.sandboxes.aca`. These values are independent of the Marketplace edition. Use **Create from File...** for a [workspace profile](../../../docs/workspace-profiles.md) or set `remoteAhpInsiders.sandboxes.aca.workspaceProfile` to its absolute path.
 
 **Connect** adds **Remote - AHP Insiders** to the environment picker in the current Agents window. Select it and open `/workspace`. Run **Disconnect** in the same window. Skip the walkthrough's step to close the separate window.
 

@@ -2,7 +2,7 @@ import { connect as startBridge, ingressScope, TokenProvider } from '@remote-ahp
 import { accountKey, guid, microsoft, readCredential, secretKey, type SignIn } from './authentication';
 import { azureCli, cliAccount, cliHelp, cliToken } from './azureCli';
 import { imported, importWorkspace, forget } from './importWorkspace';
-import { managedGit, sandboxes, sandboxHosts, forgetSandboxKey, type SandboxHost } from './sandboxes';
+import { managedGit, sandboxes, sandboxHosts, sandboxTurnCheck, forgetSandboxKey, type SandboxHost } from './sandboxes';
 import vscode = require('vscode');
 import { readFile } from 'node:fs/promises';
 import { Host, authModes, executable, isWebSocket, launch, plan } from './bridge';
@@ -71,8 +71,21 @@ export function activateClient(context: vscode.ExtensionContext, client: Client)
         }
         let token: TokenProvider | undefined;
         let source = 'VS Code';
+        const check = isSandbox(host) && sandboxTurnCheck(context, namespace, host);
         const bridge = await startBridge(host, {
             signal,
+            beforeTurn: check ? async request => {
+                const current = AbortSignal.any([signal, request]);
+                try { await check(current); }
+                catch {
+                    if (!current.aborted) {
+                        const message = 'Turn stopped before sending. Check the original gateway and account, disconnect, then use Sandboxes... → Connect Managed Foundry... and reconnect.';
+                        log(message);
+                        void vscode.window.showErrorMessage(message);
+                    }
+                    throw Error('Model connection unverified.');
+                }
+            } : undefined,
             async credential(destination) {
                 if ('savedKey' in host && host.savedKey !== secretKey(destination)) throw Error('Assignment changed.');
                 if (destination.kind === 'aca') {

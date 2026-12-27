@@ -15,7 +15,7 @@ REMOTE_AHP_SOURCE=1 node --test --experimental-test-coverage \
   --test-coverage-include='extensions/vscode/dist/*.js' \
   --test-reporter=spec --test-reporter-destination=stdout \
   --test-reporter=lcov --test-reporter-destination="$out/production.lcov" \
-  packages/remote-ahp/test/*.test.cjs extensions/vscode/test/*.test.cjs
+  packages/remote-ahp/test/*.test.cts extensions/vscode/test/*.test.cts
 npm --prefix demos/vscode-aca run build
 npm --prefix packages/sandboxes run check:tests
 npm --prefix packages/aca-provisioning run check:tests

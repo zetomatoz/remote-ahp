@@ -2,7 +2,7 @@
 
 Open **Remote-AHP: Sandboxes...** in your original editor window. In Insiders, run **Remote-AHP Insiders: Sandboxes...** in Agents. Leave the executable override empty. Both editions use the same provisioning choices and keep their own saved workspaces.
 
-- **[Managed Mode](#managed-mode)** is the default for new setups in 0.12.0. Your team supplies a gateway. It creates the sandbox and manages temporary Git permissions.
+- **[Managed Mode](#managed-mode)** has been the default for new setups since 0.12.0. Your team supplies a gateway. It creates the sandbox and manages temporary Git permissions. [Optional Foundry inference](#optional-foundry-sign-in) requires version 0.13.0 or later and an updated gateway.
 - **[Direct Mode](#direct-mode)** is an explicit choice. You need management access to a separate sandbox group. You can bring a project and configure Foundry.
 
 > **Using 0.11.x?** Follow the [versioned guide](https://github.com/zetomatoz/remote-ahp/blob/vscode-v0.11.1/extensions/vscode/docs/sandboxes.md#enterprise-mode). That release calls Managed Mode **Enterprise Mode** and defaults to Direct.
@@ -47,18 +47,42 @@ The example explicitly pins Managed Mode. The tenant ID is optional. Keep the en
 
 **Migrating from 0.11.x?** The legacy `enterprise` mode and complete `sandboxes.enterprise.*` settings still work. To rename them, update the mode and move all gateway keys together. Avoid mixing the two prefixes. Keep access to the original gateway until its workspaces have been removed.
 
+### Optional Foundry sign-in
+
+Managed inference requires an [updated gateway](../../../docs/managed-foundry.md) and version 0.13.0 or later of either edition. Your team selects the authentication method.
+
+| Gateway plan | What you do |
+| --- | --- |
+| Git only | Skip Foundry setup. |
+| Dedicated managed identity | Check the identity name at creation. No additional sign-in is needed. |
+| Delegated developer access | Your work account needs inference access to the Foundry account. Authorize a separate connection below. |
+
+1. Open **Remote-AHP: Sandboxes...** in the original editor or **Remote-AHP Insiders: Sandboxes...** in Agents. Choose **Connect Managed Foundry...** after configuring the gateway. Creation also prompts if this connection is missing.
+2. Check the work account, application ID and deployment against your team's instructions. Approve only if you trust the platform to request inference as you. Sign in as the same developer in the browser, even if you chose Azure CLI earlier.
+3. Return to the editor and select **Check connection**. If prompted, follow the same Azure portal code precautions as for Git, using the new Foundry tab. The gateway verifies the account and token exchange. This check sends no model prompt.
+
+Before sending a new delegated chat turn, the bundled bridge waits for the extension to check your current plan and model connection. Renewal can take several seconds after a long pause. This check uses your original sign-in silently and sends no prompt. A failed check stops that turn before it reaches the sandbox. The extension never automatically resends a prompt.
+
+If the connection expires or the browser used the wrong account, disconnect and repeat **Connect Managed Foundry...** with the original account, then reconnect. A failed check stops creation. It never switches to a managed identity or Direct Mode.
+
 ### Create, work and reconnect
 
-The **Managed Git Access...** command controls network permissions. Run Git commands inside the remote workspace using a shell or agent supplied by the platform. A regular VS Code terminal on your computer runs locally. The sample image provides Agent Host and Git. An interactive shell for developers and a model for chat require separate platform setup.
+Run Git commands inside the remote workspace using a shell or agent supplied by the platform. A regular VS Code terminal on your computer runs locally. Git-only gateways continue to provide Agent Host and Git without registering a model.
 
-1. In **Sandboxes... → Create Managed Sandbox...**, give the workspace a local name. Review the repository, developer, region, hourly lifetime and network. **Show details** includes the group and disk. Confirm the billable creation and initial Git read.
+1. In **Sandboxes... → Create Managed Sandbox...**, give the workspace a local name. Review the repository, developer, region, lifetime and network. If the plan includes Copilot CLI, check the Foundry account, deployment and identity. **Show details** includes the group, disk and applicable identity or application ID. Confirm the billable creation and initial Git read.
 2. The sandbox clones the default branch into `/workspace`. The gateway closes Git access before starting Agent Host. Select **Connect** and open `/workspace`. In the standard edition keep the first editor window open. Insiders stays in Agents.
 3. Inspect and edit the checkout. Local commits require a Git author name and email. Committing does not require a grant. For a pull, run **Managed Git Access... → Grant read for 15 minutes** in the original window, then run `git pull --ff-only` in the sandbox. For a push, review the changes and branch first, then choose **Grant read and push for 2 minutes** and push to an approved branch. Repository permissions and branch policies still apply.
 4. **Any process in that sandbox can use your approved Git operations during the window.** Run **Managed Git Access... → Revoke Git access** as soon as you finish. Disconnecting alone leaves the grant in effect until its deadline.
-5. **Disconnect**, then **Connect to Host...** and select the same name in the same editor profile. Reconnect uses the saved host key and a new ingress access token. It does not clone again or renew Git access.
-6. Save your work remotely before the hour ends. Disconnect and use **Sandboxes...** to select the entry and **Delete Sandbox...**. This removes the workspace and its local key. The Credential Manager connection remains for future workspaces. Ask your operator to remove it if you no longer want it.
+5. **Disconnect**, then **Connect to Host...** and select the same name in the same editor profile. Reconnect uses the saved host key, a new ingress access token and the saved model registration when present. The editor does not clone again, reopen Git or renew model consent.
+6. Save your work remotely before the hour ends. Disconnect and use **Sandboxes...** to select the entry and **Delete Sandbox...**. This removes the workspace and its local key. Personal connections in Credential Manager remain available for future workspaces. Ask your operator to remove any you no longer need.
 
 On interrupted setup, use the recovery entry in **Sandboxes...** before trying again. If that fails, give the operator your account, gateway and approximate creation time. Never send browser links or keys.
+
+### Try Copilot CLI with Git access closed
+
+**Any sandbox process can incur model charges attributed to you.** Revoking Git access or disconnecting leaves inference enabled. ACA adds the token outside the sandbox. Usage reports can [map a dedicated managed identity to you](../../../docs/managed-foundry.md#report-token-usage-by-developer) or [use your delegated caller ID](../../../docs/delegated-usage.md) when diagnostics include it.
+
+In Insiders, [review the model settings](insiders.md#install-and-connect) first. After checkout, select the remote Copilot CLI agent and the approved deployment in Agents. With Git access closed, send the prompt `Reply with READY without using any tools.` Repeat after reconnect to test inference separately from the connection. Delete the sandbox when finished.
 
 ## Direct Mode
 

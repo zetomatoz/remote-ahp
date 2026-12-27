@@ -1,6 +1,6 @@
 # Remote AHP demos
 
-Use [.NET](dotnet/) for workspace profiles, public NuGet, an edit over AHP and a local commit. The two VS Code variants use Copilot CLI and an intentional [HTTP test failure](shared/fixture/anonymous-get.mjs). Connect to those with the standard [VS Code extension](../extensions/vscode/).
+Use [.NET](dotnet/) for workspace profiles, public NuGet, an edit over AHP and a local commit. The two VS Code variants use Copilot CLI and an intentional [HTTP test failure](shared/fixture/anonymous-get.mts). Connect to those with the standard [VS Code extension](../extensions/vscode/).
 
 | Demo | Operator creates | Connection |
 | --- | --- | --- |

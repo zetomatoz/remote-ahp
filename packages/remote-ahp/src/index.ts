@@ -14,19 +14,65 @@ export { settings, createProfile, localEndpoint } from './profile';
 export interface Options {
     credential?: (target: Readonly<Destination>) => Promise<string>;
     accessToken?: TokenProvider;
+    /** Check each client turn on a target with a registered model. Failure or a 105s timeout closes only that pair. */
+    beforeTurn?: (signal: AbortSignal) => Promise<void>;
     signal?: AbortSignal;
     log?: (event: 'connected' | 'failed' | 'registration lost') => void;
 }
 
-function forward(from: WebSocket, to: WebSocket, abort: () => void) {
+async function checkTurn(from: WebSocket, to: WebSocket, pair: AbortSignal, check: NonNullable<Options['beforeTurn']>) {
+    const pending = new AbortController();
+    const cancel = () => pending.abort();
+    const signal = AbortSignal.any([pair, pending.signal]);
+    const timer = setTimeout(cancel, 105_000);
+    from.once('close', cancel);
+    to.once('close', cancel);
+    try {
+        await cancellable(() => check(signal), signal);
+    } finally {
+        clearTimeout(timer);
+        from.off('close', cancel);
+        to.off('close', cancel);
+    }
+}
+
+function forward(from: WebSocket, to: WebSocket, abort: () => void, signal: AbortSignal, beforeTurn?: Options['beforeTurn']) {
+    // pause() cannot stop frames already parsed from the same socket read.
+    const frames: { data: Buffer; turn: boolean }[] = [];
+    let bytes = 0;
+    const open = () => !signal.aborted && from.readyState === WebSocket.OPEN && to.readyState === WebSocket.OPEN;
+    async function drain() {
+        while (frames.length && open()) {
+            const { data, turn } = frames[0];
+            if (turn && beforeTurn) {
+                // Continue processing close and ping frames during a slow check.
+                from.resume();
+                await checkTurn(from, to, signal, beforeTurn);
+                if (!open()) return;
+            }
+            // Preserve the original bytes, including unknown fields and whitespace.
+            from.pause();
+            await new Promise<void>((resolve, reject) =>
+                to.send(data, { binary: false }, err => err ? reject(err) : resolve()));
+            bytes -= data.length;
+            frames.shift();
+        }
+        from.resume();
+    }
     from.on('message', (data, binary) => {
         try {
-            if (binary || JSON.parse(data.toString())?.jsonrpc !== '2.0' ||
-                to.bufferedAmount > maxPayload) return abort();
-            if (to.readyState !== WebSocket.OPEN) return;
-            // Preserve unknown fields and whitespace. Bound pending writes on slow links.
-            from.pause();
-            to.send(data, { binary: false }, err => err ? abort() : from.resume());
+            if (!open()) return;
+            if (binary || !Buffer.isBuffer(data) || frames.length >= 1024 ||
+                bytes + data.length > maxPayload || to.bufferedAmount > maxPayload) return abort();
+            const frame = JSON.parse(data.toString());
+            if (frame?.jsonrpc !== '2.0') return abort();
+            const turn = frame.method === 'dispatchAction' && frame.params?.action?.type === 'chat/turnStarted';
+            bytes += data.length;
+            frames.push({ data, turn });
+            if (frames.length === 1) drain().catch(() => {
+                frames.length = 0;
+                if (open()) abort();
+            });
         } catch { abort(); }
     });
     from.once('close', code => {
@@ -39,19 +85,25 @@ function forward(from: WebSocket, to: WebSocket, abort: () => void) {
     from.once('error', abort);
 }
 
-async function credential(target: Destination, options: Options, signal: AbortSignal) {
-    if (target.kind === 'direct' && target.auth === 'none') return '';
-    if (!options.credential) throw Error();
+async function cancellable<T>(operation: () => Promise<T>, signal: AbortSignal) {
+    signal.throwIfAborted();
     let abort: () => void;
-    const cancelled = new Promise<never>((_, reject) => {
-        abort = () => reject(Error());
-        signal.addEventListener('abort', abort, { once: true });
-    });
     try {
-        return await Promise.race([options.credential(target), cancelled]);
+        return await new Promise<T>((resolve, reject) => {
+            abort = () => reject(Error());
+            signal.addEventListener('abort', abort, { once: true });
+            operation().then(resolve, reject);
+        });
     } finally {
         signal.removeEventListener('abort', abort!);
     }
+}
+
+async function credential(target: Destination, options: Options, signal: AbortSignal) {
+    if (target.kind === 'direct' && target.auth === 'none') return '';
+    const get = options.credential;
+    if (!get) throw Error();
+    return cancellable(() => get(target), signal);
 }
 
 export async function connect(host: Host, options: Options = {}) {
@@ -80,12 +132,14 @@ export async function connect(host: Host, options: Options = {}) {
         validateSecret(target, secret);
         signal.throwIfAborted();
         if (target.kind === 'aca' && !options.accessToken) throw Error();
+        let beforeTurn: Options['beforeTurn'];
         if (target.kind === 'aca' && target.foundryAccount) {
             const registration = await upstream(target, secret, options.accessToken, signal);
             registration.once('close', () => {
                 if (!signal.aborted) { options.log?.('registration lost'); close(); }
             });
             await register(registration, target.foundryAccount, signal, target.foundryModel);
+            beforeTurn = options.beforeTurn;
         }
         signal.throwIfAborted();
         server.on('connection', socket => {
@@ -111,8 +165,8 @@ export async function connect(host: Host, options: Options = {}) {
                 upstream(target, secret, options.accessToken, pair.signal).then(remote => {
                     if (pair.signal.aborted) return remote.terminate();
                     socket.off('close', abort);
-                    forward(client, remote, abort);
-                    forward(remote, client, abort);
+                    forward(client, remote, abort, pair.signal, beforeTurn);
+                    forward(remote, client, abort, pair.signal);
                     options.log?.('connected');
                     remote.resume();
                     client.resume();

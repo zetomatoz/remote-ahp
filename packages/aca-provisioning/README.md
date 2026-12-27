@@ -4,9 +4,20 @@
 
 ## Managed Mode
 
-Both VS Code editions default to Managed Mode for new setups in 0.12.0. Import `ManagedClient` and `managedTarget` from `@remote-ahp/aca-provisioning/managed` for the [operator-managed flow](../../docs/enterprise.md). The [Azure adapter](src/managed.ts) uses Node HTTPS fetch and the shared assignment validator. It supplies the four [provider interfaces](../sandboxes/README.md) through `azureManagedProviders`. The runtime is bundled in the ACA tarball.
+Both VS Code editions have defaulted to Managed Mode for new setups since 0.12.0. Import `ManagedClient` and `managedTarget` from `@remote-ahp/aca-provisioning/managed` for the [operator-managed flow](../../docs/enterprise.md). The [Azure adapter](src/managed.ts) uses Node HTTPS fetch and the shared assignment validator. It supplies the four [provider interfaces](../sandboxes/README.md) through `azureManagedProviders`. The runtime is bundled in the ACA tarball.
 
 The [VS Code adapter](../../extensions/vscode/src/sandboxes/managed.ts) supplies the delegated gateway token callback, consent UI, local journal and secure key store. Use `profile` and `credentials.status` before review. A missing connection uses `credentials.login` and, if needed, `credentials.confirm`. Pass the approved profile to `provision`. Persist each checkpoint so `remove` can reconcile a lost create response by request ID. Publish the host only after `saveKey` succeeds. Use `egress.grant` with `read`, `write` or `close` for explicit changes. Removal requires the original target and account. Reconnect uses the bridge independently of Git consent.
+
+### Optional Managed Foundry
+
+The [updated gateway](../../docs/managed-foundry.md) can supply `profile.foundry` with an account, deployment and exactly one authentication method.
+
+- **Managed identity.** The adapter checks that `identityResourceId` is in the sandbox group's subscription and resource group. No personal model connection is required.
+- **Delegated access.** The profile carries `authentication: 'delegated'` and an `applicationId` distinct from the provisioning API. After `client.profile(signal)`, use `client.inferenceCredentials(profile)` for separate browser consent. The extension never receives a Foundry bearer. See [usage by delegated caller](../../docs/delegated-usage.md).
+
+For a delegated chat turn, call `client.checkInference(record, signal)` using the trusted original gateway and a silent token provider. It reads the profile and personal connection, rejects a different approved plan and retries at most one transient GET. It does not enroll a user, grant Git access or send model traffic. Both GETs have a 30-second deadline per attempt. The editor cancels the check on disconnect.
+
+Provisioning rechecks required connections and pins the reviewed model and identity on create. Pass only the verified account and deployment to model registration on connect and reconnect. Keep Direct settings separate. `egress.grant(record, 'close', signal)` closes Git while preserving the model rule.
 
 Existing gateways retain the `/enterprise` route. The [compatibility entry point](src/enterprise.ts) keeps the previous `EnterpriseClient` and its flat Git methods available. Teams can migrate clients without replacing their deployed gateway.
 

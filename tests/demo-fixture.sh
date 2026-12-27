@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 status=0
-result=$(node demos/shared/fixture/anonymous-get.mjs 2>&1) || status=$?
+result=$(node demos/shared/fixture/anonymous-get.mts 2>&1) || status=$?
 if [[ $status != 2 || "$result" != 'AnonymousGet failed: expected HTTP 401, received HTTP 200' ]]; then
   printf 'Unexpected fixture outcome (%s) %s\n' "$status" "$result" >&2
   exit 1

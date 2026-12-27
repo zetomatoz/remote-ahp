@@ -1,3 +1,4 @@
+import { stripTypeScriptTypes } from 'node:module';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -56,7 +57,8 @@ export async function run(mode: 'public' | 'private' | 'down', operator: Operato
         requireThat(guid.test(objectId), 'Select a Microsoft user account.');
         const platform = foundation(record, az, ms => delay(ms, signal));
         if (!record.private) requireThat(!await platform.exists(), 'Generated group already exists. No changes made.');
-        const fixture = await readFile(new URL('../../shared/fixture/anonymous-get.mjs', import.meta.url));
+        const source = await readFile(new URL('../../shared/fixture/anonymous-get.mts', import.meta.url), 'utf8');
+        const fixture = Buffer.from(stripTypeScriptTypes(source));
         await stateFiles.begin();
         let active: Ownership | undefined;
         try {

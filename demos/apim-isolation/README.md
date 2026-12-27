@@ -2,6 +2,8 @@
 
 These historical experiments led to [Managed Mode on Azure](../../docs/enterprise.md). Use the [platform setup](../../docs/enterprise.md#platform-setup) for a current deployment.
 
+**Delegated inference.** The [two-developer Foundry lab](obo.md) uses a personal Credential Manager connection and an Entra on-behalf-of exchange. It checks user isolation, renewal, revocation and per-user token counts independently of Git.
+
 **Git and token renewal.** The [Credential Manager lab](webhook.md) sends only ACA authorization callbacks to APIM. Git connects to an isolated server and leaves its repository data off the gateway and workstation.
 
 **Follow-up with a real developer session.** The [Agent Host, VS Code and Git pilot](agent-host.md) used Azure CLI sign-in, the packaged extension and a disposable Entra-protected Git server. The steps below describe the earlier two-identity isolation test.
@@ -26,7 +28,7 @@ flowchart TB
 
 1. A trusted operator used [image.mts](image.mts) to build and publish a small .NET 10 app offline in a clean `azure-dev` sandbox. The operator [committed the disk](https://sandboxes.azure.com/docs/sandboxes/disk-images) before starting the app and deleted the builder. Each new process generated its own random marker.
 2. [gateway.mts](gateway.mts) deployed four operations. APIM [validated the Entra token](https://learn.microsoft.com/en-us/azure/api-management/validate-azure-ad-token-policy) and used [its system identity](https://learn.microsoft.com/en-us/azure/api-management/authentication-managed-identity-policy) for fixed ACA requests. The sandbox group had no attached workload identity.
-3. [driver.mts](driver.mts) launched short-lived [Azure Container Instances](https://learn.microsoft.com/en-us/azure/container-instances/container-instances-managed-identity) as **test clients only**. Each ran [client.mjs](client.mjs) with one identity and no group role. Separate tokens went to the company API, the ACA management API for denial tests and the ACA ingress.
+3. [driver.mts](driver.mts) launched short-lived [Azure Container Instances](https://learn.microsoft.com/en-us/azure/container-instances/container-instances-managed-identity) as **test clients only**. Each ran [client.mts](client.mts) with one identity and no group role. Separate tokens went to the company API, the ACA management API for denial tests and the ACA ingress.
 4. Clients contacted their [Entra-protected endpoints](https://sandboxes.azure.com/docs/sandboxes/sandbox/ingress-auth) directly. [audit.mts](audit.mts) independently verified the effective port policy, image, auto-delete, egress, storage and response from inside each sandbox using the trusted operator account.
 
 | APIM operation | What the policy does |

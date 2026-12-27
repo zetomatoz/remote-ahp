@@ -48,4 +48,6 @@ export async function start(
 
 The credential callback receives the validated, frozen destination once. Resolve the host key against that destination. The access token callback runs after private DNS verification for each ACA upgrade. It must return a bearer for the fixed ingress audience. Never give either credential to the local AHP client. Hand it only `bridge.url` through a private channel.
 
+When registering a model, the caller can supply `beforeTurn(signal)` to wait for a credential check before forwarding a new outbound `chat/turnStarted` action. The hook gets no message content. It runs separately from model registration and reconnect. Messages retain their order while it waits. A rejected check, cancellation or a 105-second deadline stops the affected connection without resending the prompt. Other clients can stay connected. Calls made autonomously by the remote agent do not pass through this hook.
+
 A resolved `connect` promise indicates local readiness. Each admitted client opens its own upstream. Call `bridge.close()` and await `bridge.closed` on shutdown, or abort the supplied signal. The optional `log` callback receives only fixed event names. The core does not import VS Code or provision Azure resources. Clients that speak a different protocol need a separate adapter.

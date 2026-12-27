@@ -65,7 +65,7 @@ jobs:
           name: remote-ahp-vscode
           path: dist/marketplace
       - name: Verify the Marketplace VSIX and exclude proposed APIs
-        run: node verify-release.cjs ../../dist/marketplace marketplace
+        run: node verify-release.cts ../../dist/marketplace marketplace
       - name: Test trusted publishing without an upload
         if: github.event_name == 'workflow_dispatch'
         run: |

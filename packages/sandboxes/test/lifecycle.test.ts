@@ -88,6 +88,27 @@ test('a replacement consent adapter can block creation without touching the sand
     assert.deepEqual(events,['verify']);
 });
 
+test('model consent is independent of checkout and never required for Git or cleanup', async () => {
+    const {providers, events, records, hooks} = fixture();
+    let connected = false;
+    const client = new ManagedProvisioner({...providers, inferenceCredentials(profile) {
+        assert.equal(profile, 'project');
+        return {...providers.credentials, async status() { events.push('model'); return connected; }};
+    }});
+    await assert.rejects(client.provision('project',hooks), /model account/);
+    assert.deepEqual(events, ['verify','status','model']);
+    assert.equal(records.length, 0);
+    connected = true;
+    await client.provision('project', hooks);
+    assert.deepEqual(events.slice(3,8), ['verify','status','model','save','create']);
+    connected = false;
+    events.length = 0;
+    await client.egress.grant(records[1], 'read', signal);
+    await client.egress.grant(records[1], 'close', signal);
+    await client.remove(records[1], signal);
+    assert.deepEqual(events, ['verify','status','read','verify','close','verify','remove']);
+});
+
 test('a failed close prevents startup and triggers independent cleanup',async () => {
     const {events, providers, hooks} = fixture();
     const setAccess = providers.egress.setAccess;
@@ -149,3 +170,63 @@ for (const removeFails of [false,true]) {
         assert.deepEqual(events.filter(e => e === 'remove' || e === 'clear'),removeFails ? ['remove'] : ['remove','clear']);
     });
 }
+
+test('only a verified empty plan skips Git and cannot receive grants', async () => {
+    const {providers, events, records, hooks} = fixture();
+    const {checkout, ...sandbox} = providers.sandbox;
+    const client = new ManagedProvisioner({
+        gateway: providers.gateway, sandbox,
+        checkoutPlan(profile) {
+            assert.equal(profile, 'project');
+            events.push('plan');
+            return {kind: 'none'};
+        }
+    });
+    await assert.rejects(client.provision('someone-else', hooks), /owner/);
+    assert.deepEqual(events, []);
+    await client.provision('project', hooks);
+    assert.deepEqual(events, ['verify','plan','save','create','save','ready','start','key']);
+    for (const mode of ['read','write','close'] as const) {
+        await assert.rejects(client.egress.grant(records[1], mode, signal), /unavailable/);
+    }
+    await client.remove(records[1], signal);
+    assert.deepEqual(events.slice(8), ['verify','plan','verify','plan','verify','plan','verify','remove']);
+});
+
+test('a failed key handoff for an empty workspace rolls back without a Git revoke', async () => {
+    const {providers, hooks, events} = fixture();
+    const client = new ManagedProvisioner({
+        gateway: providers.gateway, sandbox: providers.sandbox, checkoutPlan: () => ({kind: 'none'})
+    });
+    await assert.rejects(client.provision('project', {...hooks, async saveKey() { throw Error('store failed'); }}), /store failed/);
+    assert.deepEqual(events, ['verify','save','create','save','ready','start','verify','remove','clear']);
+});
+
+test('a planned Git checkout rechecks consent and never falls back to empty', async () => {
+    const {providers, hooks, events, records} = fixture();
+    const {gateway, sandbox, credentials, egress} = providers;
+    let connected = false;
+    const client = new ManagedProvisioner({gateway, sandbox, checkoutPlan: () => ({
+        kind: 'git', credentials: {...credentials, async status() { return connected; }},
+        egress, checkout: sandbox.checkout
+    })});
+    await assert.rejects(client.provision('project', hooks), /Connect/);
+    assert.deepEqual(events, ['verify']);
+    connected = true;
+    await client.provision('project', hooks);
+    assert.deepEqual(events.slice(-5), ['read','checkout','close','start','key']);
+    connected = false;
+    await assert.rejects(client.egress.grant(records[1], 'write', signal), /Connect/);
+    await client.egress.grant(records[1], 'close', signal);
+    assert.deepEqual(events.slice(-3), ['verify','verify','close']);
+});
+
+test('invalid checkout plans fail before the first checkpoint', async () => {
+    const {providers, hooks, events} = fixture();
+    const {gateway, sandbox} = providers;
+    for (const invalid of [undefined, {}, {kind:'git'}, {kind:'unknown'}]) {
+        const client = new ManagedProvisioner({gateway, sandbox, checkoutPlan: () => invalid as never});
+        await assert.rejects(client.provision('project', hooks), /Invalid Managed checkout plan/);
+    }
+    assert.deepEqual(events, ['verify','verify','verify','verify']);
+});

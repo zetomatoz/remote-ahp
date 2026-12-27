@@ -29,8 +29,8 @@ jobs:
           package-manager-cache: false
       - name: Export only the standalone walkthrough
         run: |
-          for script in docs/interactive/*.js; do node --check "$script"; done
-          node docs/interactive/export.mjs
+          node docs/interactive/export.mts
+          for script in docs/interactive/dist/*.js; do node --check "$script"; done
           mkdir _site
           cp dist/remote-ahp-guide.html _site/index.html
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1

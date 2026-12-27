@@ -30,7 +30,9 @@ The check verifies that VS Code can obtain a token. It cannot prove network reac
 
 Open **Remote-AHP: Sandboxes...** in the original editor window. Keep `remoteAhp.executable` empty and use the same profile for setup, reconnect and removal.
 
-**Managed Mode is the default for new sandboxes in 0.12.0.** Follow the [gateway setup and sign-in guide](sandboxes.md#managed-mode). With Azure, the editor requests the provisioning API's `Sandbox.Use` scope and ACA ingress access. APIM Credential Manager handles Azure DevOps consent separately. The platform grants the developer access to the gateway and keeps group management permissions on its side.
+**Managed Mode has been the default for new sandboxes since 0.12.0.** Follow the [gateway setup and sign-in guide](sandboxes.md#managed-mode). With Azure, the editor requests the provisioning API's `Sandbox.Use` scope and ACA ingress access. APIM Credential Manager handles Azure DevOps consent separately. The platform grants the developer access to the gateway and keeps group management permissions on its side.
+
+**Managed inference.** Starting with 0.13.0, both editions use the [platform’s Foundry configuration](../../../docs/managed-foundry.md). A managed identity requires no extra sign-in. For delegated access, [connect Foundry separately](sandboxes.md#optional-foundry-sign-in) even if you use Azure CLI. Keep the provisioning API ID in `sandboxes.managed.applicationId`. The gateway supplies the separate Foundry application ID. Project files and Direct Mode defaults cannot override these choices.
 
 **Direct Mode requires an explicit choice.** For your own group, set `remoteAhp.sandboxes.mode` to `direct`. With no mode or gateway configured, you may instead choose **Use Direct Mode for This Setup...** once. Setting `remoteAhp.sandboxes.allowDirect` to `false` disables both paths for new workspaces in this editor profile. Enforce isolation through Azure role assignments on the shared group. See [mode selection and migration](sandboxes.md#how-the-mode-is-selected) for 0.11.x, Insiders and gateway failures.
 
@@ -99,7 +101,7 @@ After disconnecting, open **Sandboxes...**, select the name and confirm **Delete
 
 ## Azure CLI
 
-**Use this option if your organization allows Azure CLI and you want to avoid registering a custom Entra application.** Azure CLI uses its own Microsoft first-party public client. Entra still checks the signed-in user, tenant policy and Conditional Access. The group permissions, network route, sandbox port policy and Agent Host key all still apply.
+**Use this option if your organization allows Azure CLI and you want to avoid registering your own editor client.** Azure CLI uses its Microsoft first-party public client. Managed Mode still needs the platform's gateway registrations and separate consent for personal connections. Entra still checks the signed-in user, tenant policy and Conditional Access. The group permissions, network route, sandbox port policy and Agent Host key all still apply.
 
 1. Install [Azure CLI](https://learn.microsoft.com/en-us/cli/azure/install-azure-cli) 2.54 or newer on the computer running VS Code. The local extension host must be able to find `az` on its PATH. Restart VS Code after installing it. Use a trusted CLI installation and your own user login in the Azure public cloud.
 2. Sign in and select the subscription containing the group. Replace both placeholders. If the correct account is already active, the first two commands are optional.

@@ -20,7 +20,7 @@ This operator-run prototype predates [Managed Mode](../../docs/enterprise.md). T
 | Git with write access | The server accepted one new `ahp-pilot` branch. Its tip matched the local commit. The server's `main` remained unchanged. |
 | Git after revocation | Remote reads and pushes failed with 403. The local commit remained available. |
 
-The [desktop harness](editor.cjs) uses an isolated macOS profile, installs the unmodified VSIX and automates prompt choices. It uses real VS Code commands, Azure CLI, Secret Storage and the Agents window. A one-use local socket supplies the key on first prompt only. The second process has no handoff available. The harness forgets the key and removes its test profiles. The Marketplace edition still uses its normal temporary **loopback** credential file.
+The [desktop harness](editor.cts) uses an isolated macOS profile, installs the unmodified VSIX and automates prompt choices. It uses real VS Code commands, Azure CLI, Secret Storage and the Agents window. A one-use local socket supplies the key on first prompt only. The second process has no handoff available. The harness forgets the key and removes its test profiles. The Marketplace edition still uses its normal temporary **loopback** credential file.
 
 **Evidence and cleanup.** In the delegated run, the client cloned `088658b`, pulled `34cf427` and pushed `195b9de`. Independent inspection confirmed the scratch branch at `195b9de` and main at `34cf427`. The server counted four ref advertisements, four upload-pack requests and one receive-pack request. The pilot finished with zero group secrets and zero sandboxes. The disk, both API registrations, both service principals and the disposable resource group were removed. APIM retained a soft-deleted record.
 

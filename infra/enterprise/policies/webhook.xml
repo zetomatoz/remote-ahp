@@ -11,6 +11,7 @@
                 <claim name="oid"><value>{{ahp-proxy-oid}}</value></claim>
             </required-claims>
         </validate-azure-ad-token>
+        <set-variable name="inferenceMap" value="{{ahp-foundry-ids}}" />
         <set-variable name="access" value='@(context.Request.MatchedParameters["access"])' />
         <set-variable name="until" value='@(context.Request.MatchedParameters["until"])' />
         <set-variable name="sandboxId" value='@{
@@ -57,10 +58,7 @@
                         || !Regex.IsMatch((string)vm["labels"]["request"] ?? "", @"\A[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}\z")
                         || (string)vm["sourcesRef"]["diskImage"]["id"] != "{{ahp-disk}}"
                         || (bool?)vm["sourcesRef"]["diskImage"]["isPublic"] == true) { return ""; }
-                    var identities = (JArray)vm["identitySettings"];
-                    if (identities.Count != 1
-                        || !String.Equals((string)identities[0]["identity"], "{{ahp-proxy-id}}", StringComparison.OrdinalIgnoreCase)
-                        || !String.Equals((string)identities[0]["lifecycle"], "None", StringComparison.OrdinalIgnoreCase)) { return ""; }
+                    __VERIFY_IDENTITIES__
                     var access = (string)context.Variables["access"];
                     var endpoint = "{{ahp-hook-url}}/" + access + "/" + (string)context.Variables["until"];
                     var raw = vm["egressPolicy"];
@@ -81,9 +79,11 @@
                     if ((string)policy["defaultAction"] != "Deny" || policy["defaultForward"] != null
                         || ((string)policy["trafficInspection"] ?? "Full") != "Full"
                         || ((string)policy["enforcementMode"] ?? "Enforced") != "Enforced"
-                        || ((JArray)policy["hostRules"])?.Count &gt; 0
-                        || rules.Count != (access == "write" ? 3 : 2)) { return ""; }
-                    for (int i = 0; i &lt; rules.Count; ++i) {
+                        || ((JArray)policy["hostRules"])?.Count &gt; 0) { return ""; }
+                    var count = access == "write" ? 3 : 2;
+                    var inferenceId = "{{ahp-foundry-app}}" != "none" ? "delegated/{{ahp-foundry-app}}" : ((string)ids[(string)vm["labels"]["owner"]] ?? "");
+                    __VERIFY_FOUNDRY__
+                    for (int i = 0; i &lt; count; ++i) {
                         var op = i == 0 ? "info/refs" : i == 1 ? "git-upload-pack" : "git-receive-pack";
                         var rule = rules[i];
                         var match = rule["match"];

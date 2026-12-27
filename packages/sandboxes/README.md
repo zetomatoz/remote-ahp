@@ -8,12 +8,33 @@
 | --- | --- | --- |
 | `ProvisioningGateway` | Return an approved profile. Verify the target, request, owner and saved profile before reuse. | API Management (APIM) |
 | `SandboxProvider` | Create and wait for a sandbox, check out the approved repository, start Agent Host, verify the destination and reconcile deletion. | APIM calls Azure Container Apps (ACA) |
-| `CredentialProvider` | Check the personal Git connection, return a trusted browser consent link and confirm consent if needed. | APIM Credential Manager |
+| `CredentialProvider` | Check one personal connection, return a trusted browser consent link and confirm consent if needed. | APIM Credential Manager, separately for Git and optional delegated inference |
 | `EgressProvider` | Open or close time-limited access to the approved repository for one sandbox. | APIM policy and ACA egress proxy |
 
 The [contracts](src/index.ts) use the provider's own target, profile and destination types. The target and profile must be immutable, serializable and safe to journal. The host chooses trusted provider implementations. A repository cannot supply executable adapters, a gateway address or a token audience.
 
-## How to integrate a provider
+## Choosing checkout from an approved profile
+
+A provider that supports empty workspaces can supply a gateway, a `SandboxLifecycle` implementation and a trusted `checkoutPlan` function. The provisioner calls this function after the gateway verifies the reviewed profile. For example, a platform that only provisions empty workspaces can enforce that restriction explicitly.
+
+```ts
+const client = new ManagedProvisioner({
+    gateway,
+    sandbox,
+    checkoutPlan(approved) {
+        if (approved.template !== 'empty') throw Error('Unsupported workspace template.');
+        return {kind: 'none'};
+    }
+});
+```
+
+The empty plan skips Git credential checks, checkout, grants and revocation. It still journals the request and assigned ID, starts the host with a verifier and rolls back failed provisioning. Later Git requests fail. A platform that also supports Git can return `{kind: 'git', credentials, egress, checkout}` for a verified repository profile. Bind checkout to its implementation if it uses `this`. The adapter handles consent for that profile before provisioning. The provisioner rechecks the connection before creation and new grants. Never infer an empty plan from failed consent or incomplete settings.
+
+### Independent model consent
+
+Either checkout plan can supply `inferenceCredentials(approved)`. Return a separate `CredentialProvider` for personal model access or `undefined` when the profile requires no model sign-in. The host uses `client.inferenceCredentials(profile)` for browser consent. The provisioner rechecks it before the first checkpoint. Git grants, revocation and deletion do not require model consent. See the [Managed Foundry adapter](../aca-provisioning/README.md#optional-managed-foundry).
+
+## How to integrate a Git-only provider
 
 ```ts
 import { ManagedProvisioner } from '@remote-ahp/sandboxes';
@@ -28,7 +49,7 @@ if (await client.credentials.status(signal) && await review(profile)) {
 }
 ```
 
-The caller handles consent, review, cancellation, two recovery checkpoints and the secure key store. If a connection is missing, open the link from `credentials.login(signal)` after user approval, then recheck status. Use `credentials.confirm(code, signal)` only when required. Keep links, codes and keys out of logs.
+The original Git-only composition keeps the platform-wide `client.credentials` API. The caller handles consent, review, cancellation, two recovery checkpoints and the secure key store. If a connection is missing, open the link from `credentials.login(signal)` after user approval, then recheck status. Use `credentials.confirm(code, signal)` only when required. Keep links, codes and keys out of logs.
 
 1. The provisioner verifies the reviewed plan and connection. It journals a request ID before create, then the assigned sandbox ID.
 2. It opens read access for checkout, closes it and only then starts the host with a verifier. The raw host key goes to `hooks.saveKey` after the provider verifies the destination.

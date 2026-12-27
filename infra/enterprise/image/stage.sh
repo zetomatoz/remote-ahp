@@ -37,6 +37,13 @@ tar -xzf cli.tgz -C "$base" code
 mv "$base/code" "$base/code-$1"
 tar -xzf server.tgz -C "$srv" --strip-components=1
 test -x "$srv/bin/code-server"
+# The pinned Agent Host ships Copilot. Never install or update an agent from a checkout.
+test -r "$srv/out/vs/platform/agentHost/node/agentHostMain.js"
+test -r "$srv/node_modules/@microsoft/copilot-sdk/package.json"
+runtime="$srv/node_modules/@microsoft/copilot-sdk-linux-x64/prebuilds/linux-x64"
+test -x "$runtime/copilot-launcher"
+test -x "$runtime/copilot-runtime"
+test -r /usr/local/share/ca-certificates/adc-proxy-ca.crt
 printf '["Stable-%s"]\n' "$1" > "$base/cli/servers/lru.json"
 "$base/code-$1" --version | grep -F "$1"
 printf '%s\n' '{"includeCoAuthoredBy":true,"disableAllHooks":true}' > "$HOME/.copilot/settings.json"

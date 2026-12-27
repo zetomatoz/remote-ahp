@@ -8,10 +8,15 @@ import { assignment, validatePlan, type Assignment, type Route } from './assignm
 import { check, fields, guid } from './validation.js';
 
 export type ManagedTarget = Readonly<{ endpoint: string; apiId: string }>;
+export type ManagedFoundry = Readonly<{account: string; deployment: string} & (
+    {identityResourceId: string} | {authentication: 'delegated'; applicationId: string}
+)>;
 export type ManagedProfile = Readonly<{
     tenant: string; owner: string; region: string; group: string; disk: string; repository: string;
     network: 'public' | 'private'; ip?: string; domain?: string;
     hours: number; cpu: number; memoryGiB: number;
+    /** The gateway selects one egress mechanism. Neither variant supplies a token to the caller. */
+    foundry?: ManagedFoundry;
 }>;
 export type ManagedRecovery = Recovery<ManagedTarget, ManagedProfile>;
 type Sandbox = Active<ManagedTarget, ManagedProfile>;
@@ -37,7 +42,7 @@ function route(p: ManagedProfile): Route {
     return p.network === 'public' ? {network:'public'} : {network:'private', ip:p.ip!, domain:p.domain!};
 }
 function validate(p: ManagedProfile) {
-    fields(p, ['tenant','owner','region','group','disk','repository','network','ip','domain','hours','cpu','memoryGiB']);
+    fields(p, ['tenant','owner','region','group','disk','repository','network','ip','domain','hours','cpu','memoryGiB','foundry']);
     const match = typeof p.group === 'string' && resource.exec(p.group);
     check(match && uuid(p.tenant) && uuid(p.owner) && uuid(p.disk) && typeof p.region === 'string' &&
         typeof p.repository === 'string' && repo.test(p.repository) && !p.repository.includes('..') &&
@@ -46,7 +51,25 @@ function validate(p: ManagedProfile) {
         p.network === 'private' && typeof p.domain === 'string' && typeof p.ip === 'string');
     validatePlan({subscriptionId:match[1],resourceGroup:match[2],sandboxGroup:match[3],region:p.region},
         {tenantId:p.tenant,objectId:p.owner},route(p));
-    return Object.freeze({...p});
+    if (p.foundry === undefined) return Object.freeze({...p});
+    check(p.foundry && typeof p.foundry === 'object');
+    const {account, deployment} = p.foundry;
+    check(typeof account === 'string' && account !== 'none' && /^[a-z][a-z0-9]{2,40}$/.test(account) &&
+        typeof deployment === 'string' && deployment !== 'none' && /^[\w][\w.-]{0,63}$/.test(deployment));
+    if ('authentication' in p.foundry) {
+        fields(p.foundry, ['account','deployment','authentication','applicationId']);
+        const {authentication, applicationId} = p.foundry;
+        check(authentication === 'delegated' && uuid(applicationId));
+        return Object.freeze({...p, foundry:Object.freeze({account, deployment, authentication, applicationId})});
+    }
+    fields(p.foundry, ['account','deployment','identityResourceId']);
+    const {identityResourceId} = p.foundry;
+    // Only a local identity name may vary. Neither the API origin nor an arbitrary ARM scope is configurable.
+    const prefix = '/subscriptions/' + match[1] + '/resourceGroups/' + match[2] +
+        '/providers/Microsoft.ManagedIdentity/userAssignedIdentities/';
+    check(typeof identityResourceId === 'string' && identityResourceId.toLowerCase().startsWith(prefix.toLowerCase()) &&
+        /^[a-z0-9][a-z0-9_-]{2,127}$/i.test(identityResourceId.slice(prefix.length)));
+    return Object.freeze({...p, foundry:Object.freeze({account, deployment, identityResourceId})});
 }
 
 async function json(response: Response) {
@@ -67,6 +90,8 @@ async function json(response: Response) {
     } catch { throw Error('Invalid managed gateway response.'); }
     finally { await reader.cancel().catch(() => {}); }
 }
+
+class GatewayUnavailable extends Error {}
 
 class ApimGateway implements ProvisioningGateway<ManagedTarget, ManagedProfile> {
     readonly target: ManagedTarget;
@@ -91,11 +116,12 @@ class ApimGateway implements ProvisioningGateway<ManagedTarget, ManagedProfile> 
             });
         } catch {
             signal.throwIfAborted();
-            throw Error('Managed gateway unavailable. Check the endpoint and network.');
+            throw new GatewayUnavailable('Managed gateway unavailable. Check the endpoint and network.');
         }
         if (!allowed.includes(response.status)) {
             await response.body?.cancel().catch(() => {});
             if ([401,403].includes(response.status)) throw Error('Managed access denied. Check your account and permissions.');
+            if (method === 'GET' && [408,502,503,504].includes(response.status)) throw new GatewayUnavailable('Managed gateway unavailable.');
             throw Error('Managed operation failed (HTTP ' + response.status + ').');
         }
         return response;
@@ -103,8 +129,14 @@ class ApimGateway implements ProvisioningGateway<ManagedTarget, ManagedProfile> 
 
     async profile(signal: AbortSignal): Promise<ManagedProfile> {
         const p = validate(await json(await this.call(signal,'GET','/profile',[200])));
+        if (p.foundry && 'applicationId' in p.foundry) check(p.foundry.applicationId.toLowerCase() !== this.target.apiId);
         check(!this.pinned || isDeepStrictEqual(this.pinned,p));
         return this.pinned = p;
+    }
+
+    inferenceCredentials(approved: ManagedProfile) {
+        check(this.pinned && isDeepStrictEqual(this.pinned, approved));
+        if (approved.foundry && 'applicationId' in approved.foundry) return new CredentialManager(this, '/foundry');
     }
 
     async verify(r: ManagedRecovery, signal: AbortSignal): Promise<ManagedProfile> {
@@ -115,17 +147,29 @@ class ApimGateway implements ProvisioningGateway<ManagedTarget, ManagedProfile> 
     }
 }
 
+/** A failed owner check or token exchange can require explicit browser reauthorization. */
+export class FoundryConnectionError extends Error {
+    constructor(readonly status: number) { super('Managed Foundry connection unverified.'); }
+}
+
 class CredentialManager implements CredentialProvider {
-    constructor(private readonly gateway: ApimGateway) {}
+    constructor(private readonly gateway: ApimGateway, private readonly path: '/git' | '/foundry') {}
 
     async status(signal: AbortSignal): Promise<boolean> {
-        const result = await json(await this.gateway.call(signal,'GET','/git',[200]));
+        const response = await this.gateway.call(signal,'GET',this.path,this.path === '/foundry' ? [200,403,502] : [200]);
+        if (response.status !== 200) {
+            await response.body?.cancel().catch(() => {});
+            throw new FoundryConnectionError(response.status);
+        }
+        const result = await json(response);
+        if (this.path === '/foundry') fields(result,['connected']);
         check(typeof result?.connected === 'boolean');
         return result.connected;
     }
 
     async login(signal: AbortSignal): Promise<string> {
-        const data = await json(await this.gateway.call(signal,'POST','/git/login',[200]));
+        const data = await json(await this.gateway.call(signal,'POST',this.path+'/login',[200]));
+        if (this.path === '/foundry') fields(data,['loginLink']);
         try {
             const url = new URL(data.loginLink);
             check(!url.username && !url.password && !url.hash && !url.port && url.protocol === 'https:' &&
@@ -139,7 +183,7 @@ class CredentialManager implements CredentialProvider {
 
     async confirm(code: string, signal: AbortSignal): Promise<void> {
         check(typeof code === 'string' && /^[\w.-]{8,256}$/.test(code));
-        await this.gateway.call(signal,'POST','/git/confirm',[204],{'X-Consent-Code':code});
+        await this.gateway.call(signal,'POST',this.path+'/confirm',[204],{'X-Consent-Code':code});
     }
 }
 
@@ -190,7 +234,14 @@ class AcaSandboxes implements SandboxProvider<ManagedTarget, ManagedProfile, Ass
     }
 
     async create(r: ManagedRecovery, signal: AbortSignal): Promise<string> {
-        const created = await json(await this.gateway.call(signal,'POST','/sandboxes',[201],headers(r)));
+        const {foundry} = r.profile;
+        const created = await json(await this.gateway.call(signal,'POST','/sandboxes',[201],{
+            ...headers(r),
+            ...(foundry && {
+                'X-Expected-Foundry':foundry.account + '/' + foundry.deployment,
+                'X-Expected-Foundry-Identity':'applicationId' in foundry ? 'delegated/'+foundry.applicationId : foundry.identityResourceId
+            })
+        }));
         check(uuid(created?.id));
         return created.id;
     }
@@ -231,12 +282,49 @@ class AcaSandboxes implements SandboxProvider<ManagedTarget, ManagedProfile, Ass
 export function azureManagedProviders(target: ManagedTarget, getToken: GatewayToken):
     ManagedProviders<ManagedTarget, ManagedProfile, Assignment> {
     const gateway = new ApimGateway(target, getToken);
-    return {gateway, sandbox:new AcaSandboxes(gateway), credentials:new CredentialManager(gateway),
+    return {gateway, sandbox:new AcaSandboxes(gateway), credentials:new CredentialManager(gateway, '/git'),
+        inferenceCredentials: profile => gateway.inferenceCredentials(profile),
         egress:new AcaEgress(gateway)};
 }
 
 export class ManagedClient extends ManagedProvisioner<ManagedTarget, ManagedProfile, Assignment> {
+    private readonly gateway: ProvisioningGateway<ManagedTarget, ManagedProfile>;
+
     constructor(target: ManagedTarget, getToken: GatewayToken) {
-        super(azureManagedProviders(target, getToken));
+        const providers = azureManagedProviders(target, getToken);
+        super(providers);
+        this.gateway = providers.gateway;
+    }
+
+    /** Verify delegated inference without enrolling, granting access or sending model traffic.
+     * Allow at most three 30s GET attempts total across profile verification and token exchange. */
+    async checkInference(record: ManagedRecovery, signal: AbortSignal): Promise<void> {
+        check(uuid(record.id) && record.profile.foundry && 'applicationId' in record.profile.foundry);
+        let retry = true;
+        async function read<T>(request: (attempt: AbortSignal) => Promise<T>): Promise<T> {
+            signal.throwIfAborted();
+            const attempt = AbortSignal.any([signal, AbortSignal.timeout(30_000)]);
+            // Credential providers such as VS Code's getSession do not take a cancellation token.
+            // A late credential cannot reach fetch because call() checks the attempt again.
+            let cancel!: () => void;
+            const cancelled = new Promise<never>((_, reject) => {
+                cancel = () => reject(Error('Managed inference check cancelled.'));
+                attempt.addEventListener('abort', cancel, {once:true});
+            });
+            try {
+                const value = await Promise.race([request(attempt), cancelled]);
+                attempt.throwIfAborted();
+                return value;
+            } catch (error) {
+                signal.throwIfAborted();
+                if (!retry || !(attempt.aborted || error instanceof GatewayUnavailable ||
+                    (error instanceof FoundryConnectionError && error.status === 502))) throw error;
+                retry = false;
+                return read(request);
+            } finally { attempt.removeEventListener('abort', cancel); }
+        }
+        const approved = await read(attempt => this.gateway.verify(record, attempt));
+        const credentials = this.inferenceCredentials(approved);
+        check(credentials && await read(attempt => credentials.status(attempt)));
     }
 }

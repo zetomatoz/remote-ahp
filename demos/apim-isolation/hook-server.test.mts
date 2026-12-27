@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
-import { fileURLToPath } from 'node:url';
+import { fixtureSource } from './fixture-source.mts';
 import { path } from './git-policy.mts';
 
 const owner = randomUUID();
@@ -20,7 +20,9 @@ async function fixture(t: TestContext, config: object) {
     const cwd = mkdtempSync(join(tmpdir(), 'ahp-hook-'));
     const clock = (at: number) => writeFileSync(join(cwd, 'clock'), String(at));
     clock(start);
-    const server = fileURLToPath(new URL('git-server.mjs', import.meta.url));
+    const server = join(cwd, 'git-server.mjs');
+    writeFileSync(server, fixtureSource('git-server.mjs'));
+    writeFileSync(join(cwd, 'hook-server.mjs'), fixtureSource('hook-server.mjs'));
     const state = (mode: string) =>
         JSON.parse(execFileSync(process.execPath, [server, mode], { cwd, encoding: 'utf8' }));
     const first = state('init');

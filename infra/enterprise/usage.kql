@@ -1,0 +1,42 @@
+// Generate with usage.mts. Only the managed identity path needs a principal-to-owner map.
+let account = '<account-resource-id>';
+let deploymentFilter = '';
+let delegated = false;
+let developers = dynamic({});
+let selectedUsers = dynamic([]);
+AzureDiagnostics
+| where TimeGenerated >= ago(24h) and _ResourceId =~ account and Category == 'RequestResponse'
+| extend p = parse_json(tostring(column_ifexists("properties_s", "{}")))
+| project Correlation = tolower(tostring(column_ifexists("CorrelationId", ""))), Status = tostring(column_ifexists("ResultSignature", "")),
+          Caller = tolower(tostring(p.callerObjectId)), Deployment = tostring(p.modelDeploymentName),
+          Input = tolong(p.promptTokens), Output = tolong(p.completionTokens)
+// Keep uncorrelated rows separate. Collapse only identical copies of a correlated request.
+| serialize Row = row_number()
+| extend Request = iff(isempty(Correlation), strcat('row:', Row), strcat('id:', Correlation))
+| distinct Request, Correlation, Status, Caller, Deployment, Input, Output
+| extend Owner = iff(delegated, Caller, tostring(developers[Caller]))
+| extend Selected = (isempty(deploymentFilter) or Deployment == deploymentFilter)
+                    and (array_length(selectedUsers) == 0 or Owner in (selectedUsers))
+// Apply filters after comparing all versions. A conflicting caller or deployment must never win by filtering.
+| summarize Versions = count(), SelectedVersions = countif(Selected),
+            Incomplete = countif(isnull(Input) or isnull(Output) or Input < 0 or Output < 0),
+            BadStatus = countif(Status != '200'),
+            MissingOwner = countif(isnull(toguid(Owner))), MissingModel = countif(isempty(Deployment)),
+            take_any(Caller, Deployment, Owner, Input, Output) by Request, Correlation
+| where SelectedVersions > 0
+| extend Counted = Versions == 1 and isnotempty(Correlation) and Incomplete == 0
+                   and BadStatus == 0 and MissingOwner == 0 and MissingModel == 0
+| extend DeveloperObjectId = case(Versions > 1, 'Conflicting diagnostics',
+                                  isempty(Caller), 'No caller reported',
+                                  MissingOwner > 0, 'Unmapped caller',
+                                  delegated and array_length(selectedUsers) == 0, 'Unverified caller',
+                                  Owner),
+         Caller = iff(Versions > 1, '', Caller), Deployment = iff(Versions > 1, '', Deployment)
+| summarize UsageRecords = count(), CountedRequests = countif(Counted),
+            InputTokens = sumif(Input, Counted), OutputTokens = sumif(Output, Counted),
+            ConflictingRequests = countif(Versions > 1), IncompleteRecords = countif(Incomplete > 0),
+            MissingCorrelation = countif(isempty(Correlation)), FailedOrUnknownStatus = countif(BadStatus > 0),
+            MissingOrUnmappedCaller = countif(MissingOwner > 0), MissingDeployment = countif(MissingModel > 0)
+    by DeveloperObjectId, Caller, Deployment
+| extend TotalTokens = InputTokens + OutputTokens
+| order by TotalTokens desc

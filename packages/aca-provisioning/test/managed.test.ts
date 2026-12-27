@@ -14,6 +14,11 @@ const profile: ManagedProfile = {
     repository: 'https://dev.azure.com/contoso/Finance/_git/Payments'
 };
 const base = '/sandboxes/' + id;
+const foundry = {
+    account:'teamfoundry', deployment:'chat-5.1',
+    identityResourceId:profile.group.split('/providers/')[0] + '/providers/Microsoft.ManagedIdentity/userAssignedIdentities/mi-developer'
+};
+const delegated = {account:foundry.account, deployment:foundry.deployment, authentication:'delegated' as const, applicationId:randomUUID()};
 const blank = (status: number) => new Response(null, {status});
 const bearer = 'fixture-private-bearer';
 const signal = new AbortController().signal;
@@ -23,7 +28,7 @@ function setup(t: TestContext, plan = profile) {
     const history: ManagedRecovery[] = [];
     const calls: {operation: string, headers: Headers}[] = [];
     const state = {
-        plan, connected:true, removed:false, cleared:false, key:'', saved:undefined as Assignment | undefined,
+        plan, connected:true, inference:false, removed:false, cleared:false, key:'', saved:undefined as Assignment | undefined,
         intercept: (_op: string): Response | undefined => undefined
     };
     t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
@@ -41,6 +46,7 @@ function setup(t: TestContext, plan = profile) {
         if (override) return override;
         if (op === 'GET /profile') return Response.json(state.plan);
         if (op === 'GET /git') return Response.json({connected:state.connected});
+        if (op === 'GET /foundry') return Response.json({connected:state.inference});
         if (op === 'POST /sandboxes') return Response.json({id}, {status:201});
         if (op === 'GET /requests/' + history[0]?.requestId) return Response.json({id});
         if (op === 'DELETE ' + base) { state.removed = true; return blank(204); }
@@ -83,6 +89,7 @@ for (const plan of [profile, {...profile, network:'private' as const, ip:'10.0.1
         assert.equal(post[4].headers.get('X-Host-Verifier'),createHash('sha256').update(state.key).digest('hex'));
         assert.ok(calls.slice(1).every(c=>c.headers.get('X-Expected-Owner')===owner));
         assert.ok(post.every(c=>c.headers.get('X-Workspace-Request')===history[0].requestId));
+        assert.ok(post.every(c=>!c.headers.has('X-Expected-Foundry') && !c.headers.has('X-Expected-Foundry-Identity')));
         assert.ok(!JSON.stringify(calls.map(c=>Object.fromEntries(c.headers))).includes(state.key));
         assert.ok(!JSON.stringify(history).includes(state.key) && !JSON.stringify(history).includes(bearer));
         await client.egress.grant(history[1],'read',signal);
@@ -94,6 +101,194 @@ for (const plan of [profile, {...profile, network:'private' as const, ip:'10.0.1
         assert.ok(state.removed);
     });
 }
+
+test('Managed inference is pinned to the reviewed owner, account, deployment and egress identity', async t=>{
+    const {client,state,history,calls,hooks} = setup(t,{...profile,foundry});
+    const approved = await client.profile(signal);
+    assert.deepEqual(approved.foundry,foundry);
+    assert.ok(Object.isFrozen(approved.foundry));
+    await client.provision(approved,hooks);
+    assert.deepEqual(history.map(r=>r.profile.foundry),[foundry,foundry]);
+    for (const {operation,headers} of calls) {
+        const create = operation === 'POST /sandboxes';
+        assert.equal(headers.get('X-Expected-Foundry'),create ? 'teamfoundry/chat-5.1' : null);
+        assert.equal(headers.get('X-Expected-Foundry-Identity'),create ? foundry.identityResourceId : null);
+    }
+    // Recovery must be checked even after a restart, without any in-memory pinned profile.
+    const saved = JSON.parse(JSON.stringify(history[1]));
+    const afterRestart = () => new ManagedClient(target,async () => bearer);
+    calls.length = 0;
+    for (const change of [{account:'other'},{deployment:'different'},{identityResourceId:foundry.identityResourceId+'2'}]) {
+        state.plan = {...profile,foundry:{...foundry,...change}};
+        await assert.rejects(client.provision(approved,hooks));
+        await assert.rejects(afterRestart().egress.grant(saved,'read',signal));
+    }
+    state.plan = profile;
+    await assert.rejects(afterRestart().egress.grant(saved,'write',signal));
+    assert.ok(calls.every(c=>c.operation==='GET /profile'));
+    state.plan = {...profile,foundry};
+    await afterRestart().remove(saved,signal);
+    assert.ok(state.removed);
+});
+
+test('delegated inference pins a distinct application and checks both consents before creating',async t=>{
+    const {client,state,history,calls,hooks} = setup(t,{...profile,foundry:delegated});
+    assert.throws(()=>client.inferenceCredentials(state.plan));
+    const approved = await client.profile(signal);
+    assert.ok(Object.isFrozen(approved.foundry));
+    assert.throws(()=>client.inferenceCredentials({...approved,foundry:{...delegated,applicationId:randomUUID()}}));
+    await assert.rejects(client.provision(approved,hooks),/model account/);
+    state.inference = true;
+    state.connected = false;
+    await assert.rejects(client.provision(approved,hooks),/Git/);
+    assert.equal(history.length,0);
+    assert.ok(!calls.some(c=>c.operation.startsWith('POST')));
+    state.connected=true;
+    calls.length=0;
+    await client.provision(approved,hooks);
+    assert.deepEqual(calls.slice(0,4).map(c=>c.operation),['GET /profile','GET /git','GET /foundry','POST /sandboxes']);
+    for (const {operation,headers} of calls) {
+        const create = operation === 'POST /sandboxes';
+        assert.equal(headers.get('X-Expected-Owner'),owner);
+        assert.equal(headers.get('X-Expected-Foundry'),create ? 'teamfoundry/chat-5.1' : null);
+        assert.equal(headers.get('X-Expected-Foundry-Identity'),create ? 'delegated/'+delegated.applicationId : null);
+    }
+    const saved = JSON.parse(JSON.stringify(history[1]));
+    assert.deepEqual(saved.profile.foundry,delegated);
+    for (const change of [foundry, {...delegated,applicationId:randomUUID()}, undefined]) {
+        state.plan={...profile,foundry:change};
+        await assert.rejects(client.provision(approved,hooks));
+        await assert.rejects(new ManagedClient(target,async()=>bearer).egress.grant(saved,'write',signal));
+    }
+    state.plan={...profile,foundry:delegated};
+    state.inference=false;
+    calls.length=0;
+    await client.egress.grant(saved,'write',signal);
+    state.connected=false;
+    await client.egress.grant(saved,'close',signal);
+    await new ManagedClient(target,async()=>bearer).remove(saved,signal);
+    assert.ok(state.removed);
+    assert.ok(!calls.some(c=>c.operation.includes('/foundry')));
+});
+
+test('Foundry browser consent stays owner-bound and cannot use Git or accept backend credentials',async t=>{
+    const {client,state,calls}=setup(t,{...profile,foundry:delegated});
+    const credentials=client.inferenceCredentials(await client.profile(signal))!;
+    const loginLink='https://logic-apis-france.consent.azure-apim.net/login?data=fixture';
+    state.intercept=()=>Response.json({loginLink});
+    assert.equal(await credentials.login(signal),loginLink);
+    state.intercept=()=>Response.json({loginLink:'https://evil.test/login?data=private'});
+    await assert.rejects(credentials.login(signal),/trusted Microsoft/);
+    state.intercept=()=>blank(204);
+    await assert.rejects(credentials.confirm('https://portal.azure.com/?code=example',signal));
+    await credentials.confirm('foundry-code',signal);
+    assert.equal(calls.at(-1)?.headers.get('X-Consent-Code'),'foundry-code');
+    for (const status of [403,502]) {
+        state.intercept=()=>new Response('private',{status});
+        await assert.rejects(credentials.status(signal),/Foundry connection unverified/);
+    }
+    for (const body of [{connected:'true'},{connected:true,accessToken:'private'}]) {
+        state.intercept=()=>Response.json(body);
+        await assert.rejects(credentials.status(signal),/Unexpected/);
+    }
+    assert.ok(calls.slice(1).every(c=>c.headers.get('X-Expected-Owner')===owner &&
+        ['GET /foundry','POST /foundry/login','POST /foundry/confirm'].includes(c.operation)));
+});
+
+test('turn preflight checks the original owner, profile and delegated connection with one read-only retry', async t=>{
+    const plan={...profile,foundry:delegated};
+    const {client,state,calls}=setup(t,plan);
+    const record={target,profile:plan,requestId:randomUUID(),id};
+    state.inference=true;
+    const operations=()=>calls.splice(0).map(c=>c.operation);
+    for (const status of [408,502,503,504]) {
+        let first=true;
+        state.intercept=op=>{
+            if (op==='GET /foundry' && first) { first=false; return blank(status); }
+        };
+        await client.checkInference(record,signal);
+        assert.ok(calls.slice(1).every(c=>c.headers.get('X-Expected-Owner')===owner));
+        assert.deepEqual(operations(),['GET /profile','GET /foundry','GET /foundry']);
+    }
+    state.intercept=op=>op==='GET /profile' && calls.length===1 ? blank(503) :
+        op==='GET /foundry' ? blank(502) : undefined;
+    await assert.rejects(client.checkInference(record,signal));
+    assert.deepEqual(operations(),['GET /profile','GET /profile','GET /foundry']);
+    for (const denied of [blank(401),blank(403),Response.json({connected:false}),Response.json({connected:'true'})]) {
+        state.intercept=op=>op==='GET /foundry' ? denied : undefined;
+        await assert.rejects(client.checkInference(record,signal));
+        assert.deepEqual(operations(),['GET /profile','GET /foundry']);
+    }
+    state.intercept=()=>undefined;
+    for (const change of [{owner:randomUUID()},{tenant:randomUUID()},{foundry: {...delegated,applicationId:randomUUID()}},
+        {foundry:{...delegated,deployment:'other'}},{foundry}]) {
+        state.plan={...plan,...change};
+        await assert.rejects(new ManagedClient(target,async()=>bearer).checkInference(record,signal));
+        assert.deepEqual(operations(),['GET /profile']);
+    }
+    await assert.rejects(client.checkInference({...record,profile:{...profile,foundry}},signal));
+    await assert.rejects(client.checkInference({...record,id:undefined},signal));
+    await assert.rejects(client.checkInference({...record,target:{...target,apiId:randomUUID()}},signal));
+    assert.deepEqual(operations(),[]);
+});
+
+test('an expired status GET can retry once, but a cancelled turn cannot', async t=>{
+    const plan={...profile,foundry:delegated};
+    const {client,state,calls,controller}=setup(t,plan);
+    const record={target,profile:plan,requestId:randomUUID(),id};
+    const timeout=new AbortController();
+    let attempts=0;
+    const original=AbortSignal.timeout;
+    t.mock.method(AbortSignal,'timeout',(ms:number)=>ms===30_000 && ++attempts===2 ? timeout.signal : original(ms));
+    state.inference=true;
+    state.intercept=op=>{
+        if (op==='GET /foundry' && !timeout.signal.aborted) { timeout.abort(); throw Error('untrusted'); }
+        return undefined;
+    };
+    await client.checkInference(record,controller.signal);
+    assert.deepEqual(calls.splice(0).map(c=>c.operation),['GET /profile','GET /foundry','GET /foundry']);
+    state.intercept=op=>{
+        if (op==='GET /foundry') {controller.abort(); return blank(502);}
+    };
+    await assert.rejects(client.checkInference(record,controller.signal),/abort/i);
+    assert.deepEqual(calls.map(c=>c.operation),['GET /profile','GET /foundry']);
+});
+
+test('Managed inference rejects incomplete or untrusted profiles before checkout or billing', async t=>{
+    const {client,state,calls}=setup(t);
+    const mi = foundry.identityResourceId;
+    for (const value of [null, [], 'other', {}, {...foundry,account:'https://evil.test'},
+        {...foundry,account:123}, {...foundry,account:'none'}, {...foundry,deployment:'none'},
+        {...foundry,deployment:'bad/model'}, {...foundry,deployment:''},
+        {...foundry,identityResourceId:mi.replace('/rg/','/other/')},
+        {...foundry,identityResourceId:mi.replace(profile.group.split('/')[2],randomUUID())},
+        {...foundry,identityResourceId:mi + '/../../secrets'}, {...foundry,identityResourceId:mi+'?token=a'},
+        {...foundry,identityResourceId:mi.replace('ManagedIdentity','App')}, {...foundry,identityResourceId:null},
+        {...foundry,bearer:'unexpected'}, {...foundry,endpoint:'https://other.test/'},
+        {...delegated,applicationId:undefined}, {...delegated,applicationId:target.apiId.toUpperCase()},
+        {...delegated,applicationId:'https://evil.test/'}, {...delegated,authentication:'unknown'},
+        {...delegated,authentication:undefined}, {...delegated,identityResourceId:mi}, {...delegated,token:'private'}]) {
+        state.plan = {...profile,foundry:value} as ManagedProfile;
+        await assert.rejects(client.profile(signal));
+    }
+    assert.ok(calls.every(c=>c.operation==='GET /profile'));
+});
+
+test('a gateway requiring model approval rejects the legacy create without a replay or a host key', async t=>{
+    const {state,calls,hooks}=setup(t);
+    const legacy = new EnterpriseClient(target,async () => bearer);
+    const reviewed = await legacy.profile(signal);
+    state.intercept = op=>{
+        if (op !== 'POST /sandboxes') return;
+        // Operator enabled inference after the final profile read. The gateway now requires both headers.
+        state.plan={...profile,foundry};
+        const headers=calls.at(-1)!.headers;
+        if (!headers.has('X-Expected-Foundry') || !headers.has('X-Expected-Foundry-Identity')) return blank(409);
+    };
+    await assert.rejects(legacy.provision(reviewed,hooks),/reconcile/);
+    assert.deepEqual(calls.filter(c=>c.operation.startsWith('POST')).map(c=>c.operation),['POST /sandboxes']);
+    assert.equal(state.saved,undefined);
+});
 
 test('only the exact trusted API origin, profile and pinned owner may be reused', async t=>{
     for (const url of ['http://corp.org/enterprise','https://corp.org/enterprise/','https://x@y.org/enterprise',

@@ -43,7 +43,7 @@ jobs:
           name: remote-ahp-vscode-insiders
           path: dist/insiders
       - name: Verify the Insiders package
-        run: node extensions/vscode/verify-release.cjs dist/insiders insiders
+        run: node extensions/vscode/verify-release.cts dist/insiders insiders
       - name: Share the experimental VSIX as a GitHub prerelease
         env:
           GH_TOKEN: ${{ github.token }}

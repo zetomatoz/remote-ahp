@@ -1,7 +1,7 @@
 // ACI runs the disposable clients, never the provisioning code. The clients receive test IDs,
 // no operator credentials, and no permission to update their own container group.
 import { strict as assert } from 'node:assert';
-import { readFileSync } from 'node:fs';
+import { fixtureSource } from './fixture-source.mts';
 import { providers, request, tag, waitFor, guid, endpoint, version, service, tenant } from './lab.mts';
 
 const [mode, user, aud, disk] = process.argv.slice(2);
@@ -42,7 +42,7 @@ if (mode !== 'create') {
 }
 const name = mode + '-' + user;
 const path = container + name + apiVersion;
-const source = readFileSync(new URL('client.mjs', import.meta.url), 'utf8');
+const source = fixtureSource('client.mjs');
 const command = [
     'node',
     '--input-type=module',

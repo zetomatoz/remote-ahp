@@ -1,9 +1,9 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { strict as assert } from 'node:assert';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fixtureSource } from './fixture-source.mts';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { setTimeout as wait } from 'node:timers/promises';
 import { test } from 'node:test';
@@ -11,8 +11,9 @@ import { once } from 'node:events';
 import { createServer } from 'node:net';
 
 test('fixture requires a credential, serves Git and only accepts one new scratch branch', async () => {
-    const fixture = fileURLToPath(new URL('git-server.mjs', import.meta.url));
     const cwd = mkdtempSync(join(tmpdir(), 'ahp-git-'));
+    const fixture = join(cwd, 'git-server.mjs');
+    writeFileSync(fixture, fixtureSource('git-server.mjs'));
     const token = randomBytes(32).toString('hex');
     const hash = createHash('sha256').update(token).digest('hex');
     const server = (mode: string) =>

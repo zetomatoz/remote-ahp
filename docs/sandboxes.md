@@ -4,7 +4,7 @@ An AHP client needs a running Agent Host, a reachable address and the credential
 
 ## From creation to cleanup
 
-[Managed Mode](enterprise.md) is the default for new setups in 0.12.0. The platform controls the image, repository and network. Developers receive an API endpoint and application ID. [Direct Mode](../extensions/vscode/docs/sandboxes.md#direct-mode) requires an explicit choice and developer management rights on a separate group. Both modes share the lifecycle below and can coexist in one editor profile.
+[Managed Mode](enterprise.md) has been the default for new setups since 0.12.0. The platform controls the image, repository and network. Developers receive an API endpoint and application ID. [Direct Mode](../extensions/vscode/docs/sandboxes.md#direct-mode) requires an explicit choice and developer management rights on a separate group. Both modes share the lifecycle below and can coexist in one editor profile.
 
 ```mermaid
 flowchart TB
@@ -35,6 +35,8 @@ Azure Container Apps (ACA) is the first provider. In VS Code, run **Remote-AHP: 
 ### Managed Mode
 
 [Configure your gateway](../extensions/vscode/docs/sandboxes.md#managed-mode), authorize your personal Git connection and review the approved repository and image. The gateway creates the sandbox under its own identity. The sandbox clones the repository. The gateway closes Git access before Agent Host starts. Review [Git authorization and renewal](enterprise.md#how-it-works) before granting additional access. Disconnecting leaves an active grant in place.
+
+With [Managed inference](managed-foundry.md), both editions show the approved Foundry deployment and who will call it. Delegated access uses a separate personal connection. A dedicated managed identity needs no extra sign-in. Revoke Git to close repository access and delete the workspace to stop its model access.
 
 ### Direct Mode
 

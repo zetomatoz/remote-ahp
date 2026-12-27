@@ -1,5 +1,7 @@
 // Deploy to the RG of a dedicated, trusted APIM gateway, ACA sandbox group and egress identity.
 // Direct Mode requires none of these resources. Run preflight.mts before deployment.
+import { checkedIdentities, identityMap, isGuid } from './inference.bicep'
+
 param apimName string
 param sandboxGroupName string
 param webhookIdentityName string = '${sandboxGroupName}-egress'
@@ -46,11 +48,47 @@ param privateIp string = ''
 @maxLength(63)
 param vnetConnection string = ''
 
+@description('Existing Foundry account with an OpenAI Responses deployment. Omit all Foundry settings for Git only.')
+@maxLength(41)
+param foundryAccount string = ''
+@maxLength(64)
+param foundryDeployment string = ''
+@description('Optional Foundry resource group in this subscription. Defaults to the sandbox group resource group.')
+@maxLength(90)
+param foundryResourceGroup string = ''
+@description('Tenant-local developer object ID to dedicated inference identity name. Same map as foundation.bicep.')
+param foundryIdentities identityMap = {}
+
+@description('Delegated inference only. Dedicated Credential Manager OAuth client for Inference.Use.')
+@maxLength(36)
+param foundryClientId string = ''
+@description('Delegated inference only. Supply the OAuth client credential by ARM Key Vault reference.')
+@secure()
+param foundryClientSecret string = ''
+@description('Delegated inference only. Single-tenant middle-tier API exposing Inference.Use.')
+@maxLength(36)
+param foundryApplicationId string = ''
+@description('Versionless Key Vault secret URI for the middle-tier application, readable by the APIM system identity.')
+@secure()
+@maxLength(190)
+param foundrySecretId string = ''
+
 // Named values are interpolated into policy expressions and the fixed checkout command.
 // Restrict characters here too, in case an operator skips the full preflight.
 func safe(value string, alphabet string) bool => !empty(value) && empty(filter(range(0, length(value)), i => !contains(alphabet, toLower(substring(value, i, 1)))))
 func checkedId(value string) string => safe(value, '0123456789abcdef-') ? toLower(value) : fail('Invalid Managed Mode identifier.')
 func safeName(value string) bool => safe(value, 'abcdefghijklmnopqrstuvwxyz0123456789_.-') && !contains(value, '..')
+func versionlessSecret(value string) bool => !contains([
+  length(split(value, '/')) == 5
+  startsWith(value, 'https://')
+  split(value, '/')[?3] == 'secrets'
+  safe(last(split(value, '/')), 'abcdefghijklmnopqrstuvwxyz0123456789-') && length(last(split(value, '/'))) <= 127
+], false)
+func vaultName(value string) bool => !contains([
+  length(value) >= 3 && length(value) <= 24 && !contains(value, '--')
+  safe(value, 'abcdefghijklmnopqrstuvwxyz0123456789-') && toLower(value) == value
+  !contains('0123456789-', take(value, 1)) && !endsWith(value, '-')
+], false)
 var parts = split(repositoryUrl, '/')
 var repository = length(parts) == 7 && startsWith(repositoryUrl, 'https://dev.azure.com/') && parts[5] == '_git' && safeName(parts[3]) && safeName(parts[4]) && safeName(parts[6]) ? repositoryUrl : fail('Use an exact Azure Repos HTTPS clone URL.')
 
@@ -65,6 +103,57 @@ resource group 'Microsoft.App/sandboxGroups@2026-07-01' existing = {
 resource proxy 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' existing = {
   name: webhookIdentityName
 }
+
+// Do not issue a profile if even one attached identity would be omitted from identitySettings.
+var owners = items(checkedIdentities(foundryIdentities, webhookIdentityName))
+var modelIds = toObject(owners, entry => entry.key, entry => resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', entry.value))
+var expected = concat([toLower(proxy.id)], map(items(modelIds), entry => toLower(entry.value)))
+var attached = map(items(group.identity.userAssignedIdentities), entry => toLower(entry.key))
+var exact = group.identity.type == 'UserAssigned' && length(attached) == length(expected) && length(intersection(attached, expected)) == length(expected)
+var encoded = base64(string(modelIds))
+var requested = !empty(foundryClientId) || !empty(foundryApplicationId) || !empty(foundrySecretId) || !empty(foundryClientSecret)
+var reserved = map([
+  provisioningAppId
+  webhookAppId
+  gitClientId
+  editorClientId
+  cliId
+  '499b84ac-1321-427f-aa17-267ca6975798' // Azure DevOps
+  '7d312290-28c8-473c-a0ed-8e53749b6d6d' // Cognitive Services
+], id => toLower(id))
+var vaultHost = split(foundrySecretId, '/')[?2] ?? ''
+var vault = first(split(vaultHost, '.'))
+var validDelegation = !contains([
+  empty(owners) && !empty(foundryClientSecret) && foundryClientSecret != gitClientSecret
+  isGuid(foundryApplicationId) && isGuid(foundryClientId) && foundryApplicationId != foundryClientId
+  !contains(reserved, foundryApplicationId) && !contains(reserved, foundryClientId)
+  versionlessSecret(foundrySecretId) && vaultName(vault) && vaultHost == '${vault}${environment().suffixes.keyvaultDns}'
+], false)
+var delegated = requested && !validDelegation ? fail('Use two dedicated Foundry application IDs, separate client and API credentials, and no identity map for delegated inference.') : requested
+var configured = delegated || !empty(owners) || !empty(foundryAccount) || !empty(foundryDeployment) || !empty(foundryResourceGroup)
+var invalid = contains([
+  delegated || !empty(owners)
+  length(foundryAccount) >= 3 && foundryAccount != 'none' && toLower(foundryAccount) == foundryAccount
+  safe(foundryAccount, 'abcdefghijklmnopqrstuvwxyz0123456789') && !contains('0123456789', take(foundryAccount, 1))
+  safe(foundryDeployment, 'abcdefghijklmnopqrstuvwxyz0123456789_.-') && foundryDeployment != 'none' && !contains('.-', take(foundryDeployment, 1))
+  empty(foundryResourceGroup) || (safe(foundryResourceGroup, 'abcdefghijklmnopqrstuvwxyz0123456789_.-') && !endsWith(foundryResourceGroup, '.'))
+], false)
+var enabled = configured && invalid ? fail('Supply a valid Foundry account and deployment with either dedicated identities or delegated inference.') : configured
+
+resource foundry 'Microsoft.CognitiveServices/accounts@2025-06-01' existing = if (enabled) {
+  name: enabled ? foundryAccount : 'unused'
+  scope: resourceGroup(empty(foundryResourceGroup) ? resourceGroup().name : foundryResourceGroup)
+}
+resource deployment 'Microsoft.CognitiveServices/accounts/deployments@2025-06-01' existing = if (enabled) {
+  parent: foundry
+  name: enabled ? foundryDeployment : 'unused'
+}
+
+var ready = enabled ? !contains([
+  foundry!.kind == 'AIServices' && foundry!.properties.customSubDomainName == foundryAccount
+  foundry!.properties.provisioningState == 'Succeeded'
+  deployment!.properties.provisioningState == 'Succeeded' && deployment!.properties.model.format == 'OpenAI'
+], false) : true
 
 resource git 'Microsoft.ApiManagement/service/authorizationProviders@2024-05-01' = {
   parent: gateway
@@ -86,9 +175,41 @@ resource git 'Microsoft.ApiManagement/service/authorizationProviders@2024-05-01'
   }
 }
 
+// The client can obtain a token for this API alone. Only APIM authenticates as
+// the API to exchange that assertion for a delegated Cognitive Services token.
+resource foundryProvider 'Microsoft.ApiManagement/service/authorizationProviders@2024-05-01' = if (delegated) {
+  parent: gateway
+  name: 'remote-ahp-foundry'
+  properties: {
+    displayName: 'Remote AHP delegated Foundry'
+    identityProvider: 'aad'
+    oauth2: {
+      redirectUrl: 'https://authorization-manager.consent.azure-apim.net/redirect/apim/${gateway.name}'
+      grantTypes: {
+        authorizationCode: {
+          tenantId: tenant().tenantId
+          clientId: foundryClientId
+          clientSecret: foundryClientSecret
+          resourceUri: 'api://${foundryApplicationId}'
+        }
+      }
+    }
+  }
+}
+
+resource foundrySecret 'Microsoft.ApiManagement/service/namedValues@2024-05-01' = if (delegated) {
+  parent: gateway
+  name: 'ahp-foundry-secret'
+  properties: {
+    displayName: 'ahp-foundry-secret'
+    secret: true
+    keyVault: { secretIdentifier: foundrySecretId }
+  }
+}
+
 // ARM checks accessPolicies/write, but rejects that literal in custom roles.
 // The catalog's permission/write failed authorization in DEV. Keep the child-write
-// wildcard scoped to the dedicated Git provider through the enrollment assignment.
+// wildcard scoped to each dedicated provider through its enrollment assignment.
 resource connectionRole 'Microsoft.Authorization/roleDefinitions@2022-04-01' = {
   name: guid(gateway.id, 'remote-ahp-connections')
   properties: {
@@ -114,6 +235,16 @@ resource connectionRole 'Microsoft.Authorization/roleDefinitions@2022-04-01' = {
 resource enrollment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   name: guid(git.id, gateway.id, connectionRole.name)
   scope: git
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', connectionRole.name)
+    principalId: gateway.identity.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+resource foundryEnrollment 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (delegated) {
+  name: guid(foundryProvider.id, gateway.id, connectionRole.name)
+  scope: foundryProvider
   properties: {
     roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', connectionRole.name)
     principalId: gateway.identity.principalId
@@ -155,14 +286,21 @@ var settings = {
   'ahp-proxy-id': proxy.id
   'ahp-proxy-client': proxy.properties.clientId
   'ahp-proxy-oid': proxy.properties.principalId
+  'ahp-foundry-account': ready ? (enabled ? foundryAccount : 'none') : fail('Verify the Foundry account, subdomain and OpenAI deployment.')
+  'ahp-foundry-deployment': enabled ? foundryDeployment : 'none'
+  'ahp-foundry-ids': exact && length(encoded) <= 4096 ? encoded : fail('Check attached identities and the APIM named value size limit.')
+  'ahp-foundry-app': delegated ? foundryApplicationId : 'none'
+  'ahp-foundry-client': delegated ? foundryClientId : 'none'
+  'ahp-foundry-revision': delegated ? uniqueString(tenant().tenantId, foundryApplicationId, foundryClientId, foundryAccount, foundryDeployment) : (enabled ? uniqueString(encoded, foundryAccount, foundryDeployment) : 'none')
   'ahp-hook-api': checkedId(webhookAppId)
   'ahp-hook-url': '${platformUrl}/enterprise-hooks/git'
+  'ahp-inference-url': '${platformUrl}/enterprise-hooks/foundry'
   'ahp-apim': gateway.id
   'ahp-apim-oid': gateway.identity.principalId
   'ahp-login-host': 'logic-apis-${serviceRegion}.consent.azure-apim.net'
 }
 
-// Do not put any secret, token or developer-owned connection in a named value.
+// These settings are public configuration. Keep user credentials and tokens out of all named values.
 resource values 'Microsoft.ApiManagement/service/namedValues@2024-05-01' = [for key in [
   'ahp-tenant'
   'ahp-api'
@@ -181,8 +319,15 @@ resource values 'Microsoft.ApiManagement/service/namedValues@2024-05-01' = [for 
   'ahp-proxy-id'
   'ahp-proxy-client'
   'ahp-proxy-oid'
+  'ahp-foundry-account'
+  'ahp-foundry-deployment'
+  'ahp-foundry-ids'
+  'ahp-foundry-app'
+  'ahp-foundry-client'
+  'ahp-foundry-revision'
   'ahp-hook-api'
   'ahp-hook-url'
+  'ahp-inference-url'
   'ahp-apim'
   'ahp-apim-oid'
   'ahp-login-host'
@@ -209,17 +354,24 @@ resource enterprise 'Microsoft.ApiManagement/service/apis@2024-05-01' = {
 }
 
 // The checked-in policy expressions are XML-escaped, including logical operators and generics.
+// The same readback checks guard provisioning and every Git webhook. A failed predicate
+// rejects setup (true) or returns an empty owner to the Git decision ("").
+var identityCheck = loadTextContent('policies/verify-identities.inc')
+var inferenceCheck = loadTextContent('policies/verify-foundry.inc')
+// Strip indentation to stay inside the 16 KiB Consumption limit. Keep line breaks.
+func assemble(xml string, identities string, inference string, deny string) string => replace(replace(replace(replace(xml, '__VERIFY_IDENTITIES__', identities), '__VERIFY_FOUNDRY__', inference), '__DENY__', deny), '    ', '')
+var workspacePolicy = replace(loadTextContent('policies/common.xml'), '__WORKSPACE__', loadTextContent('policies/workspace.xml'))
 resource common 'Microsoft.ApiManagement/service/apis/policies@2024-05-01' = {
   parent: enterprise
   name: 'policy'
   properties: {
     format: 'xml'
-    value: replace(loadTextContent('policies/common.xml'), '__WORKSPACE__', loadTextContent('policies/workspace.xml'))
+    value: assemble(workspacePolicy, identityCheck, inferenceCheck, 'true')
   }
   dependsOn: [values]
 }
 
-var operations = [
+var operations = concat([
   { id: 'profile', method: 'GET', url: '/profile' }
   { id: 'create', method: 'POST', url: '/sandboxes' }
   { id: 'recover', method: 'GET', url: '/requests/{requestId}' }
@@ -234,7 +386,11 @@ var operations = [
   { id: 'git-status', method: 'GET', url: '/git' }
   { id: 'git-login', method: 'POST', url: '/git/login' }
   { id: 'git-confirm', method: 'POST', url: '/git/confirm' }
-]
+], delegated ? [
+  { id: 'foundry-status', method: 'GET', url: '/foundry' }
+  { id: 'foundry-login', method: 'POST', url: '/foundry/login' }
+  { id: 'foundry-confirm', method: 'POST', url: '/foundry/confirm' }
+] : [])
 
 resource management 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' = [for operation in operations: {
   parent: enterprise
@@ -254,16 +410,19 @@ resource management 'Microsoft.ApiManagement/service/apis/operations@2024-05-01'
 
 var verify = loadTextContent('policies/verify-git.xml')
 var enrollmentPolicy = replace(loadTextContent('policies/connection.xml'), '__VERIFY_GIT__', verify)
-var provisioningPolicy = loadTextContent('policies/sandbox.xml')
+var delegationCheck = loadTextContent('policies/verify-delegation.inc')
+var foundryConnection = replace(replace(replace(loadTextContent('policies/connection.xml'), 'remote-ahp-git', 'remote-ahp-foundry'), 'git-', 'foundry-'), 'gitVerified', 'foundryVerified')
+var foundryEnrollmentPolicy = replace(foundryConnection, '__VERIFY_GIT__', delegationCheck)
+var provisioningPolicy = assemble(loadTextContent('policies/sandbox.xml'), identityCheck, inferenceCheck, 'true')
 
 resource checks 'Microsoft.ApiManagement/service/apis/operations/policies@2024-05-01' = [for (op,i) in operations: {
   parent: management[i]
   name: 'policy'
   properties: {
     format: 'xml'
-    value: startsWith(op.id, 'git-') ? enrollmentPolicy : provisioningPolicy
+    value: startsWith(op.id, 'git-') ? enrollmentPolicy : (startsWith(op.id, 'foundry-') ? foundryEnrollmentPolicy : provisioningPolicy)
   }
-  dependsOn: [enrollment, provisioner]
+  dependsOn: [enrollment, foundryEnrollment, foundrySecret, provisioner]
 }]
 
 resource hooks 'Microsoft.ApiManagement/service/apis@2024-05-01' = {
@@ -291,14 +450,37 @@ resource webhook 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' = 
   }
 }
 
+var hookPolicy = replace(loadTextContent('policies/webhook.xml'), '__VERIFY_GIT__', verify)
 resource decision 'Microsoft.ApiManagement/service/apis/operations/policies@2024-05-01' = {
   parent: webhook
   name: 'policy'
   properties: {
     format: 'xml'
-    value: replace(loadTextContent('policies/webhook.xml'), '__VERIFY_GIT__', verify)
+    value: assemble(hookPolicy, identityCheck, inferenceCheck, '""')
   }
   dependsOn: [values, enrollment, provisioner]
+}
+
+resource inference 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' = if (delegated) {
+  parent: hooks
+  name: 'inference'
+  properties: {
+    displayName: 'Authorize a delegated Foundry request'
+    method: 'POST'
+    urlTemplate: '/foundry'
+    templateParameters: []
+  }
+}
+
+var inferencePolicy = replace(loadTextContent('policies/inference.xml'), '__VERIFY_DELEGATION__', delegationCheck)
+resource inferenceDecision 'Microsoft.ApiManagement/service/apis/operations/policies@2024-05-01' = if (delegated) {
+  parent: inference
+  name: 'policy'
+  properties: {
+    format: 'xml'
+    value: assemble(inferencePolicy, identityCheck, inferenceCheck, '""')
+  }
+  dependsOn: [values, foundryEnrollment, foundrySecret, provisioner]
 }
 
 output endpoint string = '${platformUrl}/enterprise'

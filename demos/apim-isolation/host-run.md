@@ -2,7 +2,7 @@
 
 This lab creates billable resources, uses public authenticated HTTPS endpoints and requires permission to register single-tenant Entra APIs and assign group-scoped roles. Run it in a new disposable group. It supports only the built-in synthetic Git fixture. Do not supply a private repository URL, PAT, Azure DevOps token or real project data.
 
-Use Bash, Azure CLI, Node 24, macOS and VS Code Stable. Start in the repository root. The desktop harness expects the 0.10.0 Marketplace package and the compiled provisioning library. Run `bash scripts/install.sh` on a fresh checkout and `bash scripts/check.sh` to build and check the package. For an offline smoke test run `node demos/apim-isolation/editor.cjs --offline` and `node --test demos/apim-isolation/*.test.mts`.
+Use Bash, Azure CLI, Node 24, macOS and VS Code Stable. Start in the repository root. The desktop harness expects the Marketplace package built from this checkout and the compiled provisioning library. Run `bash scripts/install.sh` on a fresh checkout and `bash scripts/check.sh` to build and check the package. For an offline smoke test run `node demos/apim-isolation/editor.cts --offline` and `node --test demos/apim-isolation/*.test.mts`.
 
 ## 1. Prepare an isolated group and disk
 

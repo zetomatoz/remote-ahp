@@ -2,7 +2,7 @@
   "name": "remote-ahp",
   "displayName": "Remote - AHP",
   "description": "Connect VS Code Agents to remote workspaces on your own infrastructure over AHP. No SSH or separate CLI required.",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "publisher": "zetomatoz",
   "license": "MIT",
   "repository": {
@@ -115,7 +115,7 @@
           "type": "string",
           "scope": "machine",
           "default": "",
-          "description": "Application ID of the Managed Mode provisioning API that exposes Sandbox.Use. Use the GUID supplied by your platform team."
+          "description": "Application ID of the Managed Mode provisioning API that exposes Sandbox.Use. Your platform team supplies this GUID. The gateway selects any separate application for delegated Foundry access."
         },
         "remoteAhp.sandboxes.managed.tenantId": {
           "type": "string",
@@ -159,14 +159,14 @@
           "scope": "machine",
           "default": "",
           "order": 2,
-          "description": "Optional Foundry account name for the default group. The default deployment is gpt-5-nano. A sandbox profile can select another deployment."
+          "description": "Direct Mode only. Optional Foundry account name for the default group. The default deployment is gpt-5-nano. A sandbox profile can select another deployment."
         },
         "remoteAhp.sandboxes.aca.managedIdentity": {
           "type": "string",
           "scope": "machine",
           "default": "",
           "order": 3,
-          "description": "Name or full resource ID of a managed identity attached to the default group for Foundry. Set this and the Foundry account to skip both model prompts. Leave empty to choose during creation."
+          "description": "Direct Mode only. Name or full resource ID of a managed identity attached to the default group for Foundry. Set this and the Foundry account to skip both model prompts. Leave empty to choose during creation."
         },
         "remoteAhp.sandboxes.aca.vnetConnection": {
           "type": "string",
@@ -225,15 +225,16 @@
     }
   },
   "scripts": {
-    "build": "npm --prefix ../../packages/remote-ahp run build && npm --prefix ../../packages/aca-provisioning run build && tsc --noEmit && node build.cjs",
-    "test": "npm run build && node --test test/*.test.cjs",
+    "build": "npm --prefix ../../packages/remote-ahp run build && npm --prefix ../../packages/aca-provisioning run build && tsc --noEmit && node build.cts",
+    "test": "npm run build && node --test test/*.test.cts",
     "vscode:prepublish": "npm run build",
-    "package": "npm run build && node package.cjs",
-    "test:vsix": "node test-vsix.cjs",
-    "test:insiders": "node test/smoke-insiders.cjs"
+    "package": "npm run build && node package.cts",
+    "test:vsix": "node test-vsix.cts",
+    "test:insiders": "node test/smoke-insiders.cts"
   },
   "files": [
     "out/extension.js",
+    "out/registry.js",
     "out/sandboxes/aca.js",
     "out/sandboxes/managed.js",
     "out/sandboxes/ingress.js",

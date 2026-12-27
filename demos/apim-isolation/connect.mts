@@ -44,7 +44,7 @@ if (action === 'remove') {
     });
     console.log('Verified Entra ingress and owner. Starting VS Code.');
     await pause(5000);
-    const editor = spawnSync(process.execPath, [fileURLToPath(new URL('editor.cjs', import.meta.url))], {
+    const editor = spawnSync(process.execPath, [fileURLToPath(new URL('editor.cts', import.meta.url))], {
         input: JSON.stringify({ assignment: destination, key }),
         stdio: ['pipe', 'inherit', 'inherit'],
         timeout: 420000

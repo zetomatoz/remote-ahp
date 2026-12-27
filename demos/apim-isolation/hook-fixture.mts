@@ -1,3 +1,4 @@
+import { fixtureSource } from './fixture-source.mts';
 // Operator for the direct Smart HTTP fixture. This group has no identity, egress
 // or credential store dependency. It must be separate from the Git client group.
 import { strict as assert } from 'node:assert';
@@ -125,11 +126,11 @@ async function exec(command: string) {
 async function prepare() {
     await waitFor(running);
     assert.equal((await vm('/ports')).ports.length, 0);
-    for (const file of ['hook-server.mjs', 'git-server.mjs', 'verifier.json']) {
+    for (const file of ['hook-server.mjs', 'git-server.mjs', 'verifier.json'] as const) {
         const data =
             file === 'verifier.json'
                 ? JSON.stringify(settings)
-                : readFileSync(new URL(file, import.meta.url));
+                : Buffer.from(fixtureSource(file));
         const compressed = gzipSync(data).toString('base64');
         await exec(`umask 077
 printf '%s' '${compressed}' | base64 -d | gzip -d > /opt/${file}

@@ -1,6 +1,6 @@
 # Architecture
 
-[Open the animated walkthrough](https://zetomatoz.github.io/remote-ahp/) to compare Managed and Direct Mode, trace a private Git request and try disconnecting during a Git grant. You can also open [the local copy](interactive/index.html) in a browser from your checkout. The simulation uses no Azure credentials.
+[Open the animated walkthrough](https://zetomatoz.github.io/remote-ahp/) to compare Managed and Direct Mode, trace a private Git request and try disconnecting during a Git grant. For a local copy, run `node docs/interactive/export.mts` with Node 24 and open `dist/remote-ahp-guide.html`. The simulation uses no Azure credentials.
 
 [Why a bridge?](#why-a-bridge) · [Client integration](#integrating-an-ahp-client) · [Authentication](#authentication) · [Local token security](#local-token-security) · [VS Code example](#vs-code-example) · [Extension builds](#how-one-codebase-produces-two-extensions) · [Sandbox providers](#sandbox-providers) · [Managed Mode](#managed-mode) · [Direct Mode](#direct-mode) · [Private Azure Repos](#private-azure-repos-checkout) · [Private networking](#private-networking) · [C4 diagrams](#system-overview) · [Code walkthrough](#first-code-walkthrough)
 
@@ -257,10 +257,10 @@ flowchart TB
     shared("Shared TypeScript project · extensions/vscode<br/>client.ts + @remote-ahp/core")
     shared --> stable["extension.ts<br/>Temporary Agents profile"]
     shared --> insiders["insiders.ts<br/>In-memory registration"]
-    stable -->|build.cjs| stableJS["out/extension.js"]
-    insiders -->|build.cjs| insidersJS["out/insiders.js"]
-    stableJS -->|package.cjs| stableVSIX["Stable VSIX<br/>zetomatoz.remote-ahp"]
-    insidersJS -->|package.cjs| insidersVSIX["Insiders VSIX<br/>zetomatoz.remote-ahp-insiders"]
+    stable -->|build.cts| stableJS["out/extension.js"]
+    insiders -->|build.cts| insidersJS["out/insiders.js"]
+    stableJS -->|package.cts| stableVSIX["Stable VSIX<br/>zetomatoz.remote-ahp"]
+    insidersJS -->|package.cts| insidersVSIX["Insiders VSIX<br/>zetomatoz.remote-ahp-insiders"]
     stableVSIX -->|vscode-vX.Y.Z| marketplace(["VS Code Marketplace"])
     insidersVSIX -->|vscode-insiders-vX.Y.Z| github(["GitHub prerelease"])
     classDef common fill:#f1f5f9,stroke:#64748b,color:#0f172a
@@ -273,8 +273,8 @@ flowchart TB
 
 <!-- When changing this diagram, export this Mermaid block to ../extensions/vscode/media/extension-editions.png for the Marketplace README. -->
 
-1. **Build.** Run `npm --prefix extensions/vscode run package` from the repository root [after setup](../extensions/vscode/docs/setup.md#build-from-source). [`build.cjs`](../extensions/vscode/build.cjs) bundles [`extension.ts`](../extensions/vscode/src/extension.ts) and [`insiders.ts`](../extensions/vscode/src/insiders.ts) separately. Both packages include the same ACA adapter as a separate module that loads only for sandbox management.
-2. **Package.** [`package.cjs`](../extensions/vscode/package.cjs) uses [`package.json`](../extensions/vscode/package.json) for stable and derives the Insiders manifest with its own ID, command prefix and `remoteAgentHost` proposal. It places the selected bundle at `out/extension.js` inside each VSIX and uses [`README.md`](../extensions/vscode/README.md) for stable or [`docs/insiders.md`](../extensions/vscode/docs/insiders.md) for Insiders.
+1. **Build.** Run `npm --prefix extensions/vscode run package` from the repository root [after setup](../extensions/vscode/docs/setup.md#build-from-source). [`build.cts`](../extensions/vscode/build.cts) bundles [`extension.ts`](../extensions/vscode/src/extension.ts) and [`insiders.ts`](../extensions/vscode/src/insiders.ts) separately. Both packages include the same lightweight provider registry at `out/registry.js`. The ACA and Managed adapters load separately on demand.
+2. **Package.** [`package.cts`](../extensions/vscode/package.cts) uses [`package.json`](../extensions/vscode/package.json) for stable and derives the Insiders manifest with its own ID, command prefix and `remoteAgentHost` proposal. It places the selected bundle at `out/extension.js` inside each VSIX and uses [`README.md`](../extensions/vscode/README.md) for stable or [`docs/insiders.md`](../extensions/vscode/docs/insiders.md) for Insiders.
 3. **Distribute.** [Desktop clients CI](../.github/workflows/clients.yml) tests both packages. The [Marketplace workflow](../.github/workflows/marketplace.yml) publishes `dist/remote-ahp-X.Y.Z.vsix`. The [Insiders workflow](../.github/workflows/insiders.yml) attaches `dist/remote-ahp-insiders-X.Y.Z.vsix` to a GitHub prerelease. Each workflow verifies the selected package against its release tag.
 
 **Why separate releases?** Microsoft [advises against publishing extensions that use proposed APIs on the Marketplace](https://code.visualstudio.com/api/advanced-topics/using-proposed-api#sharing-extensions-using-the-proposed-api). Only the Insiders package includes [in-memory registration](#can-vs-code-agents-keep-the-token-out-of-settings), which requires an explicit opt-in.
@@ -424,18 +424,20 @@ flowchart TB
 
 **Selection in VS Code.** Starting in 0.12.0, Managed Mode is the default. With neither a gateway nor an explicit mode configured, the developer can opt into Direct for one setup if allowed. An explicit Managed preference requires a gateway. Invalid configuration, failed sign-in, denial, cancellation or an unavailable gateway stops setup. No automatic retry uses different permissions. See [settings and 0.11.x migration](../extensions/vscode/docs/sandboxes.md#how-the-mode-is-selected).
 
+**Provider development in this checkout.** A trusted provider can select an empty workspace from a verified profile. The [empty plan](../packages/sandboxes/README.md#choosing-checkout-from-an-approved-profile) needs only the gateway and sandbox lifecycle. The picker omits Git actions for that workspace. Approval, ownership checks, recovery and host key verification still apply. The Azure flow above continues to require Git. Only tests register the local example provider.
+
 The [shared TypeScript library](../packages/sandboxes/src/index.ts) separates four responsibilities for Managed Mode. The [Azure adapter](../packages/aca-provisioning/src/managed.ts) implements them together. They are code interfaces, so adopting them requires no additional Remote AHP service.
 
-| Interface | What another provider must implement | Azure Managed implementation |
+| Interface | Responsibility | Azure Managed implementation |
 | --- | --- | --- |
 | `ProvisioningGateway` | Identify the caller and return the approved plan | APIM checks the delegated identity and returns the allowed image, group and repository. |
-| `CredentialProvider` | Check the developer’s personal connection and handle consent | APIM Credential Manager stores and renews delegated Azure DevOps credentials. The editor sees connection status and consent instructions. |
-| `SandboxProvider` | Create, wait for readiness, check out the workspace, start the host and remove the sandbox | APIM uses its system identity to operate on a dedicated ACA group. |
-| `EgressProvider` | Open and close a bounded repository grant | The ACA proxy calls the APIM webhook before attaching a token to an allowed Git request. |
+| `CredentialProvider` | Check each required personal connection and handle consent | APIM Credential Manager renews the Azure DevOps connection and, when configured, a separate connection for delegated inference. The editor sees status and consent instructions. |
+| `SandboxProvider` | Create, wait for readiness, check out the repository when required, start the host and remove the sandbox | APIM uses its system identity to operate on a dedicated ACA group. |
+| `EgressProvider` | Open and close a bounded repository grant for Git plans | The ACA proxy calls the APIM webhook before attaching a token to an allowed Git request. |
 
 **How do the parts fit together?** The Azure adapter’s `azureManagedProviders` factory supplies the four implementations to `ManagedProvisioner`. The shared provisioner verifies the approved plan and connection, saves a recovery checkpoint before creation and records the returned sandbox ID. It opens read access only for checkout, closes it before starting Agent Host and saves the key only after verification. Failure triggers cleanup. An unresolved create retains the recovery record for reconciliation.
 
-**What would changing providers involve?** A team could keep ACA and replace credential management by implementing the connection and consent contract and updating the trusted egress service to use the replacement. It must still verify that the connection belongs to this sandbox’s owner and deny access when verification fails. Adding a different sandbox platform also requires a trusted client adapter, destination checks and support for its authentication handshake. Both VS Code editions use a [registry of bundled adapters](../extensions/vscode/src/sandboxAdapters.ts) that loads implementation code on demand. Azure is the only platform shipped in 0.12.0. A project file cannot load a provider or redirect credentials.
+**What would changing providers involve?** A team could keep ACA and replace credential management by implementing the connection and consent contract and updating the trusted egress service to use the replacement. It must still verify that the connection belongs to this sandbox’s owner and deny access when verification fails. Adding a different sandbox platform also requires a trusted client adapter, destination checks and support for its authentication handshake. Both VS Code editions use a [registry of bundled adapters](../extensions/vscode/src/sandboxAdapters.ts) that loads implementation code on demand. Azure is the only platform shipped in 0.13.0. A project file cannot load a provider or redirect credentials.
 
 ### Managed Mode
 
@@ -458,7 +460,32 @@ flowchart TB
 
 **How does Git run after the laptop disconnects?** During a short grant the ACA egress proxy asks an [APIM webhook](../infra/enterprise/policies/webhook.xml) to authorize each matching HTTP request. The webhook checks the live grant and verifies that the Credential Manager connection belongs to the owner. The proxy injects the delegated bearer on the way to Azure Repos. Repository bytes flow directly through ACA. The guest gets no reusable token, but any process there can use the allowed access until expiry or revocation. The [operator guide](enterprise.md#how-it-works) explains refresh and offboarding.
 
-**Where is the dev container?** The prebuilt Managed image runs the tools directly in the sandbox. The Docker container, project discovery and optional model registration described below apply to Direct Mode. The choice of provisioning mode does not change the [local loopback token](#where-the-local-token-is-exposed) or the [Insiders registration option](#can-vs-code-agents-keep-the-token-out-of-settings).
+**Where is the dev container?** The prebuilt Managed image runs the tools directly in the sandbox. Direct Mode adds the Docker container and project discovery. Both modes can use the same [model registration](connect.md#foundry). The choice of provisioning mode does not change the [local loopback token](#where-the-local-token-is-exposed) or the [Insiders registration option](#can-vs-code-agents-keep-the-token-out-of-settings).
+
+#### Copilot CLI and Foundry in Managed Mode
+
+Starting with **0.13.0**, either VS Code edition can register the approved model with Agent Host. The platform can offer Git alone, [delegated inference](delegated-inference.md) as the developer, or a [dedicated managed identity](managed-foundry.md#dedicated-managed-identities) for each approved owner.
+
+**Example with delegated inference on Azure.** The developer signs in to Microsoft for model access separately from Git. When Copilot CLI sends a prompt, ACA asks the platform for permission. The prompt and response travel between the sandbox and Foundry through ACA. APIM receives the sandbox ID and destination and returns a decision to the proxy.
+
+```mermaid
+flowchart TB
+    editor["VS Code · either edition"] -->|"Register approved model on connect and reconnect"| host["Agent Host"]
+    host --> cli["Copilot CLI in the sandbox"]
+    cli -->|"Responses POST"| proxy["ACA egress proxy"]
+    proxy -.->|"1 · Identify sandbox and destination"| apim["APIM checks live owner, image and egress policy"]
+    apim -->|"2 · Get current platform token"| cm["Credential Manager · personal Foundry connection"]
+    cm -->|"3 · APIM verifies tenant, client, scope and owner"| exchange["Entra on-behalf-of exchange"]
+    exchange -.->|"4 · APIM instructs ACA to replace credentials"| proxy
+    proxy -->|"5 · Forward request with developer token"| model["Foundry"]
+    model -->|"Developer object ID and token counts when available"| logs["Azure Monitor"]
+```
+
+**What happens after expiry?** Before forwarding an interactive turn in a delegated workspace, the bundled bridge waits for a [credential check](delegated-inference.md#checking-credentials-before-a-turn) supplied by the editor. This gives the platform time to renew the developer’s connection before the ten-second ACA webhook begins. Only the status check and token exchange can retry. A model request is never replayed by the bridge. Autonomous requests during a long-running turn have no editor preflight.
+
+**What changes with managed identity?** ACA obtains the assigned workload token directly. There is no model sign-in or model webhook. The Git webhook remains independent in both cases. Closing Git access leaves model access available to **every process in the sandbox**. The egress rule checks the account, method and path. The deployment name is in the body, so limit the models the identity can call on that account.
+
+**Can we see usage by developer?** The [delegated report](delegated-usage.md) groups diagnostics by the developer’s Entra object ID and deployment. The [managed identity report](managed-foundry.md#report-token-usage-by-developer) maps each workload principal back to a sandbox owner. Both can include autonomous requests. Neither identifies who typed a prompt. Preserve incomplete and unattributed rows.
 
 ### Direct Mode
 
@@ -698,9 +725,9 @@ Keep gateway destinations and token audiences bound to trusted configuration. Th
 
 ## First code walkthrough
 
-1. Read the [echo tests](../packages/remote-ahp/test/bridge.test.cjs) for a small client, local listener and upstream server. Compare the direct token and bearer modes.
+1. Read the [echo tests](../packages/remote-ahp/test/bridge.test.cts) for a small client, local listener and upstream server. Compare the direct token and bearer modes.
 2. In the VS Code extension, follow [workspace import](../extensions/vscode/src/importWorkspace.ts), [Microsoft sign-in](../extensions/vscode/src/authentication.ts) and [Azure CLI authentication](../extensions/vscode/src/azureCli.ts). An alias selects a destination. The host key is bound to its resolved sandbox, hostname and address.
-3. Compare the [Marketplace launcher](../extensions/vscode/src/extension.ts) and [Insiders registration](../extensions/vscode/src/insiders.ts). Trace [the extension test](../extensions/vscode/test/extension.test.cjs) through disconnect, key-file deletion, a fresh activation and a changed map.
+3. Compare the [Marketplace launcher](../extensions/vscode/src/extension.ts) and [Insiders registration](../extensions/vscode/src/insiders.ts). Trace [the extension test](../extensions/vscode/test/extension.test.cts) through disconnect, key-file deletion, a fresh activation and a changed map.
 4. Follow [Sandboxes](../extensions/vscode/src/sandboxes.ts) into the [Managed adapter](../extensions/vscode/src/sandboxes/managed.ts) and [shared provider contracts](../packages/sandboxes/src/index.ts). Compare the [Direct adapter](../extensions/vscode/src/sandboxes/aca.ts) and [ACA workspace setup](../packages/aca-provisioning/src/workspace.ts). The editor stores the key in Secret Storage. The [demo operator](../demos/vscode-aca/src/demo.ts) hands it off through a protected file.
 5. For inference, inspect [model registration](../packages/remote-ahp/src/registration.ts). Its contributor socket has a different lifetime from each client connection.
 

@@ -15,9 +15,9 @@
   },
   "scripts": {
     "build": "tsc",
-    "test": "npm run build && node --test test/*.test.cjs",
+    "test": "npm run build && node --test test/*.test.cts",
     "prepack": "npm run build && node -e \"require('node:fs').chmodSync('dist/cli.js', 0o755)\"",
-    "test:standalone": "npm run build && node --test test/standalone.cjs"
+    "test:standalone": "npm run build && node --test test/standalone.cts"
   },
   "dependencies": {
     "@azure/identity": "^4.14.1",

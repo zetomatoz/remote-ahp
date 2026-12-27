@@ -1,0 +1,141 @@
+<policies>
+    <inbound>
+        <base />
+        <!-- Only the ACA proxy can request a decision. Every sandbox in this group
+             must be denied access to that managed identity, including at create. -->
+        <validate-azure-ad-token tenant-id="{{ahp-tenant}}" failed-validation-httpcode="401">
+            <client-application-ids><application-id>{{ahp-proxy-client}}</application-id></client-application-ids>
+            <audiences><audience>api://{{ahp-hook-api}}</audience></audiences>
+            <required-claims>
+                <claim name="tid"><value>{{ahp-tenant}}</value></claim>
+                <claim name="oid"><value>{{ahp-proxy-oid}}</value></claim>
+            </required-claims>
+        </validate-azure-ad-token>
+        <set-variable name="inferenceMap" value="{{ahp-foundry-ids}}" />
+        <set-variable name="sandboxId" value='@{
+            if ("{{ahp-foundry-app}}" == "none" || context.Request.Method != "POST" || context.Request.Url.Query.Count != 0) { return ""; }
+            var h = context.Request.Body.As&lt;JObject&gt;();
+            var r = (JObject)h["request"];
+            var sid = (string)h["sandboxId"] ?? "";
+            if (!String.Equals((string)h["armSandboxGroupResourceId"], "{{ahp-group}}", StringComparison.OrdinalIgnoreCase)
+                || !Regex.IsMatch(sid, @"\A[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}\z")
+                || r == null || (string)r["protocol"] != "http" || (string)r["scheme"] != "https"
+                || (string)r["host"] != "{{ahp-foundry-account}}.services.ai.azure.com"
+                || (r["port"] != null &amp;&amp; (int?)r["port"] != 443)
+                || (string)r["method"] != "POST" || (string)r["path"] != "/openai/v1/responses") { return ""; }
+            return sid;
+        }' />
+        <choose>
+            <when condition='@(!String.IsNullOrEmpty((string)context.Variables["sandboxId"]))'>
+                <!-- The operation URL is not evidence of a grant. Check the live sandbox and its full egress policy. -->
+                <send-request mode="new" response-variable-name="sandbox" timeout="3" ignore-error="false">
+                    <set-url>@("{{ahp-endpoint}}/sandboxes/" + (string)context.Variables["sandboxId"] + "?api-version=2026-09-01-preview")</set-url>
+                    <set-method>GET</set-method>
+                    <authentication-managed-identity resource="https://management.azuredevcompute.io" />
+                </send-request>
+                <set-variable name="owner" value='@{
+                    var result = (IResponse)context.Variables["sandbox"];
+                    if (result.StatusCode != 200) { return ""; }
+                    var vm = result.Body.As&lt;JObject&gt;();
+                    if ((string)vm["id"] != (string)context.Variables["sandboxId"]
+                        || (string)vm["state"] != "Running"
+                        || (string)vm["labels"]["tenant"] != "{{ahp-tenant}}"
+                        || (string)vm["labels"]["remote-ahp"] != "enterprise-v1"
+                        || !Regex.IsMatch((string)vm["labels"]["request"] ?? "", @"\A[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}\z")
+                        || (string)vm["sourcesRef"]["diskImage"]["id"] != "{{ahp-disk}}"
+                        || (bool?)vm["sourcesRef"]["diskImage"]["isPublic"] == true) { return ""; }
+                    __VERIFY_IDENTITIES__
+                    var raw = vm["egressPolicy"];
+                    var policy = raw["http"] ?? raw;
+                    if (raw["http"] != null) {
+                        foreach (var field in new string[] {"defaultAction","defaultForward","trafficInspection","enforcementMode","hostRules","rules"}) {
+                            if (raw[field] != null &amp;&amp; !JToken.DeepEquals(raw[field],policy[field])) { return ""; }
+                        }
+                    }
+                    var rules = (JArray)policy["rules"];
+                    var repo = new Uri("{{ahp-repository}}").AbsolutePath;
+                    if (((JArray)raw["validationWarnings"])?.Count &gt; 0) { return ""; }
+                    foreach (var section in new string[] {"transportRules","tds","postgres"}) {
+                        var other = raw[section];
+                        if (other != null &amp;&amp; ((string)other["defaultAction"] != "Deny"
+                            || ((JArray)other["rules"])?.Count &gt; 0)) { return ""; }
+                    }
+                    if ((string)policy["defaultAction"] != "Deny" || policy["defaultForward"] != null
+                        || ((string)policy["trafficInspection"] ?? "Full") != "Full"
+                        || ((string)policy["enforcementMode"] ?? "Enforced") != "Enforced"
+                        || ((JArray)policy["hostRules"])?.Count &gt; 0) { return ""; }
+                    var count = rules.Count - 1;
+                    if (count != 0 &amp;&amp; count != 2 &amp;&amp; count != 3) { return ""; }
+                    var inferenceId = "delegated/{{ahp-foundry-app}}";
+                    __VERIFY_FOUNDRY__
+                    var endpoint = count == 0 ? "" : (string)rules[0]["hookRef"]["endpoint"];
+                    if (count &gt; 0) {
+                        var prefix = "{{ahp-hook-url}}/" + (count == 3 ? "write" : "read") + "/";
+                        if (!endpoint.StartsWith(prefix, StringComparison.Ordinal)
+                            || !Regex.IsMatch(endpoint.Substring(prefix.Length), @"\A[1-9][0-9]{9}\z")) { return ""; }
+                    }
+                    for (int i = 0; i &lt; count; ++i) {
+                        var op = i == 0 ? "info/refs" : i == 1 ? "git-upload-pack" : "git-receive-pack";
+                        var rule = rules[i];
+                        var match = rule["match"];
+                        var hook = rule["hookRef"];
+                        if ((string)rule["name"] != "repo-" + op.Replace("/", "-")
+                            || rule["action"] != null || ((JArray)rule["proxyActions"])?.Count &gt; 0
+                            || (string)match["host"] != "dev.azure.com" || (string)match["scheme"] != "https"
+                            || (string)match["path"] != repo + "/" + op || (bool?)match["normalizePath"] == false
+                            || ((JArray)match["methods"]).Count != 1
+                            || (string)match["methods"][0] != (i == 0 ? "GET" : "POST")
+                            || (string)hook["endpoint"] != endpoint || (string)hook["failBehavior"] != "Deny"
+                            || (int?)hook["timeoutMs"] != 5000
+                            || ((string)hook["routingMode"] ?? "Default") != ("{{ahp-vnet}}" == "none" ? "Default" : "Vnet")
+                            || ((JArray)hook["requestHeaders"])?.Count &gt; 0
+                            || ((JArray)hook["authHeaders"]).Count != 1) { return ""; }
+                        var header = hook["authHeaders"][0];
+                        var mi = header["valueRef"]["managedIdentityRef"];
+                        if (!String.Equals((string)header["name"], "Authorization", StringComparison.OrdinalIgnoreCase)
+                            || (string)header["operation"] != "Set" || header["value"] != null
+                            || header["valueRef"]["secretRef"] != null || (string)mi["type"] != "UserAssigned"
+                            || !String.Equals((string)mi["identityResourceId"], "{{ahp-proxy-id}}", StringComparison.OrdinalIgnoreCase)
+                            || (string)mi["resource"] != "api://{{ahp-hook-api}}" || (string)mi["format"] != "Bearer {value}") { return ""; }
+                    }
+                    return (string)vm["labels"]["owner"] ?? "";
+                }' />
+                __VERIFY_DELEGATION__
+                <choose>
+                    <when condition='@(context.Variables.GetValueOrDefault&lt;bool&gt;("foundryVerified", false))'>
+                        <return-response>
+                            <set-status code="200" reason="Transform" />
+                            <set-header name="Cache-Control" exists-action="override"><value>no-store</value></set-header>
+                            <set-header name="Content-Type" exists-action="override"><value>application/json</value></set-header>
+                            <set-body>@{
+                                var bearer = (string)((IResponse)context.Variables["exchange"]).Body.As&lt;JObject&gt;()["access_token"];
+                                var headers = new JArray(
+                                    new JObject(new JProperty("operation","Remove"),new JProperty("name","api-key")),
+                                    new JObject(new JProperty("operation","Set"),new JProperty("name","Authorization"),new JProperty("value","Bearer " + bearer)));
+                                return new JObject(new JProperty("cacheTtlSeconds", 0),
+                                    new JProperty("decision", new JObject(new JProperty("type","Transform"),
+                                        new JProperty("headers",headers)))).ToString(Newtonsoft.Json.Formatting.None);
+                            }</set-body>
+                        </return-response>
+                    </when>
+                </choose>
+            </when>
+        </choose>
+        <return-response>
+            <set-status code="200" reason="Denied" />
+            <set-header name="Cache-Control" exists-action="override"><value>no-store</value></set-header>
+            <set-header name="Content-Type" exists-action="override"><value>application/json</value></set-header>
+            <set-body>{"decision":{"type":"Deny"},"cacheTtlSeconds":0}</set-body>
+        </return-response>
+    </inbound>
+    <backend><base /></backend>
+    <outbound><base /></outbound>
+    <on-error>
+        <return-response>
+            <set-status code="200" reason="Denied" />
+            <set-header name="Cache-Control" exists-action="override"><value>no-store</value></set-header>
+            <set-header name="Content-Type" exists-action="override"><value>application/json</value></set-header>
+            <set-body>{"decision":{"type":"Deny"},"cacheTtlSeconds":0}</set-body>
+        </return-response>
+    </on-error>
+</policies>

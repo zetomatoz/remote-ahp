@@ -13,6 +13,11 @@ function check(value: unknown, message: string): asserts value {
     if (!value) throw new BuildError(message);
 }
 
+function checkIdentities(ids: readonly string[]) {
+    check(ids.length >= 1 && ids.length <= 9 && new Set(ids.map(id => id.toLowerCase())).size === ids.length,
+        'Use one webhook identity and up to eight dedicated Foundry identities.');
+}
+
 function az(...args: string[]) {
     return JSON.parse(execFileSync('az', [...args, '--only-show-errors', '-o', 'json'], {
         encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 30000
@@ -31,13 +36,15 @@ export function target(rg: string, group: string, run = az) {
     const region = source.location.toLowerCase().replaceAll(' ', '');
     check(source.id.toLowerCase() === id.toLowerCase() && /^[a-z][a-z0-9]{1,62}$/.test(region),
         'Unexpected group or region.');
-    const ids = Object.keys(source.identity?.userAssignedIdentities ?? {});
+    const identities = Object.keys(source.identity?.userAssignedIdentities ?? {});
     const prefix = base + '/providers/Microsoft.ManagedIdentity/userAssignedIdentities/';
-    check(source.identity?.type === 'UserAssigned' && ids.length === 1 &&
-        ids[0].toLowerCase().startsWith(prefix.toLowerCase()) && /^[\w-]{3,128}$/.test(ids[0].slice(prefix.length)),
-        'Use a dedicated group with a single webhook identity in the same resource group.');
+    // The builder never uses the webhook identity or any of the optional per-developer model identities.
+    checkIdentities(identities);
+    check(source.identity?.type === 'UserAssigned' &&
+        identities.every(id => id.toLowerCase().startsWith(prefix.toLowerCase()) && /^[a-z0-9][a-z0-9_-]{2,127}$/i.test(id.slice(prefix.length))),
+        'Use dedicated user-assigned identities in the same resource group.');
     const endpoint = 'https://management.' + region + '.azuredevcompute.io' + base + '/sandboxGroups/' + group;
-    return { endpoint, identity: ids[0], subscription: account.id as string };
+    return { endpoint, identities, subscription: account.id as string };
 }
 
 type Request = (path: string, method?: 'POST' | 'DELETE', payload?: object) => Promise<any>;
@@ -83,8 +90,10 @@ function verifyPolicy(response: any, allowed: string[]) {
             rule.action.type === 'Allow' && !rule.hookRef && !rule.proxyActions?.length)), 'Unexpected image builder egress.');
 }
 
-export async function build(aca: Request, identity: string, bundle: Awaited<ReturnType<typeof assets>>,
+export async function build(aca: Request, attached: readonly string[], bundle: Awaited<ReturnType<typeof assets>>,
     sleep = (ms: number) => pause(ms), log = console.log) {
+    const identities = [...attached];
+    checkIdentities(identities);
     async function waitFor(checkReady: () => Promise<boolean>) {
         for (let attempt = 0; attempt < 180; attempt++) {
             if (await checkReady()) return;
@@ -101,7 +110,7 @@ export async function build(aca: Request, identity: string, bundle: Awaited<Retu
         sourcesRef: { diskImage: { name: 'azure-dev', isPublic: true } },
         lifecycle: { autoSuspendPolicy: { enabled: false },
             autoDeletePolicy: { enabled: true, deleteIntervalInSeconds: 3600, trigger: 'AfterCreation' } },
-        identitySettings: [{ identity, lifecycle: 'None' }],
+        identitySettings: identities.map(identity => ({ identity, lifecycle: 'None' })),
         egressPolicy: { defaultAction: 'Deny', trafficInspection: 'Full', rules: [] }
     });
     const id = created.id;
@@ -115,8 +124,9 @@ export async function build(aca: Request, identity: string, bundle: Awaited<Retu
     function isolated(vm: any) {
         owned(vm);
         const settings = vm.identitySettings;
-        check(settings?.length === 1 && settings[0].identity.toLowerCase() === identity.toLowerCase() &&
-            settings[0].lifecycle.toLowerCase() === 'none' && !vm.ports?.length && !vm.connections?.length &&
+        check(Array.isArray(settings) && settings.length === identities.length &&
+            identities.every(id => settings.some(s => s.identity?.toLowerCase() === id.toLowerCase() &&
+                s.lifecycle?.toLowerCase() === 'none')) && !vm.ports?.length && !vm.connections?.length &&
             !vm.volumes?.length, 'Unsafe image builder configuration.');
         verifyPolicy(vm.egressPolicy, []);
     }
@@ -195,7 +205,7 @@ if (import.meta.main) {
         check(process.argv.length === 4, 'Usage: node infra/enterprise/image/build.mts <resource-group> <sandbox-group>');
         const source = target(process.argv[2], process.argv[3]);
         console.log('Publishing to', source.endpoint);
-        const id = await build(client(source), source.identity, await assets());
+        const id = await build(client(source), source.identities, await assets());
         console.log('Ready. Use diskImageId', id);
     } catch (error) {
         console.error(error instanceof BuildError ? error.message : 'Check Azure CLI, publisher permissions and the compiled ingress.');

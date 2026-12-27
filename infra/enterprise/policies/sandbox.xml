@@ -19,7 +19,6 @@
                     <set-header name="Content-Type" exists-action="override"><value>application/json</value></set-header>
                     <set-body>@{
                         var policy = JObject.Parse("{'defaultAction':'Deny','trafficInspection':'Full','rules':[]}");
-                        if (context.Operation.Id == "close") { return policy.ToString(); }
                         var hook = JObject.Parse(@"{
                             'failBehavior':'Deny','timeoutMs':5000,
                             'authHeaders':[{'name':'Authorization','operation':'Set','valueRef':{
@@ -32,12 +31,37 @@
                         hook["routingMode"] = vnet == "none" ? "Default" : "Vnet";
                         var repo = new Uri("{{ahp-repository}}").AbsolutePath;
                         foreach (var op in new string[] {"info/refs","git-upload-pack","git-receive-pack"}) {
+                            if (context.Operation.Id == "close") { break; }
                             if (op == "git-receive-pack" &amp;&amp; context.Operation.Id != "write") { continue; }
                             var match = JObject.Parse("{'scheme':'https','host':'dev.azure.com','normalizePath':true}");
                             match["path"] = repo + "/" + op;
                             match["methods"] = new JArray(op == "info/refs" ? "GET" : "POST");
                             ((JArray)policy["rules"]).Add(new JObject(new JProperty("name","repo-" + op.Replace("/","-")),
-                                new JProperty("match",match),new JProperty("hookRef",hook)));
+                                new JProperty("match",match),new JProperty("hookRef",hook.DeepClone())));
+                        }
+                        // Git grants are temporary. The approved Responses route survives every grant and revocation.
+                        var inferenceId = (string)context.Variables["inferenceId"];
+                        if (inferenceId != "") {
+                            var model = JObject.Parse(@"{
+                                'name':'foundry-responses',
+                                'match':{'scheme':'https','host':'{{ahp-foundry-account}}.services.ai.azure.com',
+                                    'path':'/openai/v1/responses','normalizePath':true,'methods':['POST']},
+                                'action':{'type':'Transform','headers':[
+                                    {'name':'api-key','operation':'Remove'},
+                                    {'name':'Authorization','operation':'Set','valueRef':{'managedIdentityRef':{
+                                        'type':'UserAssigned','resource':'https://cognitiveservices.azure.com','format':'Bearer {value}'
+                                    }}}
+                                ]}
+                            }");
+                            if ("{{ahp-foundry-app}}" != "none") {
+                                model.Remove("action");
+                                hook["endpoint"] = "{{ahp-inference-url}}";
+                                hook["timeoutMs"] = 10000;
+                                model["hookRef"] = hook;
+                            } else {
+                                model["action"]["headers"][1]["valueRef"]["managedIdentityRef"]["identityResourceId"] = inferenceId;
+                            }
+                            ((JArray)policy["rules"]).Add(model);
                         }
                         return policy.ToString();
                     }</set-body>
@@ -61,6 +85,7 @@
                 var response = (IResponse)context.Variables[updating ? "effective" : "result"];
                 if (response.StatusCode != 200) { return true; }
                 var vm = response.Body.As&lt;JObject&gt;();
+                __VERIFY_IDENTITIES__
                 var raw = vm["egressPolicy"];
                 var http = raw["http"] ?? raw;
                 if (raw["http"] != null) {
@@ -75,8 +100,9 @@
                     || (string)http["defaultAction"] != "Deny" || http["defaultForward"] != null
                     || ((string)http["enforcementMode"] ?? "Enforced") != "Enforced"
                     || ((string)http["trafficInspection"] ?? "Full") != "Full"
-                    || ((JArray)http["hostRules"])?.Count &gt; 0 || ((JArray)raw["validationWarnings"])?.Count &gt; 0
-                    || rules.Count != count) { return true; }
+                    || ((JArray)http["hostRules"])?.Count &gt; 0 || ((JArray)raw["validationWarnings"])?.Count &gt; 0) { return true; }
+                var inferenceId = (string)context.Variables["inferenceId"];
+                __VERIFY_FOUNDRY__
                 foreach (var section in new string[] {"transportRules","tds","postgres"}) {
                     var other = raw[section];
                     if (other != null &amp;&amp; ((string)other["defaultAction"] != "Deny"

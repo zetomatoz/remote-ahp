@@ -10,7 +10,7 @@ The extension connects to an [Agent Host Protocol (AHP)](https://microsoft.githu
 
 [Try Sandboxes step by step](docs/sandboxes.md) · [Install from VSIX](docs/setup.md#install-from-vsix) · [Configure a host](#save-a-host) · [Troubleshooting](#troubleshooting)
 
-**Creating a sandbox?** [Managed Mode](docs/sandboxes.md#managed-mode) is the default for new sandboxes in 0.12.0. A platform gateway creates your workspace and lets Git run in the sandbox with short access windows tied to your developer account. [Direct Mode](docs/sandboxes.md#direct-mode) lets you manage your own sandbox. If you used Enterprise Mode in 0.11.x, your existing settings and saved workspaces still work.
+**Creating a sandbox?** [Managed Mode](docs/sandboxes.md#managed-mode) has been the default since 0.12.0. A platform gateway creates your workspace and lets Git run in the sandbox with short access windows tied to your developer account. [Direct Mode](docs/sandboxes.md#direct-mode) lets you manage your own sandbox. If you used Enterprise Mode in 0.11.x, your existing settings and saved workspaces still work.
 
 The extension passes a temporary local token to a separate Agents window through its settings file. Another application with access to that file could use the bridge until you disconnect.
 
@@ -50,6 +50,8 @@ Run **Remote-AHP: Check Microsoft Sign-in for ACA** with the account authorized 
 If your build includes **Remote-AHP: Use Azure CLI for ACA**, you can [select an existing Azure CLI session](docs/setup.md#azure-cli) instead. Each sandbox keeps its original sign-in method for reconnect and deletion.
 
 **Managed Mode.** [Configure your gateway](docs/sandboxes.md#managed-mode) and run **Remote-AHP: Sandboxes... → Connect Managed Git...**. Authorize Azure DevOps as yourself. Choose **Create Managed Sandbox...**, review the plan and approve the initial clone. **Managed Git Access...** grants or revokes access for later pulls and pushes.
+
+**Copilot CLI in Managed Mode.** Starting with 0.13.0, you can use Foundry with an [inference-enabled gateway](../../docs/managed-foundry.md). Your team can assign a managed identity or enable delegated access. Only the latter requires **[Connect Managed Foundry...](docs/sandboxes.md#optional-foundry-sign-in)** with your work account. Check the deployment and identity before creation. Any sandbox process can incur model charges attributed to you, even after Git access closes.
 
 **Direct Mode.** In [Remote-AHP: Sandboxes...](docs/setup.md#sandboxes), choose **Use Direct Mode for This Setup...** if offered, or set `remoteAhp.sandboxes.mode` to `direct` if allowed. Use **Configure Sandbox Defaults...** to [set the group and optional Foundry identity once](docs/setup.md#sandbox-defaults). Azure supplies the region. Choose **Create Sandbox...** for the pinned base container. Review who can connect, which services the sandbox can call and when Azure will delete it. **Show details** includes the Azure IDs and upload list.
 

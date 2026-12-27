@@ -5,26 +5,26 @@
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="theme-color" content="#f9f8f4">
     <title>How Remote AHP works · An interactive architecture guide</title>
-    <meta name="description" content="Compare Managed and Direct Mode for a private Git request with the Azure adapter. See where code travels, who handles credentials and what happens when you disconnect.">
+    <meta name="description" content="Compare Managed and Direct Mode for private Git requests. Follow a Copilot CLI request to Foundry and see how to report token usage by sandbox owner.">
     <link rel="icon" href="mark.svg">
     <link rel="stylesheet" href="style.css">
-    <script defer src="landscape.js"></script>
-    <script defer src="sprites.js"></script>
-    <script defer src="scene.js"></script>
-    <script defer src="guide.js"></script>
+    <script defer src="dist/landscape.js"></script>
+    <script defer src="dist/sprites.js"></script>
+    <script defer src="dist/scene.js"></script>
+    <script defer src="dist/guide.js"></script>
 </head>
 <body id="top">
     <a class="skip" href="#walkthrough">Skip to walkthrough</a>
     <header>
         <div class="width topbar">
             <a href="#top" class="brand"><img src="mark.svg" width="35" height="35" alt="">Remote AHP</a>
-            <a href="https://github.com/zetomatoz/remote-ahp/blob/vscode-v0.12.0/extensions/vscode/docs/changelog.md#0120" class="version" target="_blank" rel="noopener" title="See what changed in 0.12.0">0.12.0</a>
+            <a href="https://github.com/zetomatoz/remote-ahp/blob/main/extensions/vscode/docs/changelog.md#0130" class="version" target="_blank" rel="noopener" title="Changes in 0.13.0">0.13.0</a>
             <nav aria-label="Page sections">
                 <a href="#walkthrough" aria-current="location">Walkthrough</a>
                 <a href="#deep-dives">Deep dives</a>
                 <a href="#trade-offs">Trade-offs</a>
             </nav>
-            <a class="source" href="https://github.com/zetomatoz/remote-ahp/tree/vscode-v0.12.0" target="_blank" rel="noopener" aria-label="Remote AHP on GitHub, opens in a new tab">
+            <a class="source" href="https://github.com/zetomatoz/remote-ahp/tree/main" target="_blank" rel="noopener" aria-label="Remote AHP on GitHub, opens in a new tab">
                 <i data-icon="github"></i><span>GitHub</span><i data-icon="external"></i>
             </a>
         </div>
@@ -73,13 +73,14 @@
         <section id="deep-dives" aria-labelledby="dives-heading">
             <div class="section-header">
                 <h2 id="dives-heading">Deep dives<span>.</span></h2>
-                <span class="meta">Managed Mode · Azure Repos</span>
+                <span class="meta">Managed Mode · Azure</span>
             </div>
             <div class="study">
                 <div class="topics" role="group" aria-label="Select a deep dive">
                     <button data-topic="access" aria-pressed="true"><i data-icon="sliders"></i>Git permissions<i data-icon="chevron"></i></button>
                     <button data-topic="tokens" aria-pressed="false"><i data-icon="key"></i>Where secrets live<i data-icon="chevron"></i></button>
                     <button data-topic="owners" aria-pressed="false"><i data-icon="users"></i>Developer isolation<i data-icon="chevron"></i></button>
+                    <button data-topic="inference" aria-pressed="false"><i data-icon="waves"></i>Foundry usage<i data-icon="chevron"></i></button>
                     <button data-topic="bridge" aria-pressed="false"><i data-icon="plug"></i>Reconnect<i data-icon="chevron"></i></button>
                     <button data-topic="providers" aria-pressed="false"><i data-icon="cube"></i>Provider roles<i data-icon="chevron"></i></button>
                     <button data-topic="evidence" aria-pressed="false"><i data-icon="verified"></i>What we tested<i data-icon="chevron"></i></button>
@@ -123,6 +124,17 @@
                         <div class="attempt"><button id="cross"><i data-icon="switch"></i>Try opening Blair’s sandbox as Alex</button><span id="denied" role="status"></span></div>
                         <p>APIM takes the owner’s tenant and object ID from the signed Entra token. It records them when it creates the sandbox and checks them on later operations. ACA also restricts the incoming connection to that owner.</p>
                         <p class="small">This depends on a dedicated group. If developers can change the group directly, they can bypass those checks. Group administrators are trusted.</p>
+                    </section>
+                    <section id="inference" hidden>
+                        <h3>Whose tokens does Foundry count?</h3>
+                        <div class="secret-path" aria-label="Inference request">
+                            <div><i data-icon="cube"></i>Copilot CLI</div><span aria-hidden="true">→</span>
+                            <div><i data-icon="key"></i>ACA proxy</div><span aria-hidden="true">→</span>
+                            <div><i data-icon="building"></i>Foundry</div>
+                        </div>
+                        <p>With delegated access, you authorize Foundry separately from Git. VS Code checks the connection before each new turn. APIM checks the sandbox owner and asks Microsoft for a model token in your name. ACA attaches it outside the sandbox. Your prompts bypass APIM.</p>
+                        <p>In Azure Monitor, group input and output tokens by the caller’s Entra object ID. If your platform uses a dedicated managed identity instead, match its ID to the owner. Leave missing or unknown IDs unattributed.</p>
+                        <p class="small">Any sandbox process can use this route, even after Git closes. Totals can include other clients using the same identity. <a href="https://github.com/zetomatoz/remote-ahp/blob/main/docs/managed-foundry.md#report-token-usage-by-developer" target="_blank" rel="noopener">See the usage query ↗</a></p>
                     </section>
                     <section id="bridge" hidden>
                         <h3>Why the editor still needs a bridge</h3>
@@ -193,7 +205,7 @@
                     <tr><th scope="row">Flexibility</th><td>One approved disk and repository per gateway configuration.</td><td>Local folders, project manifests and dev containers.</td></tr>
                     <tr><th scope="row">Cost &amp; operations</th><td>The platform team runs APIM, policies, an image and OAuth connections. Each Git HTTP request adds a permission check.</td><td>Fewer cloud components. Developers need management rights and a workstation for the private checkout.</td></tr>
                     <tr><th scope="row">If a service fails</th><td>New Git requests stop if APIM cannot verify access. You can still commit inside the running sandbox.</td><td>If the local relay drops during checkout, provisioning can fail. After checkout the relay is no longer needed.</td></tr>
-                    <tr><th scope="row">Copilot CLI + Foundry</th><td>The reference image still needs model registration and a separate inference policy.</td><td>Optional model setup supports managed identity through ACA egress.</td></tr>
+                    <tr><th scope="row">Copilot CLI + Foundry</th><td>The platform chooses the model and uses delegated developer access or a dedicated managed identity.</td><td>You can configure a model with a sandbox group identity. A shared identity combines usage across developers.</td></tr>
                 </tbody>
             </table>
         </section>

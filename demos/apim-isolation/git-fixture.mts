@@ -1,6 +1,6 @@
 // Trusted operator for the isolated Smart HTTP fixture. No Azure DevOps access.
 import { strict as assert } from 'node:assert';
-import { readFileSync } from 'node:fs';
+import { fixtureSource } from './fixture-source.mts';
 import { createHash, randomBytes } from 'node:crypto';
 import { aca, endpoint, guid, profile, request, tag, tenant, version, waitFor } from './lab.mts';
 
@@ -69,7 +69,7 @@ async function remove() {
 }
 
 async function prepare() {
-    const bytes = readFileSync(new URL('git-server.mjs', import.meta.url)).toString('base64');
+    const bytes = Buffer.from(fixtureSource('git-server.mjs')).toString('base64');
     // The independent fixture verifies only this short-lived, synthetic value.
     const token = randomBytes(32).toString('hex');
     const digest = createHash('sha256').update(token).digest('hex');

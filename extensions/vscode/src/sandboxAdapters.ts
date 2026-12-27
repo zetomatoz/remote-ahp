@@ -1,10 +1,13 @@
 import vscode = require('vscode');
 import { hasGatewaySettings, read } from './azureSandboxSettings';
-import type { SandboxAdapter, SandboxDefaults } from './sandboxes';
+import type { SandboxAdapter, SandboxDefaults, SandboxHost } from './sandboxes';
+import type { ManagedRecovery } from '@remote-ahp/aca-provisioning/managed';
 
 export interface ManagedSandboxAdapter extends SandboxAdapter {
-    link(signal: AbortSignal): Promise<void>;
-    access(name: string, recovery: unknown, canGrant: boolean, signal: AbortSignal): Promise<void>;
+    link?(signal: AbortSignal): Promise<void>;
+    linkInference?(signal: AbortSignal): Promise<void>;
+    checkInference?(host: SandboxHost, recovery: unknown, signal: AbortSignal): Promise<void>;
+    access?(name: string, recovery: unknown, canGrant: boolean, signal: AbortSignal): Promise<void>;
 }
 
 interface Registration {
@@ -26,7 +29,17 @@ export interface DirectRegistration extends Registration {
 export interface ManagedRegistration extends Registration {
     mode: 'managed';
     createDescription: string;
-    linkDescription: string;
+    label: string;
+    inference?: {
+        name: string;
+        linkDescription: string;
+        requiresTurnCheck?(recovery: unknown): boolean;
+    };
+    git?: {
+        linkDescription?: string;
+        /** UI hint only. The platform authorizes grants against the verified profile. */
+        supports(recovery: unknown): boolean;
+    };
     hasSettings(config: vscode.WorkspaceConfiguration): boolean;
     load(context: vscode.ExtensionContext, config: vscode.WorkspaceConfiguration): ManagedSandboxAdapter;
 }
@@ -78,9 +91,16 @@ function acaChoices(config: vscode.WorkspaceConfiguration) {
 // metadata without loading a cloud SDK or either adapter's credentials code.
 export const builtins: readonly SandboxRegistration[] = [
     {
-        id: 'managed', aliases: ['enterprise'], mode: 'managed',
+        id: 'managed', aliases: ['enterprise'], mode: 'managed', label: 'Azure Container Apps',
         createDescription: 'Use the approved image and repository',
-        linkDescription: 'Link your developer account in Credential Manager',
+        git: {linkDescription: 'Link your developer account in Credential Manager', supports: () => true},
+        inference: {
+            name: 'Foundry', linkDescription: 'For platforms using your personal inference permissions',
+            requiresTurnCheck(recovery) {
+                const model = (recovery as {owner?: ManagedRecovery})?.owner?.profile?.foundry;
+                return !!model && 'authentication' in model && model.authentication === 'delegated';
+            }
+        },
         hasSettings: hasGatewaySettings,
         load(context, config) {
             const module: typeof import('./sandboxes/managed') = require('./sandboxes/managed.js');

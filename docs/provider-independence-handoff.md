@@ -1,16 +1,8 @@
 # Remote AHP provider independence
 
-**Handoff for the next engineering session · 26 December 2026**
+**Working tree after 0.12.0** · The shared lifecycle now supports platform-approved empty workspaces. Azure remains the only production provider and still requires Git consent in Managed Mode. The second provider is a test fixture. It ships in neither VSIX.
 
-The new version implements all four proposed TypeScript interfaces. **Keep them.** The shared library can run the same Git-based setup with different implementations. The remaining question is whether a platform with different policies can use Remote AHP without pretending to be Azure or requiring a Git account.
-
-**0.12.0 update.** Rollback now gives deletion its own time budget. The next step is to prove that a second Managed provider can open an empty workspace in both VS Code editions with no Azure sign-in, Git consent or outbound grant. That exercise will expose the assumptions worth removing before investing in another cloud.
-
-## Where this review starts
-
-I reviewed the local working tree on `main` over `97301f0`. The extension manifest still said `0.11.1`. The new provider package, registry, Managed adapter and several tests were untracked at review time. Use this checkout or a later commit containing those files. The local tag `vscode-v0.11.1` predates the new package. Check `git status --short` and the files below before starting. Preserve concurrent changes.
-
-The [local architecture guide](architecture.md#sandbox-providers) explains the terminology. The [Azure operations guide](enterprise.md#what-the-dev-test-covered) records earlier live evidence for 0.11.0. This refactor still needs its own end-to-end validation.
+**Infrastructure decision.** Keep the existing Bicep templates, APIM policies and deployment workflow. The provider work is independent of the deployment tool. Any future change requires separate evidence of parity for resource ownership, private networking, role scopes, secret handling, policy enforcement and cleanup.
 
 ## What already works
 
@@ -19,12 +11,12 @@ The [local architecture guide](architecture.md#sandbox-providers) explains the t
 | Proposed boundary | Implemented in the working tree | What remains |
 | --- | --- | --- |
 | `ProvisioningGateway` | Returns the approved profile and verifies saved requests against the trusted target. | Specify how another platform proves ownership and handles changes to an approved profile. |
-| `SandboxProvider` | Creates, waits, checks out, starts Agent Host with a key verifier and reconciles deletion. | Allow a workspace that needs no checkout. |
-| `CredentialProvider` | Checks connection status, obtains a login link and confirms consent. The interface exposes no Git token. | Let a provider omit consent or use an existing organizational connection without dummy login methods. |
+| `SandboxProvider` | Creates, waits, checks out, starts Agent Host with a key verifier and reconciles deletion. | Exercise a real second platform. Empty workspaces use the smaller `SandboxLifecycle` contract. |
+| `CredentialProvider` | Checks connection status, obtains a login link and confirms consent. The interface exposes no Git token. | Empty workspaces omit this provider. Test any future organizational connection against its actual broker. |
 | `EgressProvider` | Opens read or write access to one repository and closes access. | Express the actual grant and expiry when another backend needs different limits. |
-| VS Code integration | Both editions use a trusted registry, lazy loading, a recovery journal and Secret Storage. | Make commands reflect provider capabilities and exercise another provider through packaged clients. |
+| VS Code integration | Both editions use a trusted registry, lazy loading, a recovery journal and Secret Storage. | Validate a second production integration. The offline tests exercise both extracted clients. |
 
-The [shared lifecycle](../packages/sandboxes/src/index.ts) is editor-independent. The [Azure factory](../packages/aca-provisioning/src/managed.ts) binds the four implementations to one authenticated API Management (APIM) gateway. The [VS Code registry](../extensions/vscode/src/sandboxAdapters.ts) chooses which adapter to load. These are three useful boundaries to preserve.
+The [shared lifecycle](../packages/sandboxes/src/index.ts) is editor-independent. The [Azure factory](../packages/aca-provisioning/src/managed.ts) binds the four implementations to one authenticated API Management (APIM) gateway. The [VS Code registry](../extensions/vscode/src/registry.ts) chooses which adapter to load. These are three useful boundaries to preserve.
 
 ## What swapping Credential Manager actually requires
 
@@ -56,37 +48,17 @@ The current [adapter substitution test](../packages/aca-provisioning/test/manage
 
 Revocation and deletion now have independent deadlines and retain owner verification. The [lifecycle tests](../packages/sandboxes/test/lifecycle.test.ts) simulate a timeout during revocation, check that removal runs once with a fresh signal and verify that an unconfirmed deletion preserves the recovery journal.
 
-### 2. Make checkout optional end to end
+### 2. Optional checkout (implemented)
 
-**Current constraint.** The provisioner always checks credentials, grants read, calls checkout and closes Git. The [editor adapter contract](../extensions/vscode/src/sandboxAdapters.ts) requires `link` and `access`. The [picker and saved workspace actions](../extensions/vscode/src/sandboxes.ts) offer Git for every Managed provider. The existing [second adapter test](../extensions/vscode/test/managed.test.cjs) supplies both methods and runs in the source suite with a synthetic WSS destination.
+A trusted provider can supply `checkoutPlan(approved)` to [ManagedProvisioner](../packages/sandboxes/src/index.ts). The gateway verifies the profile before selection. Only an explicit `none` plan skips Git. A `git` plan provides consent, egress and checkout operations. Existing Azure compositions always use Git. A missing connection, malformed plan, cancellation or failed close stops setup. Both paths preserve the two recovery checkpoints and verified host key handoff.
 
-**Proposed direction.** Let the trusted adapter derive a discriminated setup plan from the verified profile. Keep native provider profiles. There is no need for a second universal infrastructure schema.
+The [Managed editor tests](../extensions/vscode/test/managed.test.cts) add a local provider through the Node test loader. Both editions create a workspace, use a verifier to authenticate a loopback WebSocket, exchange AHP initialize and ping messages, reload the extension, reconnect with the saved key, reject another owner and delete as the original owner. The tests also cancel Azure consent while the second provider is available. They use a simulated editor and a local server, so they establish neither remote TLS compatibility nor live cloud authorization.
 
-```ts
-type CheckoutPlan<Target, Profile> =
-  | { kind: 'none' }
-  | {
-      kind: 'git'
-      credentials: CredentialProvider
-      egress: EgressProvider<Target, Profile>
-      checkout: (sandbox: Active<Target, Profile>, signal: AbortSignal) => Promise<void>
-    }
-```
+### 3. Provider selection and reconnect (implemented)
 
-This sketch groups the existing Git-dependent operations. Keep the current Azure factory compatible by mapping its existing profile to the Git variant. Only the platform can approve an empty plan. Missing consent, malformed configuration or an unavailable broker must never select it. For a Git plan, failure to close checkout access must still prevent startup.
+The [registry](../extensions/vscode/src/registry.ts) indexes trusted IDs and aliases once and rejects collisions, including `managed`, `enterprise` and `aca`. The [registrations](../extensions/vscode/src/sandboxAdapters.ts) describe picker actions without loading management SDKs. A provider can omit Git entirely, offer access without interactive linking or filter saved workspaces by recovery data. The gateway verifies the profile again before a grant. Incomplete Git workspaces retain revocation.
 
-Have the registration advertise supported actions for the initial picker. Use the verified plan to decide which actions a saved workspace supports. Keep revocation available for incomplete Git workspaces. Never let a local capability flag authorize a grant. The platform remains responsible for each decision.
-
-**Acceptance test** — use a test-only second Managed adapter and a local AHP server. Run create → verify destination → save key → restart editor → reconnect → delete. Assert zero Git prompts, grants, Azure calls or repeated key prompts. Also verify that a cancelled Azure Git login still blocks creation. Test the packaged Marketplace and Insiders entry points without adding a test provider to public releases.
-
-### 3. Separate provider selection from the connection method
-
-**Observed limits.** The registry accepts multiple implementations, but `providerFor` returns the first ID or alias match. The [build](../extensions/vscode/build.cjs) explicitly lists two provider entry points. The [bridge destination types](../packages/remote-ahp/src/target.ts) support direct WebSocket addresses and ACA assignments. The [editor](../extensions/vscode/src/client.ts) acquires fresh ingress credentials specifically for ACA. A second provider can already return a supported WSS target. The generic library’s socket fixture alone does not establish editor connectivity.
-
-- Reject duplicate IDs and aliases at registry construction. Reserve `managed`, legacy `enterprise` and `aca` for their existing records. Show a distinct provider label when more than one Managed adapter is available.
-- Reopen and remove saved workspaces through their recorded provider and account. Test changed defaults, missing adapters and conflicting aliases. Keep recovery data when an adapter is missing.
-- Use the existing WSS path for the first proof. Add a trusted connector for a different renewable ingress handshake only when a real backend requires it. Keep Git credentials, ingress identity and the Agent Host key separate.
-- Keep the provider libraries and cloud SDKs out of the bridge, CLI and editor activation bundles. Verify lazy loading in both packaged editions.
+Both VSIXs include the same small registry module. A missing provider keeps its journal and key but prevents selection for reconnect or deletion. Restoring it allows recovery even if creation defaults changed. Direct WebSocket connections use the existing bridge. Add a new ingress handshake only when a real backend needs one.
 
 ### 4. Define what an independent platform must guarantee
 
@@ -110,8 +82,6 @@ When a second backend has different grant limits, have it report the effective o
 - Keep trusted provider code and gateway settings outside project files. Preserve `/enterprise`, `/enterprise-hooks`, existing record aliases, command compatibility and the [settings migration](../extensions/vscode/src/azureSandboxSettings.ts).
 - Keep checkpoints before creation and after assignment. Save the host key only after destination verification. Keep credentials, consent codes and raw backend errors out of journals and logs. Preserve the distinct Marketplace and Insiders loopback registration paths.
 
-**Checked in this review** — Node 24.24.0, 5/5 [shared lifecycle tests](../packages/sandboxes/test/lifecycle.test.ts) and 10/10 [Azure Managed adapter tests](../packages/aca-provisioning/test/managed.test.ts) passed. I checked the compiled dependencies against in-memory TypeScript output and ran a separate simulated revoke timeout. The Azure tests mock the gateway. I did not run the full build, packaged editor tests or live cloud validation.
-
 **For the implementation session** — follow [the project instructions](../.agents/AGENTS.md). With Node 24 and dependencies installed, run the focused tests first.
 
 ```sh
@@ -126,4 +96,4 @@ The [full check](../scripts/check.sh) includes provider packaging and tests for 
 
 ## Starting prompt for a new chat
 
-> Read `docs/provider-independence-handoff.md` and inspect the current worktree, including untracked files. Keep the four existing contracts. Keep the separate rollback deadlines covered by the lifecycle tests. Add a trusted, test-only Managed provider with an empty workspace and prove create, reconnect and delete in both VS Code editions without Git or Azure. Keep Azure Git approval mandatory, preserve saved records and avoid changing the existing APIM deployment. Run the offline checks and report what remains unverified. Do not deploy or publish.
+> Read `docs/provider-independence-handoff.md` and the current working tree. Extend the provider tests with reusable ownership, recovery and grant conformance checks. Preserve optional checkout, mandatory Azure Git approval, rollback deadlines and saved records. Keep Bicep and APIM unchanged. Run the offline checks and report what still needs live validation. Do not deploy or publish.

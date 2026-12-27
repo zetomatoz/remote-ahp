@@ -1,7 +1,18 @@
 <!-- Inlined at API scope after validating the delegated identity. Enrollment uses no workspace. -->
 <choose>
+    <when condition='@(context.Operation.Id.StartsWith("foundry-", StringComparison.Ordinal))'>
+        <choose><when condition='@("{{ahp-foundry-app}}" == "none")'>
+            <return-response><set-status code="403" reason="Delegation disabled" /></return-response>
+        </when></choose>
+    </when>
     <when condition='@(!context.Operation.Id.StartsWith("git-", StringComparison.Ordinal))'>
         <!-- This is a fixed provisioning recipe, never an ACA or shell pass-through. -->
+        <set-variable name="inferenceMap" value="{{ahp-foundry-ids}}" />
+        <set-variable name="inferenceId" value='@{
+            if ("{{ahp-foundry-app}}" != "none") { return "delegated/{{ahp-foundry-app}}"; }
+            var ids = JObject.Parse(Encoding.UTF8.GetString(Convert.FromBase64String((string)context.Variables["inferenceMap"])));
+            return (string)ids[(string)context.Variables["owner"]] ?? "";
+        }' />
         <choose>
             <when condition='@(!context.Variables.ContainsKey("owner"))'>
                 <return-response><set-status code="403" reason="Forbidden" /></return-response>
@@ -18,6 +29,15 @@
                             'hours':1,'cpu':2,'memoryGiB':4
                         }");
                         p["owner"] = (string)context.Variables["owner"];
+                        var identity = (string)context.Variables["inferenceId"];
+                        if (identity != "") {
+                            p["foundry"] = new JObject(new JProperty("account","{{ahp-foundry-account}}"),
+                                new JProperty("deployment","{{ahp-foundry-deployment}}"));
+                            if ("{{ahp-foundry-app}}" != "none") {
+                                p["foundry"]["authentication"] = "delegated";
+                                p["foundry"]["applicationId"] = "{{ahp-foundry-app}}";
+                            } else { p["foundry"]["identityResourceId"] = identity; }
+                        }
                         if ((string)p["network"] == "private") {
                             p["domain"] = "{{ahp-domain}}";
                             p["ip"] = "{{ahp-ip}}";
@@ -43,6 +63,15 @@
         </choose>
         <set-variable name="url" value='@("{{ahp-endpoint}}/sandboxes/" + (string)context.Variables["sid"])' />
         <choose>
+            <when condition='@{
+                if (context.Operation.Id != "create") { return false; }
+                var id = (string)context.Variables["inferenceId"];
+                var model = id == "" ? "" : "{{ahp-foundry-account}}/{{ahp-foundry-deployment}}";
+                return context.Request.Headers.GetValueOrDefault("X-Expected-Foundry","") != model
+                    || context.Request.Headers.GetValueOrDefault("X-Expected-Foundry-Identity","") != id;
+            }'>
+                <return-response><set-status code="409" reason="Review the current model profile" /></return-response>
+            </when>
             <when condition='@(context.Operation.Id == "create")'>
                 <send-request mode="new" response-variable-name="result" timeout="25" ignore-error="false">
                     <set-url>{{ahp-endpoint}}/sandboxes?api-version=2026-09-01-preview</set-url>
@@ -61,6 +90,12 @@
                         }");
                         vm["labels"]["owner"] = (string)context.Variables["owner"];
                         vm["labels"]["request"] = (string)context.Variables["requestId"];
+                        vm["labels"]["inference"] = "{{ahp-foundry-revision}}";
+                        var ids = JObject.Parse(Encoding.UTF8.GetString(Convert.FromBase64String((string)context.Variables["inferenceMap"])));
+                        foreach (var item in ids.Properties()) {
+                            ((JArray)vm["identitySettings"]).Add(new JObject(new JProperty("identity",(string)item.Value),
+                                new JProperty("lifecycle","None")));
+                        }
                         var vnet = "{{ahp-vnet}}";
                         if (vnet != "none") { vm["customerVnetConnectionName"] = vnet; }
                         return vm.ToString();
@@ -149,10 +184,8 @@
             </when>
             <when condition='@{
                 var vm = ((IResponse)context.Variables["result"]).Body.As&lt;JObject&gt;(preserveContent:true);
-                var identities = (JArray)vm["identitySettings"];
-                return identities == null || identities.Count != 1
-                    || !String.Equals((string)identities[0]["identity"], "{{ahp-proxy-id}}", StringComparison.OrdinalIgnoreCase)
-                    || !String.Equals((string)identities[0]["lifecycle"], "None", StringComparison.OrdinalIgnoreCase);
+                __VERIFY_IDENTITIES__
+                return false;
             }'>
                 <return-response><set-status code="403" reason="Unsafe identity configuration" /></return-response>
             </when>

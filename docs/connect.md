@@ -171,7 +171,9 @@ A VM managed identity is separate from both the desktop public client applicatio
 
 ## Foundry
 
-Leave Foundry blank if the Agent Host already provides models. For the reference sandbox, supply the Foundry account name in the import dialog or use `--foundry-account NAME` with a named CLI connection. The [contributor](../packages/remote-ahp/src/registration.ts) negotiates AHP 1.2.0 and registers a Responses deployment with Copilot CLI. The default deployment is `gpt-5-nano`. To override it, use `--foundry-account NAME --foundry-deployment DEPLOYMENT` or set `model.deployment` in the [sandbox profile](workspace-profiles.md). Reuse the same model settings on reconnect. It accepts an empty host or exactly the same registration on reconnect. It rejects conflicting model sources. Keep the contributor connected.
+**Managed workspaces.** When the gateway supplies a [Foundry profile](managed-foundry.md), the extension registers that deployment on connect and reconnect. The platform chooses the account and either delegated developer access or a dedicated managed identity. If Microsoft requires another model sign-in, use **Connect Managed Foundry...** with the original account. Closing Git access leaves the Responses route available.
+
+**Imported hosts and Direct workspaces.** Leave Foundry blank if the Agent Host already provides models. For the reference sandbox, supply the Foundry account name in the import dialog or use `--foundry-account NAME` with a named CLI connection. The [contributor](../packages/remote-ahp/src/registration.ts) negotiates AHP 1.2.0 and registers a Responses deployment with Copilot CLI. The default deployment is `gpt-5-nano`. To override it, use `--foundry-account NAME --foundry-deployment DEPLOYMENT` or set `model.deployment` in the [sandbox profile](workspace-profiles.md). Reuse the same model settings on reconnect. It accepts an empty host or exactly the same registration on reconnect. It rejects conflicting model sources. Keep the contributor connected.
 
 The sandbox egress policy supplies the managed identity. No model key or user ingress bearer belongs in the model configuration.
 

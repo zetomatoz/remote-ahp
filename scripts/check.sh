@@ -2,6 +2,7 @@
 # Offline checks after installing the locked dependencies with scripts/install.sh.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+node scripts/check-sources.mts
 npm --prefix packages/remote-ahp test
 npm --prefix packages/sandboxes test
 npm --prefix extensions/vscode test

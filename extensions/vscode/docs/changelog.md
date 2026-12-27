@@ -1,5 +1,14 @@
 # Remote - AHP changelog
 
+## 0.13.0
+
+Both editions support optional [Copilot CLI and Foundry in Managed Mode](https://github.com/zetomatoz/remote-ahp/blob/vscode-v0.13.0/docs/managed-foundry.md) with an updated gateway. Git-only setups and Direct Mode still work.
+
+- Choose a dedicated managed identity per developer or opt into delegated access on the gateway. **Connect Managed Foundry...** authorizes your work account independently of Git. Creation verifies the required connections before provisioning.
+- Review the account, deployment and identity. Reconnect uses the saved model and host key without reopening Git. Revoking Git leaves inference enabled.
+- Check the approved profile and developer's Foundry connection before forwarding an interactive turn. Renewal runs outside the ACA webhook deadline. A running agent's subsequent calls still depend on timely authorization.
+- Platform teams can estimate token usage by [managed identity owner](https://github.com/zetomatoz/remote-ahp/blob/vscode-v0.13.0/docs/managed-foundry.md#report-token-usage-by-developer) or [delegated caller](https://github.com/zetomatoz/remote-ahp/blob/vscode-v0.13.0/docs/delegated-usage.md).
+
 ## 0.12.0
 
 - Managed Mode, formerly Enterprise Mode, is the default for new setups in both editions. Azure is the first implementation of the shared sandbox provider interfaces.
