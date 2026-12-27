@@ -2,7 +2,7 @@ import { execFile } from '@azure/core-process';
 import { ingressScope, type TokenProvider } from '@remote-ahp/core';
 import { guid, type AzureCliIdentity } from './authentication';
 
-// Direct Mode has a fixed resource list. Only the Enterprise adapter can request
+// Direct Mode has a fixed resource list. Only the Managed adapter can request
 // the separate Sandbox.Use permission for a machine-configured API.
 const azureDevOpsResource = '499b84ac-1321-427f-aa17-267ca6975798';
 export const azureDevOpsScope = azureDevOpsResource + '/.default';
@@ -58,12 +58,12 @@ export async function cliToken(identity: AzureCliIdentity, scope: string, signal
     return acquire(identity, '--resource', resource, signal);
 }
 
-export function enterpriseScope(apiId: string) {
+export function managedScope(apiId: string) {
     return 'api://' + id(apiId) + '/Sandbox.Use';
 }
 
-export async function cliEnterpriseToken(identity: AzureCliIdentity, apiId: string, signal: AbortSignal) {
-    return acquire(identity, '--scope', enterpriseScope(apiId), signal);
+export async function cliManagedToken(identity: AzureCliIdentity, apiId: string, signal: AbortSignal) {
+    return acquire(identity, '--scope', managedScope(apiId), signal);
 }
 
 async function acquire(identity: AzureCliIdentity, flag: '--scope' | '--resource', value: string, signal: AbortSignal) {

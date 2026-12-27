@@ -2,7 +2,7 @@
    Waypoints describe topology, not geographic locations or network latency. */
 function createScene(canvas, pinLayer, openDetail) {
     const ctx = canvas.getContext('2d');
-    let W, H, env, points, paths, enterprise, mobile, phase = 'overview', t = 0;
+    let W, H, env, points, paths, managed, mobile, phase = 'overview', t = 0;
     const white = '#fff8df', gold = '#ffcb57', aqua = '#55f6ff';
     const names = {
         workstation:'Workstation', sandbox:'ACA sandbox', gateway:'APIM',
@@ -11,27 +11,27 @@ function createScene(canvas, pinLayer, openDetail) {
 
     function layout(mode, compact) {
         mobile = compact;
-        enterprise = mode === 'enterprise';
+        managed = mode === 'managed';
         W = canvas.width = mobile ? 320 : 640;
         H = canvas.height = mobile ? 300 : 218;
         env = landscape(W,H,mobile);
-        const [pc, vm, gate, repo, apim] = enterprise
+        const [pc, sandbox, gate, repo, apim] = managed
             ? (mobile ? [[62,73],[258,73],[258,208],[62,208],[158,143]] :
                 [[85,130],[259,130],[412,130],[556,130],[412,43]])
             : (mobile ? [[161,83],[67,208],null,[253,208]] :
                 [[320,130],[116,130],null,[524,130]]);
-        points = {workstation:pc, sandbox:vm, repository:repo};
-        if (enterprise) Object.assign(points, {proxy:gate, gateway:apim});
-        paths = enterprise ? {
-            bridge:[pc,vm],
+        points = {workstation:pc, sandbox, repository:repo};
+        if (managed) Object.assign(points, {proxy:gate, gateway:apim});
+        paths = managed ? {
+            bridge:[pc,sandbox],
             setup:mobile ? [pc,[62,143],apim] : [pc,[85,43],apim],
-            create:mobile ? [apim,[208,143],[208,73],vm] : [apim,[259,43],vm],
+            create:mobile ? [apim,[208,143],[208,73],sandbox] : [apim,[259,43],sandbox],
             policy:mobile ? [gate,[258,143],apim] : [gate,apim],
-            git:mobile ? [vm,gate,repo] : [vm,repo]
+            git:mobile ? [sandbox,gate,repo] : [sandbox,repo]
         } : {
-            bridge:mobile ? [pc,[67,83],vm] : [pc,vm],
+            bridge:mobile ? [pc,[67,83],sandbox] : [pc,sandbox],
             prepare:mobile ? [pc,[253,83],repo] : [pc,repo],
-            git:mobile ? [repo,[253,83],pc,[67,83],vm] : [repo,pc,vm]
+            git:mobile ? [repo,[253,83],pc,[67,83],sandbox] : [repo,pc,sandbox]
         };
         pinLayer.replaceChildren();
         for (const [id,[x,y]] of Object.entries(points)) {
@@ -105,7 +105,7 @@ function createScene(canvas, pinLayer, openDetail) {
 
     function routes() {
         const {bridge,setup,create,policy,git,prepare} = paths;
-        if (!enterprise) {
+        if (!managed) {
             if (phase === 'prepare') line(prepare,gold,'policy',0);
             else if (phase === 'setup') line(bridge,gold,'policy',1);
             else if (phase === 'bridge' || phase === 'edit') line(bridge,white,'bridge',0);

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" role="img" aria-labelledby="title desc" width="1840" height="1392" viewBox="0 0 920 696">
-  <title id="title">Remote AHP in Azure Container Apps · Direct and Enterprise Mode</title>
-  <desc id="desc">In both modes the AHP client connects through the local bridge and ACA ingress to Agent Host. For a private Azure Repos checkout as the developer, Direct Mode relays one revision through the workstation. Enterprise Git runs in the microVM and exchanges repository data with Azure Repos through the ACA egress proxy. The proxy asks Azure API Management to authorize the request. Credential Manager supplies the developer token. The proxy adds the header outside the VM.</desc>
+  <title id="title">Remote AHP in Azure Container Apps · Managed and Direct Mode</title>
+  <desc id="desc">Azure adapter example. Both modes connect the AHP client through a local bridge and ACA ingress to Agent Host. Managed Mode is the default. The gateway creates an ACA sandbox. Its Git client exchanges data with Azure Repos through the ACA egress proxy. The proxy checks each request with Azure API Management, obtains the developer token through Credential Manager and adds it outside the sandbox. In Direct Mode, chosen explicitly, the workstation relays one private checkout.</desc>
   <defs>
     <style>
       text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; fill: #18233b; font-size: 17px; text-anchor: middle }
@@ -66,7 +66,7 @@
     <path fill="#ffac70" d="M24 9 13 14.5V26L24 20Z"/>
   </g>
   <text x="64" y="39" class="white section">Agent connection</text>
-  <text x="822" y="37" class="tag" style="fill:#c7d6ef">BOTH MODES</text>
+  <text x="757" y="37" class="tag" style="fill:#c7d6ef">AZURE EXAMPLE · BOTH MODES</text>
   <g color="#84eeeb">
     <use xlink:href="#computer" x="112" y="86"/>
     <use xlink:href="#bridge" x="344" y="86"/>
@@ -89,38 +89,13 @@
   <path class="decision" stroke-dasharray="4 6" d="M612 193h37"/>
   <text x="661" y="199" class="sub">Setup and authorization</text>
 
-  <!-- The arrows show the incoming revision for a developer checkout. -->
-  <g transform="translate(20 222)">
-    <rect width="292" height="452" rx="16" fill="#edf3ff" stroke="#c9d8f3"/>
-    <text x="18" y="36" class="mode">Direct Mode</text>
-    <rect x="181" y="15" width="94" height="28" rx="14" fill="#d8e6ff"/>
-    <text x="228" y="34" class="tag" style="fill:#27477f">DEFAULT</text>
-    <text x="18" y="66" class="sub">VS Code provisions the VM.</text>
-    <g fill="#fff" stroke="#c1d1ec">
-      <rect x="17" y="90" width="258" height="84" rx="12"/>
-      <rect x="17" y="220" width="258" height="84" rx="12"/>
-      <rect x="17" y="350" width="258" height="84" rx="12"/>
-    </g>
-    <g color="#355fbb">
-      <use xlink:href="#cube" x="48" y="132"/>
-      <use xlink:href="#computer" x="48" y="262"/>
-      <use xlink:href="#repo" x="48" y="392"/>
-    </g>
-    <text x="166" y="127" class="heading">Sandbox</text>
-    <text x="166" y="151" class="label">Git in a dev container</text>
-    <use xlink:href="#download" x="146" y="197"/>
-    <text x="166" y="257" class="heading">Workstation</text>
-    <text x="166" y="281" class="label">Adds token to request</text>
-    <use xlink:href="#download" x="146" y="327"/>
-    <text x="166" y="387" class="heading">Azure Repos</text>
-    <text x="166" y="411" class="label">One shallow checkout</text>
-  </g>
-
   <!-- The APIM webhook authorizes each request on a side path, outside the Git data stream. -->
-  <g transform="translate(328 222)">
+  <g transform="translate(20 222)">
     <rect width="572" height="452" rx="16" fill="#e8f6f3" stroke="#badfd9"/>
-    <text x="18" y="36" class="mode">Enterprise Mode</text>
-    <text x="18" y="66" class="sub">VS Code asks your team’s gateway to provision the VM.</text>
+    <text x="18" y="36" class="mode">Managed Mode</text>
+    <rect x="461" y="15" width="94" height="28" rx="14" fill="#c6eae3"/>
+    <text x="508" y="34" class="tag" style="fill:#0a695f">DEFAULT</text>
+    <text x="18" y="66" class="sub">Your platform gateway creates the ACA sandbox.</text>
     <g fill="#fff" stroke="#add6cf">
       <rect x="17" y="90" width="224" height="84" rx="12"/>
       <rect x="17" y="220" width="224" height="84" rx="12"/>
@@ -132,7 +107,7 @@
       <use xlink:href="#repo" x="45" y="392"/>
     </g>
     <text x="147" y="127" class="heading">Sandbox</text>
-    <text x="147" y="151" class="label">Git in the microVM</text>
+    <text x="147" y="151" class="label">Git in /workspace</text>
     <use xlink:href="#exchange" x="129" y="197"/>
     <text x="148" y="257" class="heading" style="font-size:18px">ACA egress proxy</text>
     <text x="148" y="281" class="label">Adds token to request</text>
@@ -159,5 +134,32 @@
     <use xlink:href="#policy-link" x="284" y="242"/>
     <use xlink:href="#policy-link" transform="translate(284 280) scale(-1 1)"/>
     <text x="284" y="303" class="orange" style="font-size:15px">Header</text>
+  </g>
+
+  <!-- The arrows show the incoming revision for a developer checkout. -->
+  <g transform="translate(608 222)">
+    <rect width="292" height="452" rx="16" fill="#edf3ff" stroke="#c9d8f3"/>
+    <text x="18" y="36" class="mode">Direct Mode</text>
+    <rect x="181" y="15" width="94" height="28" rx="14" fill="#d8e6ff"/>
+    <text x="228" y="34" class="tag" style="fill:#27477f">OPT-IN</text>
+    <text x="18" y="66" class="sub">VS Code calls ACA directly.</text>
+    <g fill="#fff" stroke="#c1d1ec">
+      <rect x="17" y="90" width="258" height="84" rx="12"/>
+      <rect x="17" y="220" width="258" height="84" rx="12"/>
+      <rect x="17" y="350" width="258" height="84" rx="12"/>
+    </g>
+    <g color="#355fbb">
+      <use xlink:href="#cube" x="48" y="132"/>
+      <use xlink:href="#computer" x="48" y="262"/>
+      <use xlink:href="#repo" x="48" y="392"/>
+    </g>
+    <text x="166" y="127" class="heading">Sandbox</text>
+    <text x="166" y="151" class="label">Git in a dev container</text>
+    <use xlink:href="#download" x="146" y="197"/>
+    <text x="166" y="257" class="heading">Workstation</text>
+    <text x="166" y="281" class="label">Adds token to request</text>
+    <use xlink:href="#download" x="146" y="327"/>
+    <text x="166" y="387" class="heading">Azure Repos</text>
+    <text x="166" y="411" class="label">One shallow checkout</text>
   </g>
 </svg>

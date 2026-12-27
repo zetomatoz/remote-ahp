@@ -4,7 +4,7 @@ An AHP client needs a running Agent Host, a reachable address and the credential
 
 ## From creation to cleanup
 
-The examples below use **Direct Mode**. In [Enterprise Mode](enterprise.md) the platform controls the image, repository and network. Developers receive an API endpoint and application ID instead of group management access. The same editor can keep saved assignments from both modes.
+[Managed Mode](enterprise.md) is the default for new setups in 0.12.0. The platform controls the image, repository and network. Developers receive an API endpoint and application ID. [Direct Mode](../extensions/vscode/docs/sandboxes.md#direct-mode) requires an explicit choice and developer management rights on a separate group. Both modes share the lifecycle below and can coexist in one editor profile.
 
 ```mermaid
 flowchart TB
@@ -26,13 +26,19 @@ flowchart TB
 | Forget Saved Credential | The client removes its saved key and any associated import. | The remote key stays valid. For a sandbox you created, the cleanup record remains. |
 | Delete Sandbox | The provider checks ownership, removes the sandbox and verifies absence. | The existing group stays in place. Export work you need before deletion. |
 
-The [provider registry](../extensions/vscode/src/sandboxes.ts) loads management code only for explicit sandbox operations. Connecting to a prepared workspace needs no creation rights. A successful connection lets the client discover the host. Running a model turn also requires an agent, a model and access to inference.
+The [provider contracts](architecture.md#sandbox-providers) cover provisioning, credential consent, the sandbox lifecycle and temporary egress access. The [provider registry](../extensions/vscode/src/sandboxAdapters.ts) loads management code only for explicit sandbox operations. Connecting to a prepared workspace needs no creation rights. A successful connection lets the client discover the host. Running a model turn also requires an agent, a model and access to inference.
 
 ## Azure Container Apps implementation
 
 Azure Container Apps (ACA) is the first provider. In VS Code, run **Remote-AHP: Sandboxes...** and follow the [walkthrough](../extensions/vscode/docs/sandboxes.md). Your platform team supplies an existing group, networking, permissions and any optional model deployment. Creation is billable.
 
-In Direct Mode, select [Azure Repos](workspace-profiles.md#private-azure-repos), a public GitHub repository, a folder or [remote-ahp.yaml](workspace-profiles.md). The adapter discovers the container, resolves the approved revision or file list and checks any native ACA manifest before creating a VM. The group determines the region. The reference disposable infrastructure still uses East US 2.
+### Managed Mode
+
+[Configure your gateway](../extensions/vscode/docs/sandboxes.md#managed-mode), authorize your personal Git connection and review the approved repository and image. The gateway creates the sandbox under its own identity. The sandbox clones the repository. The gateway closes Git access before Agent Host starts. Review [Git authorization and renewal](enterprise.md#how-it-works) before granting additional access. Disconnecting leaves an active grant in place.
+
+### Direct Mode
+
+[Select Direct Mode](../extensions/vscode/docs/sandboxes.md#direct-mode). Choose [Azure Repos](workspace-profiles.md#private-azure-repos), a public GitHub repository, a folder or [remote-ahp.yaml](workspace-profiles.md). The adapter discovers the container, resolves the approved revision or file list and checks any native ACA manifest before creating a sandbox. The group determines the region. The reference disposable infrastructure still uses East US 2.
 
 The VS Code adapter reads [sandbox defaults](../extensions/vscode/docs/setup.md#sandbox-defaults) from user settings only. It checks the group in Azure each time, derives public or private access from the group and resolves any configured managed identity against the group's current attachments. The summary and **Show details** describe the same plan. Only explicit approval starts creation. Reconnect and deletion use the original saved assignment and ownership record, even if the defaults have changed.
 
@@ -64,11 +70,13 @@ Both routes restrict the port to the intended developer. The identity used to ma
 
 ## Host token lifecycle
 
-The developer needs one saved **host key** and a valid **Entra sign-in**. The bridge creates its own temporary local token. The VM creates an internal token for the hop to Docker. The last two are handled automatically.
+Both modes use a host key and an Entra token. In [Managed Mode](enterprise.md#how-it-works) the gateway receives only the verifier during setup. The steps below follow a **Direct Mode** workspace.
+
+The developer needs one saved **host key** and a valid **Entra sign-in**. The bridge creates its own temporary local token. In Direct Mode the sandbox creates an internal token for the hop to Docker. The last two are handled automatically.
 
 ```mermaid
 flowchart TB
-    provision["Provisioning library generates a random host key"] -->|SHA-256 verifier only| listener["Unprivileged listener in the sandbox VM"]
+    provision["Provisioning library generates a random host key"] -->|SHA-256 verifier only| listener["Unprivileged listener in the sandbox"]
     listener -->|Check that Agent Host accepts a separate internal token| docker["Agent Host in ahp-workspace"]
     docker --> ready["Publish port and verify the Entra policy"]
     ready -->|After verification| save["Save the original key in VS Code Secret Storage"]
@@ -78,12 +86,12 @@ flowchart TB
     check -->|New upgrade with the internal token| active["AHP session"]
 ```
 
-1. **Create.** The library uses [the selected disk and developer container](workspace-profiles.md). It generates the client key after setup. It uploads a verifier to the outer VM and starts a listener that keeps this verifier in memory.
+1. **Create.** The library uses [the selected disk and developer container](workspace-profiles.md). It generates the client key after setup. It uploads a verifier to the sandbox and starts a listener that keeps this verifier in memory.
 2. **Store.** For self-service creation the extension receives the client key through a callback and saves it in Secret Storage. No `host.key` handoff file is needed on either computer. The sandbox gets a different internal credential through standard input. The launcher discards the Agent Host startup banner.
 3. **Connect.** The extension checks the saved sandbox ID, exact hostname and private IP where applicable. The bridge sends the key in `tkn` and a current Entra token in the HTTP upgrade. The listener replaces the key before opening the internal WebSocket.
 4. **Reconnect.** The same saved sandbox uses the original provider and account. The next bridge gets a new [local token](architecture.md#local-token-security). Changing the profile does not run setup again.
 
-This design applies to newly provisioned workspaces. Older sandboxes can still contain `~/host.key` and `~/host.log`. An agent running as the owner can read those files. Export work and recreate the sandbox to switch. See [the authentication boundary](architecture.md#who-creates-the-host-key) and [the two filesystems](architecture.md#where-the-workspace-lives) for what users with privileged VM access can do.
+This design applies to newly provisioned workspaces. Older sandboxes can still contain `~/host.key` and `~/host.log`. An agent running as the owner can read those files. Export work and recreate the sandbox to switch. See [the authentication boundary](architecture.md#who-creates-the-host-key) and [the two filesystems](architecture.md#where-the-workspace-lives) for what users with privileged sandbox access can do.
 
 ### Operator handoff and rotation
 

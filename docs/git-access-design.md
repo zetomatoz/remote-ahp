@@ -2,17 +2,17 @@
 
 **Design proposal · 24 December 2026 · Baseline [Remote AHP 0.10.0](architecture.md#private-azure-repos-checkout)**
 
-**Implementation update.** The [0.11.0 release](enterprise.md) implements the APIM-managed shared group option for one repository and one private disk. The comparisons below describe the earlier design work. The new integration still requires its own tenant acceptance tests.
+**Implementation update.** The shared group option shipped in 0.11.0 as Enterprise Mode. See [Managed Mode on Azure](enterprise.md) for the current deployment, [provider contracts](architecture.md#sandbox-providers) and tenant acceptance tests. The comparisons below describe earlier design work.
 
 **Decision to pilot.** Keep Azure CLI sign-in. With a group per developer, start with **Option A**. Alex creates a sandbox directly through Azure Container Apps (ACA) and separately approves its access to Azure Repos. With **one group shared by several developers**, put an existing company provisioning system in charge of all sandbox management. Keep the same registration and approval checks. Disable delegated Git access if another developer can take over Alex’s sandbox or use its credentials.
 
 **What Alex sees.** Choose `Payments` in VS Code, confirm the account and approve checkout. Git fetches the selected revision inside Azure. Close read access before running project code. After handoff, Alex can disconnect while the agent edits, tests and commits. Reconnecting with the saved Agent Host key leaves Git closed. Publishing to a private fork needs separate approval.
 
-**Direct Mode.** The [0.10.0 relay](../packages/aca-provisioning/src/azureRepos.ts) keeps the Azure DevOps token on the workstation and streams one approved revision through it. Enterprise Mode supports remote clone, pull and push through APIM. The remote MCP path remains a proposal. The company supplies the access provider and any gateway, policy and storage it needs. Remote AHP would run no cloud service.
+**Direct Mode.** The [0.10.0 relay](../packages/aca-provisioning/src/azureRepos.ts) keeps the Azure DevOps token on the workstation and streams one approved revision through it. In Managed Mode, APIM authorizes clone, pull and push. Repository data travels from Azure Repos through ACA egress to the sandbox. The return path carries pushes. The remote MCP path remains a proposal. The company supplies the access provider and any gateway, policy and storage it needs. Remote AHP would run no cloud service.
 
 **Earlier DEV test.** The [Agent Host and Git prototype](../demos/apim-isolation/agent-host.md) provisioned a prebuilt workspace through APIM using a developer's Azure CLI sign-in. VS Code reconnected after a full restart without another key prompt. Git in the sandbox cloned, pulled and pushed a scratch branch to an isolated test server. That version used a fixed group secret and sent Git through APIM.
 
-**Direct Git verified in DEV.** In the [Credential Manager lab](../demos/apim-isolation/webhook.md), Git pulled and pushed after the original Entra token expired. The test server verified a different token for the same developer. ACA used a managed identity to ask APIM for a decision on each matching Git HTTP request. Git objects stayed off the workstation and the gateway. The operator still used the workstation to trigger the commands. The client and fixture groups both had empty secret stores. The trusted ACA proxy necessarily handled the access token in memory.
+**Git with the egress webhook verified in DEV.** In the [Credential Manager lab](../demos/apim-isolation/webhook.md), Git pulled and pushed after the original Entra token expired. The test server verified a different token for the same developer. ACA used a managed identity to ask APIM for a decision on each matching Git HTTP request. Git objects stayed off the workstation and the gateway. The operator still used the workstation to trigger the commands. The client and fixture groups both had empty secret stores. The trusted ACA proxy necessarily handled the access token in memory.
 
 **Azure Repos follow-up.** The [0.11.0 DEV run](enterprise.md#what-the-dev-test-covered) used two real Entra users in one group and a private Azure Repos repository. Production roles, branch protection, private networking and each organization’s consent policies still require validation.
 
@@ -335,7 +335,7 @@ These examples describe different products and controls. They do not establish A
 
 ## Implementation boundaries and validation
 
-Keep the [TypeScript provisioning library](../packages/aca-provisioning/README.md) editor-independent. Both VS Code editions would use the same optional `SandboxAccessProvider`. The platform chooses the allowed deployment mode and denies downgrades if the required operator or gateway is unavailable. A repository can suggest a source. It cannot select an account, executable, provider endpoint, group policy or write grant.
+**Earlier proposal.** The following examples describe the original `SandboxAccessProvider` design. See [the four provider interfaces](architecture.md#sandbox-providers) for the current implementation. Both VS Code editions share the [editor-independent Azure library](../packages/aca-provisioning/README.md). The platform chooses the allowed deployment mode and denies downgrades if the required operator or gateway is unavailable. A repository can suggest a source. It cannot select an account, executable, provider endpoint, group policy or write grant.
 
 | Proposed provider call | Required behavior |
 | --- | --- |

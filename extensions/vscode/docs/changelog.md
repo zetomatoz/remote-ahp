@@ -1,12 +1,20 @@
 # Remote - AHP changelog
 
+## 0.12.0
+
+- Managed Mode, formerly Enterprise Mode, is the default for new setups in both editions. Azure is the first implementation of the shared sandbox provider interfaces.
+- Choose Direct Mode explicitly in User Settings or for one setup when the mode and gateway are unset. Disable new Direct workspaces with `sandboxes.allowDirect`. Gateway failures never trigger a switch.
+- Existing gateway settings, deployment URLs and saved workspaces remain supported. See [mode selection](https://github.com/zetomatoz/remote-ahp/blob/main/extensions/vscode/docs/sandboxes.md#how-the-mode-is-selected).
+- After a failed setup, sandbox deletion gets its own timeout even if revoking Git access takes too long. Unconfirmed cleanup stays visible in Sandboxes.
+- Explore the four provider roles in the [animated walkthrough](https://zetomatoz.github.io/remote-ahp/).
+
 ## 0.11.1
 
 - Open the [animated walkthrough](https://zetomatoz.github.io/remote-ahp/) from the Marketplace overview to explore sandbox provisioning, Git permissions and reconnect. Extension behavior is unchanged.
 
 ## 0.11.0
 
-- Opt in to [Enterprise Mode](https://github.com/zetomatoz/remote-ahp/blob/main/extensions/vscode/docs/sandboxes.md#enterprise-mode) on either edition. Use the platform team's API Management gateway to provision a prebuilt workspace in a shared ACA sandbox group.
+- Opt in to [Enterprise Mode](https://github.com/zetomatoz/remote-ahp/blob/vscode-v0.11.0/extensions/vscode/docs/sandboxes.md#enterprise-mode) on either edition. Use the platform team's API Management gateway to provision a prebuilt workspace in a shared ACA sandbox group.
 - Link your own Azure DevOps account through Credential Manager. Clone in the sandbox, approve temporary Git read or push access and revoke it from VS Code.
 - Direct Mode stays the default. Existing workspaces keep their provider for reconnect and deletion.
 

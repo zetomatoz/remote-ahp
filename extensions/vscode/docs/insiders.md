@@ -2,9 +2,9 @@
 
 This experimental VSIX runs the bridge inside the **VS Code Insiders Agents window**. It passes the temporary local token to VS Code in memory. It never creates the Marketplace edition's temporary settings file. Microsoft can change or remove the [proposed API](https://code.visualstudio.com/api/advanced-topics/using-proposed-api#sharing-extensions-using-the-proposed-api).
 
-Direct Mode uses the same [project reader](../../../docs/workspace-profiles.md) as the standard edition. Run **Remote-AHP Insiders: Sandboxes...** in Agents. Select the [.NET folder](../../../demos/dotnet/), an [Azure Repos](../../../docs/workspace-profiles.md#private-azure-repos) or public GitHub HTTPS URL, or a project YAML file. Set `remoteAhpInsiders.sandboxes.aca.workspaceProfile` to reuse a local file. The two editions keep separate assignments and credentials.
+[Managed Mode](sandboxes.md#managed-mode) is the default for new setups in 0.12.0. Configure the `remoteAhpInsiders` user settings and run **Remote-AHP Insiders: Sandboxes...** from Agents. Use **Connect Managed Git...** and **Create Managed Sandbox...** with your platform gateway. The two editions keep separate assignments and credentials.
 
-Version 0.11.0 adds [Enterprise Mode](sandboxes.md#enterprise-mode). Set the `remoteAhpInsiders` user settings in Insiders and run **Remote-AHP Insiders: Sandboxes...** from Agents. The local bridge still registers the loopback token in memory.
+For [Direct Mode](sandboxes.md#direct-mode), set `remoteAhpInsiders.sandboxes.mode` to `direct` when allowed or choose **Use Direct Mode for This Setup...** if offered. Both editions share the same [project reader](../../../docs/workspace-profiles.md). Select the [.NET folder](../../../demos/dotnet/), an [Azure Repos](../../../docs/workspace-profiles.md#private-azure-repos) or public GitHub HTTPS URL, or a project YAML file. Set `remoteAhpInsiders.sandboxes.aca.workspaceProfile` to reuse a local file.
 
 ## Install and connect
 

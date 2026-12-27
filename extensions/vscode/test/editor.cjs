@@ -8,12 +8,12 @@ function loadExtension(insiders) {
     const folder = process.env.REMOTE_AHP_SOURCE ? 'dist' : 'out';
     const entry = require.resolve(resolve(root, folder, insiders && !extracted ? 'insiders' : 'extension'));
     delete require.cache[entry];
-    for (const adapter of ['aca', 'enterprise']) {
+    for (const adapter of ['aca', 'managed']) {
         delete require.cache[require.resolve(resolve(root,folder,'sandboxes',adapter))];
     }
     if (process.env.REMOTE_AHP_SOURCE) {
         // Each test injects its own VS Code instance into the unbundled modules.
-        for (const file of ['client','importWorkspace','sandboxes','sandboxes/signIn']) delete require.cache[require.resolve(resolve(root,'dist',file))];
+        for (const file of ['client','importWorkspace','sandboxes','sandboxAdapters','sandboxes/signIn']) delete require.cache[require.resolve(resolve(root,'dist',file))];
     }
     return require(entry).activate;
 }

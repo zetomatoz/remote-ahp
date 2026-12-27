@@ -1,0 +1,26 @@
+{
+  "name": "@remote-ahp/sandboxes",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Provider contracts and Managed Mode provisioning for Remote AHP",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc",
+    "check:tests": "tsc --strict --noEmit --target ES2022 --module NodeNext test/*.test.ts",
+    "test": "npm run build && npm run check:tests && node --test test/*.test.ts",
+    "prepack": "npm run build"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^5.9.3"
+  }
+}

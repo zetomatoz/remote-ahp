@@ -1,15 +1,20 @@
 ---
 name: remote-ahp-aca
-description: Maintain the reusable TypeScript ACA workspace provisioning library, Azure Sandboxes SDK adapter, demo operator, protected ports, egress, cleanup and recovery. Use for SDK upgrades, bootstrap changes, management integration or ACA validation.
+description: Maintain the provider contracts, Managed Mode gateway, reusable TypeScript ACA workspace provisioning library, Azure Sandboxes SDK adapter, demo operator, protected ports, egress, cleanup and recovery. Use for SDK upgrades, bootstrap changes, management integration or ACA validation.
 ---
 
 # ACA provisioning and demo
 
 Read `packages/aca-provisioning/README.md` for the public contract. Follow `src/index.ts`, `src/policy.ts`, `src/workspace.ts` and the packaged `assets/` in that library. Read `demos/vscode-aca/README.md` and `demos/vscode-aca/src/demo.ts` for the current operator.
 
-## Enterprise Mode
+## Provider contracts
 
-- Start with [the deployment guide](../../../docs/enterprise.md), `infra/enterprise/main.bicep`, its XML policies, the trusted image builder and `packages/aca-provisioning/src/enterprise.ts`. The independent Enterprise client receives a gateway token callback. Keep the developer's ACA management credential and SDK confined to Direct Mode.
+- Start with [the provider library](../../../packages/sandboxes/README.md) and `packages/sandboxes/src/index.ts`. Keep the lifecycle independent of cloud and editor APIs. Compose a trusted ProvisioningGateway, SandboxProvider, CredentialProvider and EgressProvider. Exercise the same workflow and a replacement provider with a non-Azure fixture in `packages/sandboxes/test`. Never load workspace-supplied providers or credential destinations.
+- Test consent denial before creation, a lost create reply, failure to close checkout access, cancellation and independent rollback. Keep the key and delegated tokens out of recovery. Pass only a verifier to startup. Validate the assigned destination before saving the key. Check that `bash scripts/pack-providers.sh` includes the provider runtime in the ACA tarball.
+
+## Managed Mode (default)
+
+- Start with [the deployment guide](../../../docs/enterprise.md), `infra/enterprise/main.bicep`, its XML policies, the trusted image builder and `packages/aca-provisioning/src/managed.ts`. The Azure adapter binds APIM, Credential Manager and ACA egress to one approved profile. Supply a gateway token callback only. Preserve /enterprise, /enterprise-hooks, resource IDs, labels and the compatibility export. Keep the developer's ACA management credential and SDK confined to Direct Mode.
 - Bind the approved client, role, tenant, object ID, request, disk and group. Keep the private disk empty and protect the egress identity from guest access. Do not trust labels in a group writable by developers. Never give the gateway a generic command, URL or policy forwarding API. Reconcile uncertain creates by request ID. Delete only an owned sandbox and verify absence.
 - Check the size of each assembled APIM policy against the 16 KiB Consumption limit, including shared XML fragments. Keep ownership checks before guest operations and scope connection child writes to the dedicated Git provider. Report stand-in identity tests separately from a two-user ingress test. Use the organization’s authenticated and effective Azure DevOps identities and resolve their shared descriptor to the Entra owner. A global profile ID can differ. For Azure Repos, compare the original expiry with gateway time before pull and push, verify renewed issuance and expiry metadata, and check the server’s `pushedBy.id` for each branch. Never log bearer values. Report fixture token evidence separately.
 - Verify the exact live Git grant, path, method, deadline and owner before returning a noncached proxy decision. Never provision user tokens as ACA secrets. Keep checkout read-only and close access before host startup. Treat every process in the guest as able to exercise the entire window.
@@ -30,7 +35,7 @@ Read `packages/aca-provisioning/README.md` for the public contract. Follow `src/
 
 ## Validation
 
-Use Node 24 and `bash scripts/install.sh`. Run `npm --prefix packages/aca-provisioning test`, `npm --prefix demos/vscode-aca test` and `bash tests/demo-fixture.sh`. Exercise SDK serialization through the fake HTTP transport, partial setup, interruption, mismatched ownership and retry. The intentional fixture expects 401, receives 200 and exits 2. Run `bash scripts/check.sh` and `bash scripts/coverage.sh` before handoff.
+Use Node 24 and `bash scripts/install.sh`. Run `npm --prefix packages/sandboxes test`, `npm --prefix packages/aca-provisioning test`, `npm --prefix demos/vscode-aca test` and `bash tests/demo-fixture.sh`. Exercise SDK serialization through the fake HTTP transport, partial setup, interruption, mismatched ownership and retry. The intentional fixture expects 401, receives 200 and exits 2. Run `bash scripts/check.sh` and `bash scripts/coverage.sh` before handoff.
 
 Record the exact extension edition, editor build and profile. Marketplace uses a separate Agents profile. Insiders registers in the same window and needs its own import and sign-in preferences. Record whether the extension used VS Code Microsoft sign-in or Azure CLI. Never inspect a live token or copy it between editions. A loopback Insiders test cannot establish live ACA access.
 

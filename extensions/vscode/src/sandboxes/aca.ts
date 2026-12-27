@@ -4,7 +4,7 @@ import { createProvisioner, DATA_PLANE_SCOPE, validatePlan, type Group, type Fou
     groupRegion, loadProfile, loadProject, ProjectError, resolveMachine, runtimeConfig, workloadIdentities, type Profile, type Ownership, type Route } from '@remote-ahp/aca-provisioning';
 import { guid, microsoftScopes, type SandboxIdentity as Identity } from '../authentication';
 import { azureDevOpsScope, cliToken } from '../azureCli';
-import type { SandboxDefaults, SandboxProvider } from '../sandboxes';
+import type { SandboxDefaults, SandboxAdapter } from '../sandboxes';
 import { authorize, signIn, selectIdentity } from './signIn';
 
 interface Recovery { identity: Identity; owner: Ownership }
@@ -119,7 +119,7 @@ async function inference(info: GroupInfo, route: Route, defaults: SandboxDefault
     return foundry;
 }
 
-export function aca(context: vscode.ExtensionContext): SandboxProvider {
+export function aca(context: vscode.ExtensionContext): SandboxAdapter {
     return {
         async prepare(signal, report, defaults) {
             if ((defaults.groupResourceId || defaults.foundryAccount || defaults.managedIdentity || defaults.vnetConnection) && !groupId(defaults.groupResourceId ?? '')) {

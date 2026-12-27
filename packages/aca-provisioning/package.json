@@ -9,6 +9,7 @@
   "types": "./dist/index.d.ts",
   "exports": {
     ".": "./dist/index.js",
+    "./managed": "./dist/managed.js",
     "./enterprise": "./dist/enterprise.js"
   },
   "files": [
@@ -20,7 +21,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "build": "tsc",
+    "build": "tsc -p ../sandboxes --typeRoots ./node_modules/@types && tsc",
     "check:tests": "tsc --strict --noEmit --target ES2022 --module NodeNext test/*.test.ts",
     "test": "npm run build && npm run check:tests && node --test test/*.test.ts",
     "prepack": "npm run build"
@@ -31,11 +32,15 @@
     "ajv": "8.20.0",
     "ignore": "7.0.5",
     "jsonc-parser": "^3.3.1",
-    "yaml": "2.9.1"
+    "yaml": "2.9.1",
+    "@remote-ahp/sandboxes": "file:../sandboxes"
   },
   "devDependencies": {
     "@azure/core-rest-pipeline": "^1.25.1",
     "@types/node": "^22.20.8",
     "typescript": "^5.9.3"
-  }
+  },
+  "bundleDependencies": [
+    "@remote-ahp/sandboxes"
+  ]
 }

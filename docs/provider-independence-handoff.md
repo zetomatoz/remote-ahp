@@ -4,7 +4,7 @@
 
 The new version implements all four proposed TypeScript interfaces. **Keep them.** The shared library can run the same Git-based setup with different implementations. The remaining question is whether a platform with different policies can use Remote AHP without pretending to be Azure or requiring a Git account.
 
-**Start with two small changes.** Give deletion its own time budget during rollback. Then prove that a second Managed provider can open an empty workspace in both VS Code editions with no Azure sign-in, Git consent or outbound grant. That exercise will expose the assumptions worth removing before investing in another cloud.
+**0.12.0 update.** Rollback now gives deletion its own time budget. The next step is to prove that a second Managed provider can open an empty workspace in both VS Code editions with no Azure sign-in, Git consent or outbound grant. That exercise will expose the assumptions worth removing before investing in another cloud.
 
 ## Where this review starts
 
@@ -50,13 +50,11 @@ The current [adapter substitution test](../packages/aca-provisioning/test/manage
 
 ## Review findings and recommended sequence
 
-### 1. Fix rollback after a slow revoke
+### 1. Rollback after a slow revoke (fixed in 0.12.0)
 
-**Reproduced locally.** In [`ManagedProvisioner.provision`](../packages/sandboxes/src/index.ts), the failure handler creates one 60-second signal for both closing Git and removing the sandbox. I simulated checkout failure and expired that signal during close. The subsequent removal stopped before `SandboxProvider.remove` ran. The journal survived, leaving cleanup to the developer or platform expiry.
+**Before the fix.** In [`ManagedProvisioner.provision`](../packages/sandboxes/src/index.ts), the failure handler created one 60-second signal for both closing Git and removing the sandbox. I simulated checkout failure and expired that signal during close. The subsequent removal stopped before `SandboxProvider.remove` ran. The journal survived, leaving cleanup to the developer or platform expiry.
 
-Give revocation and deletion independent bounded deadlines. Preserve owner verification for both. When revocation is uncertain, still attempt verified deletion. Clear the journal only after confirmed absence. Retain an actionable recovery entry on a deletion timeout.
-
-**Acceptance test** — extend [the lifecycle suite](../packages/sandboxes/test/lifecycle.test.ts) with a deterministic timeout during close. Assert that removal receives a fresh, live signal, runs exactly once and clears the journal only on success. Cover failed deletion too. Avoid a real minute-long wait.
+Revocation and deletion now have independent deadlines and retain owner verification. The [lifecycle tests](../packages/sandboxes/test/lifecycle.test.ts) simulate a timeout during revocation, check that removal runs once with a fresh signal and verify that an unconfirmed deletion preserves the recovery journal.
 
 ### 2. Make checkout optional end to end
 
@@ -128,4 +126,4 @@ The [full check](../scripts/check.sh) includes provider packaging and tests for 
 
 ## Starting prompt for a new chat
 
-> Read `docs/provider-independence-handoff.md` and inspect the current worktree, including untracked files. Keep the four existing contracts. First reproduce the shared rollback deadline issue in a deterministic regression test and fix it. Then add a trusted, test-only Managed provider with an empty workspace and prove create, reconnect and delete in both VS Code editions without Git or Azure. Keep Azure Git approval mandatory, preserve saved records and avoid changing the existing APIM deployment. Run the offline checks and report what remains unverified. Do not deploy or publish.
+> Read `docs/provider-independence-handoff.md` and inspect the current worktree, including untracked files. Keep the four existing contracts. Keep the separate rollback deadlines covered by the lifecycle tests. Add a trusted, test-only Managed provider with an empty workspace and prove create, reconnect and delete in both VS Code editions without Git or Azure. Keep Azure Git approval mandatory, preserve saved records and avoid changing the existing APIM deployment. Run the offline checks and report what remains unverified. Do not deploy or publish.

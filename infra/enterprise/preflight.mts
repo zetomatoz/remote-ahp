@@ -225,7 +225,7 @@ export function preflight(rg: string, p: ReturnType<typeof parameters>, run = az
     const inventory = read(endpoint + '/sandboxes' + acaVersion, aca);
     check(
         !inventory.nextLink && inventory.value?.length === 0,
-        'Drain the dedicated group before deploying or replacing the enterprise profile.'
+        'Drain the dedicated group before deploying or replacing the Managed Mode profile.'
     );
 
     const app = (id: string) => read(graph + "v1.0/applications(appId='" + id + "')", graph);

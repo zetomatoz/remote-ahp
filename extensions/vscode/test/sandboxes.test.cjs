@@ -18,6 +18,7 @@ const account = { id:'home.account', label:'Developer' };
 
 function setup(t, insiders = false) {
     const ui = adapter(t, insiders);
+    ui.config['sandboxes.mode'] = 'direct';
     const { editor, messages, state } = ui;
     const session = { account, progress:[], approvals:[], requests:[], uploads:[], deleted:0, created:0 };
     const store = ui.context.secrets.store;
@@ -201,6 +202,47 @@ function setup(t, insiders = false) {
     });
     return {...ui, session, info, record, create, manage};
 }
+
+for (const insiders of [false,true]) test('A single explicit Direct setup leaves Managed as the default in '+
+    (insiders?'Insiders':'Marketplace'),async t=>{
+    const {config,editor,session,inputs,record,manage}=setup(t,insiders);
+    delete config['sandboxes.mode'];
+    const menus=[];
+    const pick=editor.window.showQuickPick;
+    editor.window.showQuickPick=items=>{menus.push(items.map(item=>item.label));return pick(items);};
+    await manage(3,99);
+    assert.equal(menus[0][0],'Create Managed Sandbox...');
+    assert.equal(menus[0][3],'Use Direct Mode for This Setup...');
+    assert.deepEqual(menus[1],['Create Sandbox...', 'Create from File...', 'Create from Folder...', 'Create from Git...']);
+    assert.equal(record(),undefined);
+    assert.deepEqual(session.requests,[]);
+    inputs.push('once',tenant,group);
+    await manage(3,0);
+    assert.equal(record().provider,'aca');
+    assert.equal(session.created,1);
+    assert.equal(session.approvals.length,1);
+    assert.equal(config['sandboxes.mode'],undefined);
+    config['sandboxes.allowDirect']=false;
+    const at=menus.length;
+    await manage(2,1);
+    assert.equal(menus[at][0],'Create Managed Sandbox...');
+    assert.ok(!menus[at].some(label=>label.includes('Direct Mode')));
+    assert.equal(session.deleted,1);
+    assert.equal(record(),undefined);
+});
+
+test('Changed Direct policy between selection and approval stops billable creation',async t=>{
+    const {config,editor,session,create,record,messages}=setup(t);
+    const approve=editor.window.showWarningMessage;
+    editor.window.showWarningMessage=(...args)=>{
+        config['sandboxes.allowDirect']=false;
+        return approve(...args);
+    };
+    await create();
+    assert.equal(record(),undefined);
+    assert.equal(session.created,0);
+    assert.match(messages.at(-1),/Reopen Sandboxes/);
+});
 
 for (const insiders of [false,true]) test('packaged Sandboxes provisions and deletes via Microsoft '+(insiders?'Insiders':'Marketplace'),async t=>{
     const {session,create,record,secrets,manage,reload,run,messages}=setup(t,insiders);
@@ -541,7 +583,7 @@ test('viewing details, backing out and declining the summary never approve creat
 test('one-off creation ignores all defaults and never changes them',async t=>{
     const {inputs,manage,session,config,info,record}=setup(t);
     info.identity={userAssignedIdentities:{[identity]:{}}};
-    const original={[groupSetting]:group+'-other',[accountSetting]:'another',[identitySetting]:'different',[vnetSetting]:'existing'};
+    const original={...config,[groupSetting]:group+'-other',[accountSetting]:'another',[identitySetting]:'different',[vnetSetting]:'existing'};
     Object.assign(config,original);
     inputs.push('once',tenant,group);
     await manage(1,0,0);
@@ -556,7 +598,7 @@ test('invalid defaults and mismatched or ambiguous identities stop before approv
     state.set(preference,{tenant});
     async function reject(settings, reason) {
         for (const key of Object.keys(config)) delete config[key];
-        Object.assign(config,settings);
+        Object.assign(config,{'sandboxes.mode':'direct'},settings);
         inputs.push('dev');
         await manage(0);
         assert.match(messages.at(-1),reason);

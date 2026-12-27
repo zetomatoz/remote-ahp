@@ -16,6 +16,7 @@ function insidersManifest() {
     manifest.capabilities.agentsWindow = { supported: true };
     const { commands, configuration } = manifest.contributes;
     const rename = key => key.replace(/^remoteAhp\./, 'remoteAhpInsiders.');
+    manifest.activationEvents = manifest.activationEvents.map(event => event.replace(/^onCommand:remoteAhp\./, 'onCommand:remoteAhpInsiders.'));
     for (const command of commands) {
         command.command = rename(command.command);
         command.category = 'Remote-AHP Insiders';

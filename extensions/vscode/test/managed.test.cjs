@@ -15,14 +15,14 @@ const host = id + '--8080.westeurope.adcproxy.io';
 const code = 'one-time-confirmation';
 const login = 'https://logic-apis-westeurope.consent.azure-apim.net/login?data=private-state';
 const preference = 'remote-ahp.microsoftConfig';
-const apiSetting = 'sandboxes.enterprise.applicationId';
-const tenantSetting = 'sandboxes.enterprise.tenantId';
-const urlSetting = 'sandboxes.enterprise.endpoint';
+const apiSetting = 'sandboxes.managed.applicationId';
+const tenantSetting = 'sandboxes.managed.tenantId';
+const urlSetting = 'sandboxes.managed.endpoint';
 
 function fixture(t, insiders = false) {
     const ui = adapter(t, insiders);
     const {config, workspaceConfig, state, secrets, editor, messages, run, choices, inputs} = ui;
-    Object.assign(config, {'sandboxes.mode':'enterprise', [urlSetting]:endpoint, [apiSetting]:app, [tenantSetting]:tenant});
+    Object.assign(config, {[urlSetting]:endpoint, [apiSetting]:app, [tenantSetting]:tenant});
     Object.assign(workspaceConfig, {'sandboxes.mode':'direct', [urlSetting]:'https://other.test/enterprise',
         [apiSetting]:id, [tenantSetting]:principal, 'sandboxes.aca.workspaceProfile':'untrusted.yaml'});
     const account = {id:'stable',label:'Developer'};
@@ -110,12 +110,12 @@ function fixture(t, insiders = false) {
         if (session.key) assert.ok(!printed.includes(session.key));
     });
     async function manage(...indexes) {choices.push(...indexes); await run('sandboxes');}
-    async function create(...answers) {inputs.push('enterprise-test',...answers); await manage(0);}
+    async function create(...answers) {inputs.push('managed-test',...answers); await manage(0);}
     return {...ui,session,record,manage,create};
 }
 
 for (const insiders of [false,true]) for (const cli of [false,true]) {
-    test('Enterprise checkout, reconnect, grants and cleanup in '+(insiders?'Insiders':'Marketplace')+' using '+(cli?'CLI':'Microsoft'), async t=>{
+    test('Managed checkout, reconnect, grants and cleanup in '+(insiders?'Insiders':'Marketplace')+' using '+(cli?'CLI':'Microsoft'), async t=>{
         const az=cli && mockCli(t,scope);
         const {session,create,run,choices,record,secrets,manage,reload,config}=fixture(t,insiders);
         await mockAgents(t,session,insiders);
@@ -132,7 +132,7 @@ for (const insiders of [false,true]) for (const cli of [false,true]) {
         assert.match(session.approvals.at(-1)[1], /temporary Git read.*dev\.azure\.com/);
         assert.deepEqual(session.calls.filter(x=>x.startsWith('POST')),['POST /git/login','POST /git/confirm','POST /sandboxes',
             ...['git/read','checkout','git/close','start','activate'].map(path=>'POST '+sandbox+'/'+path)]);
-        assert.equal(record().provider,'enterprise');
+        assert.equal(record().provider,'managed');
         assert.equal(record().host.assignment.host,host);
         session.key=secrets.get(record().savedKey);
         assert.equal(secrets.size,1);
@@ -154,7 +154,7 @@ for (const insiders of [false,true]) for (const cli of [false,true]) {
         assert.equal(session.inputs.length,2);
         assert.equal(session.calls.length,count);
         choices.push(0,1);
-        await run('enterpriseGit');
+        await run('managedGit');
         assert.equal(session.calls.at(-1),'POST '+sandbox+'/git/write');
         assert.match(session.approvals.at(-1)[0],/push for 2 minutes/);
         assert.match(session.approvals.at(-1)[1],/Any process.*push/);
@@ -172,45 +172,128 @@ for (const insiders of [false,true]) for (const cli of [false,true]) {
     });
 }
 
-test('Enterprise opt-in and token destination only use machine settings',async t=>{
+test('Managed is the default and only trusted user settings choose a mode or token recipient',async t=>{
     const {config,workspaceConfig,editor,run,create,manage,session,messages}=fixture(t);
-    delete config['sandboxes.mode'];
-    workspaceConfig['sandboxes.mode']='enterprise';
+    workspaceConfig['sandboxes.enterprise.endpoint']='https://other.test/enterprise';
     const pick=editor.window.showQuickPick;
     let items;
     editor.window.showQuickPick=options=>{items=options;};
     await manage();
-    assert.equal(items[0].label,'Create Sandbox...');
-    config['sandboxes.mode']='enterprise';
+    assert.deepEqual(items.map(item=>item.label),['Create Managed Sandbox...', 'Connect Managed Git...', 'Configure Sandbox Defaults...']);
+    config['sandboxes.mode']='managed';
     await manage();
-    assert.equal(items[0].label,'Create Enterprise Sandbox...');
+    assert.equal(items[0].label,'Create Managed Sandbox...');
     assert.ok(!items.some(x=>x.label.includes('from Git')));
     editor.window.showQuickPick=pick;
     delete config[urlSetting];
     await create();
-    assert.match(messages.at(-1),/trusted Enterprise HTTPS endpoint/);
+    assert.match(messages.at(-1),/trusted Managed HTTPS endpoint/);
     config[urlSetting]=endpoint;
     config[tenantSetting]='malformed';
     await manage(1);
     assert.equal(session.scopes.length,0);
-    await run('enterpriseGit');
-    assert.match(messages.at(-1),/Create an Enterprise sandbox/);
+    await run('managedGit');
+    assert.match(messages.at(-1),/Create a Managed sandbox/);
 });
 
-test('Enterprise Git linking supports an interactive Microsoft consent without provisioning',async t=>{
+test('Direct is only offered for an unset mode with an absent gateway and permission to use Direct',async t=>{
+    const {config,workspaceConfig,editor,manage,session}=fixture(t);
+    for (const key of Object.keys(config)) delete config[key];
+    const seen=[];
+    editor.window.showQuickPick=items=>{seen.push(items.map(item=>item.label));};
+    const fallback='Use Direct Mode for This Setup...';
+    for (const [setting,value] of [[urlSetting,endpoint],[apiSetting,app],[tenantSetting,tenant], [urlSetting,{}],
+        ['sandboxes.enterprise.endpoint',endpoint],['sandboxes.enterprise.applicationId',app],['sandboxes.enterprise.tenantId',tenant],
+        ['sandboxes.mode','managed'],['sandboxes.mode','enterprise'],['sandboxes.mode','invalid'],
+        ['sandboxes.allowDirect',false],['sandboxes.allowDirect','true']]) {
+        config[setting]=value;
+        await manage();
+        assert.ok(!seen.at(-1).includes(fallback) && !seen.at(-1).includes('Create Sandbox...'),setting);
+        delete config[setting];
+    }
+    config['sandboxes.mode']='direct';
+    config['sandboxes.allowDirect']=false;
+    workspaceConfig['sandboxes.allowDirect']=true;
+    await manage();
+    assert.deepEqual(seen.at(-1),['Configure Sandbox Defaults...']);
+    delete config['sandboxes.mode'];
+    delete config['sandboxes.allowDirect'];
+    workspaceConfig['sandboxes.allowDirect']=false;
+    await manage();
+    assert.equal(seen.at(-1).at(-1),fallback);
+    assert.deepEqual(session.calls,[]);
+    assert.deepEqual(session.scopes,[]);
+});
+
+test('No partial, conflicting or malformed settings can redirect the gateway token or trigger a Direct retry', async t=>{
+    const {config,manage,create,session,messages,editor}=fixture(t);
+    const pick=editor.window.showQuickPick;
+    const menus=[];
+    editor.window.showQuickPick=items=>{menus.push(items);return pick(items);};
+    const legacy='sandboxes.enterprise.';
+    for (const values of [
+        {[urlSetting]:endpoint,[legacy+'applicationId']:app},
+        {[urlSetting]:endpoint,[apiSetting]:app,[legacy+'tenantId']:tenant},
+        {[urlSetting]:endpoint,[apiSetting]:app,[legacy+'endpoint']:endpoint,[legacy+'applicationId']:id},
+        {[urlSetting]:endpoint,[apiSetting]:app,[tenantSetting]:42},
+        {[urlSetting]:'http://unsafe.test/enterprise',[apiSetting]:app}
+    ]) {
+        for (const key of Object.keys(config)) delete config[key];
+        Object.assign(config,values);
+        await create();
+        assert.match(messages.at(-1),/trusted Managed HTTPS endpoint/);
+        assert.ok(!menus.at(-1).some(item=>item.label.includes('Direct Mode')));
+    }
+    assert.equal(menus.length,5);
+    assert.deepEqual(session.calls,[]);
+    assert.deepEqual(session.scopes,[]);
+    await manage(1);
+    assert.deepEqual(session.browser,[]);
+});
+
+for (const insiders of [false,true]) test('Legacy mode, gateway, saved assignment and command alias preserve recovery in '+
+    (insiders?'Insiders':'Marketplace'), async t=>{
+    const {config,manage,create,session,record,choices,secrets,run,reload}=fixture(t,insiders);
+    for (const key of [urlSetting,apiSetting,tenantSetting]) {
+        config[key.replace('.managed.','.enterprise.')]=config[key];
+        delete config[key];
+    }
+    config['sandboxes.mode']='enterprise';
+    await create();
+    assert.equal(record().provider,'managed');
+    // Model a pre-upgrade record. Keep its recovery, host key and assignment untouched.
+    record().provider='enterprise';
+    record().description='Enterprise · westeurope · '+repo;
+    const savedKey=record().savedKey;
+    const key=secrets.get(savedKey);
+    config['sandboxes.mode']='direct';
+    config['sandboxes.allowDirect']=false;
+    reload();
+    choices.push(0,2);
+    await run('enterpriseGit');
+    assert.equal(session.calls.at(-1),'POST '+sandbox+'/git/close');
+    assert.equal(secrets.get(savedKey),key);
+    assert.equal(record().host.savedKey,savedKey);
+    await manage(0,2);
+    assert.equal(session.calls.at(-1),'DELETE '+sandbox);
+    assert.equal(secrets.size,0);
+    assert.equal(record(),undefined);
+});
+
+test('Managed Git linking supports an interactive Microsoft consent without provisioning',async t=>{
     const {config,manage,session,messages,inputs,record}=fixture(t);
     delete config[tenantSetting];
     session.connected=false;
     session.autoConfirm=true;
     inputs.push(tenant);
     await manage(1);
-    assert.match(messages.at(-1),/Enterprise Git connected/);
+    assert.match(messages.at(-1),/Managed Git connected/);
     assert.deepEqual(session.browser,[login]);
     assert.ok(!session.calls.includes('POST /git/confirm'));
     assert.equal(record(),undefined);
 });
 
-test('Enterprise browser rejects untrusted links and cancellation never provisions a sandbox',async t=>{
+test('Managed browser rejects untrusted links and cancellation never provisions a sandbox',async t=>{
     const {session,create,record,messages}=fixture(t);
     session.connected=false;
     session.decline=true;
@@ -231,13 +314,13 @@ test('Enterprise browser rejects untrusted links and cancellation never provisio
     assert.ok(!session.calls.includes('POST /git/confirm'));
     session.rejectCode=true;
     await create(code);
-    assert.match(messages.at(-1),/connecting Enterprise Git/);
+    assert.match(messages.at(-1),/connecting Managed Git/);
     assert.equal(session.calls.at(-1),'GET /git');
     assert.equal(record(),undefined);
     assert.ok(!session.calls.includes('POST /sandboxes'));
 });
 
-test('Enterprise verifies original account, target and tenant before requesting changes',async t=>{
+test('Managed verifies original account, target and tenant before requesting changes',async t=>{
     const {config,session,create,state,record,manage,messages,inputs}=fixture(t);
     state.set(preference,{tenant:principal});
     await create();
@@ -277,7 +360,7 @@ test('Enterprise verifies original account, target and tenant before requesting 
     assert.match(messages.at(-1),/Git access unconfirmed/);
 });
 
-test('Enterprise journal survives ambiguous rollback and supports a later cleanup',async t=>{
+test('Managed journal survives ambiguous rollback and supports a later cleanup',async t=>{
     const {session,create,manage,record,secrets,messages,run}=fixture(t);
     session.cancelCheckout=true;
     session.blockDelete=true;
@@ -286,7 +369,7 @@ test('Enterprise journal survives ambiguous rollback and supports a later cleanu
     assert.equal(record().host,undefined);
     assert.equal(secrets.size,0);
     assert.match(messages.at(-1),/retry cleanup/);
-    await run('enterpriseGit');
+    await run('managedGit');
     assert.equal(session.calls.at(-1),'POST '+sandbox+'/git/close');
     session.blockDelete=false;
     await manage(2,0);
@@ -295,14 +378,57 @@ test('Enterprise journal survives ambiguous rollback and supports a later cleanu
     assert.equal(record(),undefined);
 });
 
-test('Enterprise Git access cannot run concurrently with setup',async t=>{
+test('Managed Git access cannot run concurrently with setup',async t=>{
     const {editor,create,run,messages,session}=fixture(t);
     session.connected=false;
     editor.env.openExternal=async () => {
-        await run('enterpriseGit');
+        await run('managedGit');
         return false;
     };
     await create();
     assert.match(messages.join('\n'),/Finish the current operation/);
     assert.ok(!session.calls.includes('POST /sandboxes'));
+});
+
+// The registry is an internal extension composition point, never an exported
+// VSIX command or a path a workspace can supply.
+if (process.env.REMOTE_AHP_SOURCE) test('A second built-in Managed adapter owns its lifecycle independently of Azure',async t=>{
+    const {context,session,choices,inputs,record,config,secrets}=fixture(t);
+    const {sandboxes}=require('../dist/sandboxes');
+    const recovery={workspace:'example'};
+    const operations=[];
+    const other={
+        mode:'managed',id:'example',createDescription:'Example workspace',linkDescription:'Example credentials',
+        hasSettings:()=>true,
+        load:()=>({
+            async link(){operations.push('link');},
+            async prepare(){
+                operations.push('prepare');
+                return {summary:'Example',detail:'Example',approve:'Create example',
+                    async create(hooks){
+                        await hooks.checkpoint(recovery,'Example');
+                        await hooks.saveKey({target:'wss://example.test/',auth:'token'},'example-key');
+                    }};
+            },
+            async access(name,value,canGrant){operations.push(['access',name,value,canGrant]);},
+            async remove(value){operations.push(['remove',value]);}
+        })
+    };
+    async function pick(...indexes) {
+        choices.push(...indexes);
+        await sandboxes(context,[],new AbortController(),{namespace:'remoteAhp',connectionHint:'Example'},undefined,[other]);
+    }
+    await pick(1);
+    inputs.push('custom');
+    await pick(0);
+    assert.equal(record().provider,other.id);
+    assert.equal(secrets.get(record().savedKey),'example-key');
+    config['sandboxes.mode']='direct';
+    await pick(0,1);
+    await pick(0,2);
+    assert.deepEqual(operations,['link','prepare',['access','custom',recovery,true],['remove',recovery]]);
+    assert.deepEqual(session.scopes,[]);
+    assert.deepEqual(session.calls,[]);
+    assert.equal(record(),undefined);
+    assert.equal(secrets.size,0);
 });

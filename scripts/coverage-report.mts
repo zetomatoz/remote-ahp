@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 const packages = {
     production: ['packages/remote-ahp', 'extensions/vscode'],
-    demo: ['packages/aca-provisioning', 'demos/vscode-aca']
+    demo: ['packages/sandboxes', 'packages/aca-provisioning', 'demos/vscode-aca']
 };
 type Scope = keyof typeof packages | 'overall';
 

@@ -37,17 +37,17 @@ all('[data-icon]').forEach(el => el.innerHTML = icon(el.dataset.icon));
 all('.checks li').forEach(el => el.insertAdjacentHTML('afterbegin','<i>' + icon('verified') + '</i>'));
 
 const chapters = {
-    enterprise: [
+    managed: [
         ['Overview','overview','Git runs in the sandbox.',
-            'APIM checks access. The ACA proxy adds your Git token outside the sandbox. Repository data bypasses both APIM and your laptop.'],
+            'Managed Mode is the default. In Azure, APIM checks access and the ACA proxy adds your Git token. Repository data bypasses APIM and your laptop.'],
         ['Sign in','setup','Link your own Git identity.',
             'Sign in through VS Code or Azure CLI. A separate browser approval lets Azure API Management (APIM) use Credential Manager to obtain and renew your Azure DevOps tokens.'],
         ['Provision','create','Your workspace has an owner.',
-            'APIM creates a virtual machine in Azure Container Apps (ACA) and records your verified Entra identity. Each developer can manage only their own sandbox in the shared group.'],
+            'APIM creates an Azure Container Apps (ACA) sandbox and records your verified Entra identity. Each developer can manage only their own sandbox in the shared group.'],
         ['Authorize','check','The proxy checks before sending.',
             'Git requests a clone. The ACA proxy sends request details to APIM, which checks the owner, repository, operation and time limit. Credential Manager supplies your personal token.'],
         ['Clone','clone','Code lands in /workspace.',
-            'The proxy adds your token outside the VM. The sandbox clones the default branch through ACA. APIM closes the initial read window before Agent Host starts.'],
+            'The proxy adds your token outside the sandbox. The sandbox clones the default branch through ACA. APIM closes the initial read window before Agent Host starts.'],
         ['Connect','bridge','The editor takes a separate route.',
             'Your local bridge connects VS Code to Agent Host over a secure WebSocket. Reconnect reuses the saved host key and gets a current Entra token. Git access stays closed.'],
         ['Pull & push','push','Open a short window for Git.',
@@ -55,7 +55,7 @@ const chapters = {
     ],
     direct: [
         ['Overview','overview','Your laptop relays a single checkout.',
-            'Direct Mode is the default. For a private Azure Repos checkout, repository data passes through workstation memory on its way to a dev container in ACA.'],
+            'Direct Mode requires your explicit choice. For private Azure Repos, a single checkout passes through workstation memory into a dev container in ACA.'],
         ['Review','prepare','Approve one specific revision.',
             'The extension checks the Azure DevOps account and repository, then resolves the revision to a commit. You review the plan before creating any billable resources.'],
         ['Provision','setup','You create the sandbox.',
@@ -70,17 +70,17 @@ const chapters = {
 };
 const parts = {
     workstation:['Your workstation','VS Code and the Remote AHP extension handle sign-in, provisioning, Git grants and the live agent session.','After setup, Git traffic bypasses this machine. Disconnecting closes your session and leaves any open grant in place.'],
-    sandbox:['ACA sandbox','Azure Container Apps runs a small virtual machine with Agent Host, Git and your checkout in /workspace. Git runs as the user acadev.','The reference image lasts one hour. A developer shell and a model for chat need separate platform setup.'],
-    gateway:['Azure API Management','Your platform team runs APIM in its own Azure subscription. APIM creates the sandbox and decides which Git requests are allowed. Credential Manager holds your personal OAuth connection and refreshes tokens when possible.','APIM receives request details and returns an instruction to add the credential. Repository files and editor messages travel on separate paths.'],
-    proxy:['ACA egress proxy','This is the outbound gate outside the guest VM. It authenticates to APIM with a managed identity and asks about each matching Git HTTP request.','Only an approved request gets the developer’s Authorization header. The proxy handles the token in memory. Code in the sandbox can use an open grant without seeing that token.'],
+    sandbox:['ACA sandbox','Azure Container Apps runs Agent Host and Git in your sandbox. Git runs as acadev and checks out your repository in /workspace.','The reference sandbox lasts one hour. A developer shell and a model for chat need separate platform setup.'],
+    gateway:['Azure API Management','Your platform team runs APIM as the Azure gateway. APIM creates the sandbox and decides which Git requests are allowed. Credential Manager holds your personal OAuth connection and refreshes tokens when possible.','APIM receives request details and returns an instruction to add the credential. Repository files and editor messages travel on separate paths.'],
+    proxy:['ACA egress proxy','This proxy handles outgoing requests outside the sandbox. It authenticates to APIM with a managed identity and asks about each matching Git HTTP request.','Only an approved request gets the developer’s Authorization header. The proxy handles the token in memory. Code in the sandbox can use an open grant without seeing that token.'],
     repository:['Azure Repos','This is the private Git server. It receives a request authenticated as the developer. Azure DevOps still enforces repository permissions and branch rules.','The authenticated account recorded for a push is separate from the author name and email inside a commit.']
 };
 const directParts = {
     workstation:['Your workstation','The local provisioner uses your identity to access Azure Repos. It forwards one private Git checkout into the sandbox through an ACA management connection.','It streams the data in memory. A local working copy is unnecessary, but the workstation must stay connected for the transfer.'],
-    sandbox:['ACA sandbox','A Docker dev container runs inside the ACA virtual machine. A temporary helper receives a shallow checkout and verifies the approved commit.','The helper exits before project code runs. You keep a clean HTTPS origin without a reusable developer credential.']
+    sandbox:['ACA sandbox','A Docker dev container runs inside the ACA sandbox. A temporary helper receives a shallow checkout and verifies the approved commit.','The helper exits before project code runs. You keep a clean HTTPS origin without a reusable developer credential.']
 };
 const credentials = [
-    ['Azure DevOps token','Credential Manager + ACA proxy','APIM uses a personal OAuth connection and checks the Azure DevOps account against the owner. The proxy injects the bearer outside the VM. Renewing a token never reopens Git access.'],
+    ['Azure DevOps token','Credential Manager + ACA proxy','APIM uses a personal OAuth connection and checks the Azure DevOps account against the owner. The proxy injects the bearer outside the sandbox. Renewing a token never reopens Git access.'],
     ['Agent Host key','VS Code Secret Storage','The extension generates the key. APIM receives a hash for the sandbox gate. On connect, the bridge sends the key over the encrypted WebSocket upgrade. Keep connection URLs out of logs.'],
     ['ACA ingress token','Local bridge → ACA','The bridge asks your chosen sign-in provider for a current Entra token. ACA checks it before allowing the WebSocket upgrade. This token cannot open a Git window.'],
     ['Local connection token','Workstation only','The bridge generates a separate loopback token. Marketplace writes it in plain text to a temporary Agents profile, readable by other processes under your OS account. Insiders registers it in memory.']
@@ -154,7 +154,7 @@ function jump(number, auto = false) {
     $('#policy-label').lastChild.textContent = provisioning ? 'Setup' : 'Authorization';
     $('#policy-label').hidden = !provisioning && (mode === 'direct' || phase === 'bridge');
     $('#git-label').hidden = provisioning || ['edit','bridge'].includes(phase);
-    $('#ahp-label').hidden = !(['edit','bridge'].includes(phase) || (mode === 'enterprise' && phase === 'overview'));
+    $('#ahp-label').hidden = !(['edit','bridge'].includes(phase) || (mode === 'managed' && phase === 'overview'));
     const steps = all('.steps button');
     steps.forEach((s,i) => {
         if (index === i) s.setAttribute('aria-current','step');
@@ -263,7 +263,7 @@ document.addEventListener('keydown', e => {
         $('#play').click();
     }
 });
-switchMode('enterprise');
+switchMode('managed');
 setMotion(pausedMotion);
 narrow.addEventListener('change',() => scene.layout(mode,narrow.matches));
 reduced.addEventListener('change',() => setMotion(reduced.matches));

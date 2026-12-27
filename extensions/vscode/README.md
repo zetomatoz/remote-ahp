@@ -2,7 +2,7 @@
 
 **Connect VS Code Agents to a workspace on your own infrastructure.**
 
-**[Watch the animated walkthrough](https://zetomatoz.github.io/remote-ahp/)** · Compare Direct and Enterprise Mode, follow a Git request and see what happens when your laptop disconnects.
+**[Watch the animated walkthrough](https://zetomatoz.github.io/remote-ahp/)** · Compare both modes, follow a Git request and see what happens when your laptop disconnects.
 
 Ask an agent to run tests against a private service. The agent uses the checkout, tools and network access on the remote host. You review commands and see the results in VS Code.
 
@@ -10,7 +10,7 @@ The extension connects to an [Agent Host Protocol (AHP)](https://microsoft.githu
 
 [Try Sandboxes step by step](docs/sandboxes.md) · [Install from VSIX](docs/setup.md#install-from-vsix) · [Configure a host](#save-a-host) · [Troubleshooting](#troubleshooting)
 
-**Sharing a sandbox group?** Version 0.11.0 adds [Enterprise Mode](docs/sandboxes.md#enterprise-mode). A platform gateway creates your workspace and lets Git run in the sandbox with short access windows tied to your developer account. Direct Mode remains the default.
+**Creating a sandbox?** [Managed Mode](docs/sandboxes.md#managed-mode) is the default for new sandboxes in 0.12.0. A platform gateway creates your workspace and lets Git run in the sandbox with short access windows tied to your developer account. [Direct Mode](docs/sandboxes.md#direct-mode) lets you manage your own sandbox. If you used Enterprise Mode in 0.11.x, your existing settings and saved workspaces still work.
 
 The extension passes a temporary local token to a separate Agents window through its settings file. Another application with access to that file could use the bridge until you disconnect.
 
@@ -49,9 +49,11 @@ Run **Remote-AHP: Check Microsoft Sign-in for ACA** with the account authorized 
 
 If your build includes **Remote-AHP: Use Azure CLI for ACA**, you can [select an existing Azure CLI session](docs/setup.md#azure-cli) instead. Each sandbox keeps its original sign-in method for reconnect and deletion.
 
-**Create your own workspace** with [Remote-AHP: Sandboxes...](docs/setup.md#sandboxes). Use **Configure Sandbox Defaults...** to [set the group and optional Foundry identity once](docs/setup.md#sandbox-defaults). Azure supplies the region. Choose **Create Sandbox...** for the pinned base container. Review who can connect, which services the sandbox can call and when Azure will delete it. **Show details** includes the Azure IDs and upload list.
+**Managed Mode.** [Configure your gateway](docs/sandboxes.md#managed-mode) and run **Remote-AHP: Sandboxes... → Connect Managed Git...**. Authorize Azure DevOps as yourself. Choose **Create Managed Sandbox...**, review the plan and approve the initial clone. **Managed Git Access...** grants or revokes access for later pulls and pushes.
 
-**Bring your project.** Choose **Create from Git...** for [private Azure Repos](../../docs/workspace-profiles.md#private-azure-repos) or public GitHub. Paste the HTTPS URL to check out the reviewed revision in the sandbox. Your Azure DevOps token stays on your computer. Use **Create from Folder...** for local edits. Both discover the project's dev container. **Create from File...** accepts [remote-ahp.yaml](../../docs/workspace-profiles.md), a standalone image-based `devcontainer.json` or an older `sandbox.json`. The [.NET sample](../../demos/dotnet/) pairs a native ACA manifest with optional model settings. Review the commit or files, commands and network access before approving creation.
+**Direct Mode.** In [Remote-AHP: Sandboxes...](docs/setup.md#sandboxes), choose **Use Direct Mode for This Setup...** if offered, or set `remoteAhp.sandboxes.mode` to `direct` if allowed. Use **Configure Sandbox Defaults...** to [set the group and optional Foundry identity once](docs/setup.md#sandbox-defaults). Azure supplies the region. Choose **Create Sandbox...** for the pinned base container. Review who can connect, which services the sandbox can call and when Azure will delete it. **Show details** includes the Azure IDs and upload list.
+
+**Bring your project in Direct Mode.** Choose **Create from Git...** for [private Azure Repos](../../docs/workspace-profiles.md#private-azure-repos) or public GitHub. Paste the HTTPS URL to check out the reviewed revision in the sandbox. Your Azure DevOps token stays on your computer. Use **Create from Folder...** for local edits. Both discover the project's dev container. **Create from File...** accepts [remote-ahp.yaml](../../docs/workspace-profiles.md), a standalone image-based `devcontainer.json` or an older `sandbox.json`. The [.NET sample](../../demos/dotnet/) pairs a native ACA manifest with optional model settings. Review the commit or files, commands and network access before approving creation.
 
 After setup, choose **Connect**. The extension saves the key directly in Secret Storage. Follow the [walkthrough](docs/sandboxes.md) to verify reconnect after reload and delete the sandbox. Disconnect leaves the workspace running.
 

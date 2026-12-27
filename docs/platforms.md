@@ -5,12 +5,12 @@
 | VS Code desktop | `remote-ahp-<version>.vsix` | VS Code 1.151 or later on Windows, macOS or Linux. The editor supplies the runtime. |
 | VS Code Insiders | `remote-ahp-insiders-<version>.vsix` | [Enable the proposed API](../extensions/vscode/docs/insiders.md#install-and-connect) for this ID and run Connect inside Agents. |
 | CLI and embedded library | `remote-ahp-core-<version>.tgz` | Node.js 22 or later. CI uses Node.js 24. |
-| ACA workspace provisioning | `remote-ahp-aca-provisioning-<version>.tgz` | Node.js 22 or later and an explicit sandbox management credential. |
+| ACA workspace provisioning | `remote-ahp-aca-provisioning-<version>.tgz` | Node.js 22 or later. Use a delegated gateway credential for Managed Mode or a sandbox management credential for Direct Mode. |
 | Disposable demo operator | [Launcher](../demos/vscode-aca/run) in the checkout | macOS or Linux, Node.js 24, npm and Azure CLI. |
 
 ## Install from source
 
-To build both VSIX files, install the extension and both library lockfiles with Node.js 24 and npm. Keep the source directories together while building.
+Use Node.js 24 and npm to install dependencies and build both VSIX files. The ACA build includes the shared sandbox provider library. Keep the source directories together while building.
 
 ```sh
 npm --prefix packages/remote-ahp ci --ignore-scripts
@@ -35,7 +35,7 @@ remote-ahp --help
 
 Use a project-local install to [embed the library](../packages/remote-ahp/#embed-the-library). The tarball needs access to its npm dependencies at installation time. Use your approved registry or mirror. Check PATH for older copies of the same command before troubleshooting.
 
-To prepare a sandbox, use [Sandboxes](../extensions/vscode/docs/setup.md#sandboxes) in an existing group or follow the [demo operator setup](../demos/vscode-aca/). Both VSIX files include the [provisioning package](../packages/aca-provisioning/) and its bootstrap assets. For a full development checkout, `bash scripts/install.sh` installs all four lockfiles.
+[Sandboxes](../extensions/vscode/docs/setup.md#sandboxes) in VS Code defaults to Managed Mode in this checkout. Use your team’s gateway or explicitly choose Direct Mode with a separate group. Both VSIX files bundle the [provider interfaces](architecture.md#sandbox-providers) and [Azure adapter](../packages/aca-provisioning/). The standalone CLI connects to existing hosts. For a full development checkout including the [demo](../demos/vscode-aca/), run `bash scripts/install.sh`.
 
 ## CI artifacts
 

@@ -1,8 +1,8 @@
 # Choose the sandbox environment
 
-These project settings belong to **Direct Mode**. In [Enterprise Mode](enterprise.md) a platform gateway supplies the repository, image, network and limits. Repository files cannot change that profile or select a credential destination.
+These project settings apply when you [select Direct Mode](../extensions/vscode/docs/sandboxes.md#direct-mode). In [Managed Mode](enterprise.md), the default for new setups in 0.12.0, a platform gateway supplies the repository, image, network and limits. Repository files cannot change that profile or select a credential destination.
 
-**Start with no file.** Remote AHP boots a Linux microVM from the public `azure-dev` disk. Inside that VM it starts one Docker container called `ahp-workspace` using a [pinned Microsoft base image](../packages/aca-provisioning/src/environment.ts). Agent Host works as `acadev` in `/workspace`. The [architecture diagram](architecture.md#where-the-workspace-lives) shows what you see from the portal and from Agents.
+**Start with no file.** Remote AHP boots an ACA sandbox from the public `azure-dev` disk. Inside the sandbox it starts one Docker container called `ahp-workspace` using a [pinned Microsoft base image](../packages/aca-provisioning/src/environment.ts). Agent Host works as `acadev` in `/workspace`. The [architecture diagram](architecture.md#where-the-workspace-lives) shows what you see from the portal and from Agents.
 
 | I want to… | What to select in **Sandboxes...** |
 | --- | --- |
@@ -45,7 +45,7 @@ flowchart TB
     entry --> dc["Discover devcontainer.json"]
     dc --> plan["Check the machine, group and requested access"]
     plan --> review["Review the exact revision or local upload list"]
-    review -->|Approve cost and permissions| vm["Create one microVM in the existing group"]
+    review -->|Approve cost and permissions| vm["Create one sandbox in the existing group"]
     vm --> container["Start one developer container"]
     container --> rules["Verify runtime network rules"]
     rules --> source{"Source"}
@@ -118,7 +118,7 @@ A snapshot includes uncommitted changes. Open **Show details** before approving 
 
 ### Native ACA manifest
 
-The [sample machine file](../demos/dotnet/remote-ahp.sandbox.yaml) uses the [ACA sandbox manifest](https://sandboxes.azure.com/docs/sandboxes/sandboxes#declare-it-in-yaml) directly. It describes **one new microVM**. Your existing group supplies the region. To keep everything in one file, put the same mapping inline under `sandbox.aca` and the AI mapping under `ai`.
+The [sample machine file](../demos/dotnet/remote-ahp.sandbox.yaml) uses the [ACA sandbox manifest](https://sandboxes.azure.com/docs/sandboxes/sandboxes#declare-it-in-yaml) directly. It describes **one new sandbox**. Your existing group supplies the region. To keep everything in one file, put the same mapping inline under `sandbox.aca` and the AI mapping under `ai`.
 
 ```yaml
 version: 1
@@ -237,7 +237,7 @@ const result = await importAcrDisk(managementCredential, group, {
 });
 ```
 
-Wait for **Ready** in the group inventory. Set `diskId: <disk-image-guid>` in the native ACA manifest or `"diskImage": { "id": "<disk-image-guid>" }` in an older JSON profile. The ACR import supplies the outer VM disk. The inner `devcontainer.json` selects the Microsoft dev container image. The extension never requests an ACR password or performs a registry import automatically.
+Wait for **Ready** in the group inventory. Set `diskId: <disk-image-guid>` in the native ACA manifest or `"diskImage": { "id": "<disk-image-guid>" }` in an older JSON profile. The ACR import supplies the sandbox disk. The inner `devcontainer.json` selects the Microsoft dev container image. The extension never requests an ACR password or performs a registry import automatically.
 
 ### Azure Repos and Azure Artifacts
 

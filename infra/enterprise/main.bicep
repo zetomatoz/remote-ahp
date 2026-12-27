@@ -49,7 +49,7 @@ param vnetConnection string = ''
 // Named values are interpolated into policy expressions and the fixed checkout command.
 // Restrict characters here too, in case an operator skips the full preflight.
 func safe(value string, alphabet string) bool => !empty(value) && empty(filter(range(0, length(value)), i => !contains(alphabet, toLower(substring(value, i, 1)))))
-func checkedId(value string) string => safe(value, '0123456789abcdef-') ? toLower(value) : fail('Invalid Enterprise identifier.')
+func checkedId(value string) string => safe(value, '0123456789abcdef-') ? toLower(value) : fail('Invalid Managed Mode identifier.')
 func safeName(value string) bool => safe(value, 'abcdefghijklmnopqrstuvwxyz0123456789_.-') && !contains(value, '..')
 var parts = split(repositoryUrl, '/')
 var repository = length(parts) == 7 && startsWith(repositoryUrl, 'https://dev.azure.com/') && parts[5] == '_git' && safeName(parts[3]) && safeName(parts[4]) && safeName(parts[6]) ? repositoryUrl : fail('Use an exact Azure Repos HTTPS clone URL.')
@@ -196,11 +196,12 @@ resource values 'Microsoft.ApiManagement/service/namedValues@2024-05-01' = [for 
   }
 }]
 
+// The deployed API ID and routes stay compatible with existing clients.
 resource enterprise 'Microsoft.ApiManagement/service/apis@2024-05-01' = {
   parent: gateway
   name: 'remote-ahp-enterprise'
   properties: {
-    displayName: 'Remote AHP Enterprise'
+    displayName: 'Remote AHP Managed Mode'
     path: 'enterprise'
     protocols: ['https']
     subscriptionRequired: false

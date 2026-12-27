@@ -4,7 +4,7 @@
 
 **Live DEV experiment, 24 December 2026.** A developer signed in through Azure CLI provisioned a workspace through Azure API Management (APIM). VS Code connected twice to the same Agent Host. After both desktop processes exited, Git in that workspace cloned, pulled, committed and pushed to an isolated Git server using an Entra-protected endpoint. No Azure Repos organization or repository was accessed.
 
-This is an operator-run prototype. The released VSIX consumes the prepared assignment. Its **Create Sandbox** command still provisions directly. The [two-identity experiment](README.md) used managed identities. This follow-up used one real developer who also had lab administration rights. It does not certify isolation for two human developers.
+This operator-run prototype predates [Managed Mode](../../docs/enterprise.md). The VSIX tested here consumed a prepared assignment and supported only Direct Mode for creation. The [two-identity experiment](README.md) used managed identities. This follow-up used one real developer who also had lab administration rights. It does not certify isolation for two human developers.
 
 ## What we verified
 
@@ -40,7 +40,7 @@ flowchart TB
     GitAPI -->|"Strip bearer · forward synthetic proof"| Repo["Disposable Git HTTP server"]
 ```
 
-**Agent Host.** The [client](connect.mts) generates a 256-bit key and sends APIM only its SHA-256 verifier. A [fixed startup command](host-start.sh) generates a different internal key on each new workspace and supplies it to Agent Host through stdin. The listener runs as `nobody` and the host runs as `acadev` directly in the VM. This test used the sample project without the nested dev container. The prepared disk contains no user credential. APIM handles provisioning only on this path. VS Code reaches the ACA endpoint directly.
+**Agent Host.** The [client](connect.mts) generates a 256-bit key and sends APIM only its SHA-256 verifier. A [fixed startup command](host-start.sh) generates a different internal key on each new workspace and supplies it to Agent Host through stdin. The listener runs as `nobody` and the host runs as `acadev` directly in the sandbox. This test used the sample project without the nested dev container. The prepared disk contains no user credential. APIM handles provisioning only on this path. VS Code reaches the ACA endpoint directly.
 
 **Git.** We ran two independent fixtures. In the first, the egress proxy supplied a synthetic Git credential directly to the fixture. In the second, Azure CLI obtained a short-lived user token for a dedicated Git test API. Its only delegated scope was `Fixture.Git`. This was a separate audience from the provisioning API. The operator stored the token in the disposable sandbox group's secret store. The [egress rule](git-policy.mts) held a reference to that secret. [ACA inserted the header outside the guest](https://sandboxes.azure.com/docs/sandboxes/sandbox/egress). The [Git API](git-entra.mts) checked the audience, tenant, user, Azure CLI client and delegated scope on every request and removed the bearer before forwarding. A second synthetic header protected the fixture backend. The unauthenticated gateway request returned 401. A valid user token without the synthetic proof reached the backend and was refused with 403.
 
@@ -58,6 +58,6 @@ Local edits, builds and commits need no network grant. The HTTP policy cannot en
 
 The new APIM operations apply to the exact workspace, developer and test destination selected by the platform. They accept no caller-provided shell command, remote URL or egress document. The prototype has no credential renewal. Any process in the workspace can exercise an open Git grant. Privileged administrators can reveal group secrets or change policy. Close egress, verify the effective policy, remove the secret and check denial. Secret deletion by itself does not invalidate an already issued Entra token.
 
-The experiment used public TLS endpoints in a disposable group. It did not test Azure DevOps repository permissions, private networking, unattended renewal, a Copilot prompt, or a deployment in which the developer has no administrative rights. An Azure DevOps token has a different audience. Do not substitute one into this lab. The next enterprise test needs an approved disposable Azure Repos repository, server-side branch protections and a separate review of credential storage, renewal and revocation. See the [Git access design](../../docs/git-access-design.md).
+The experiment used public TLS endpoints in a disposable group. It did not test Azure DevOps repository permissions, private networking, unattended renewal, a Copilot prompt, or a deployment in which the developer has no administrative rights. An Azure DevOps token has a different audience. Do not substitute one into this lab. The [later Azure Repos test](../../docs/enterprise.md#what-the-dev-test-covered) used two developers and personal Credential Manager connections. See the [Git access design](../../docs/git-access-design.md).
 
 [Reproduce the experiment](host-run.md)

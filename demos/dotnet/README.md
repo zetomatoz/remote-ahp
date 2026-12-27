@@ -4,7 +4,7 @@ This demo runs a real .NET 10 program in a disposable Azure Container Apps sandb
 
 ## Try it in VS Code
 
-1. Follow the [group and sign-in steps](../../extensions/vscode/docs/sandboxes.md#1-get-the-group-id) with [Remote - AHP 0.10.0](https://marketplace.visualstudio.com/items?itemName=zetomatoz.remote-ahp). Use the same Sandboxes choices in the Insiders Agents window.
+1. [Select Direct Mode](../../extensions/vscode/docs/sandboxes.md#direct-mode) and follow the [group and sign-in steps](../../extensions/vscode/docs/sandboxes.md#1-get-the-group-id). With no mode or gateway configured, choose **Use Direct Mode for This Setup...** when offered. In Insiders, use the same choices in the Agents window.
 2. Run **Remote-AHP: Sandboxes... → Create from Folder...** and select the `demos/dotnet` directory. **Create from File...** with [remote-ahp.yaml](remote-ahp.yaml) produces the same plan. Choose a name such as `hello-dotnet`. With 0.8.0, select [sandbox.json](sandbox.json) in an East US 2 group. Choosing the [dev container alone](.devcontainer/devcontainer.json) gives you the toolchain without project files or package access.
 3. Choose **No model registration** for a connection check. To work with Copilot CLI, select an existing Foundry identity and account with the deployment in the profile. Review the setup command, the four files and public NuGet access. Approval creates a **billable** sandbox.
 4. Choose **Connect** and open `/workspace` in Agents using **Folder** isolation. You are inside `ahp-workspace`. You do not need to reopen the folder in another container.

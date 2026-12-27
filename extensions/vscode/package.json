@@ -2,7 +2,7 @@
   "name": "remote-ahp",
   "displayName": "Remote - AHP",
   "description": "Connect VS Code Agents to remote workspaces on your own infrastructure over AHP. No SSH or separate CLI required.",
-  "version": "0.11.1",
+  "version": "0.12.0",
   "publisher": "zetomatoz",
   "license": "MIT",
   "repository": {
@@ -30,6 +30,7 @@
     }
   },
   "main": "./out/extension.js",
+  "activationEvents": ["onCommand:remoteAhp.enterpriseGit"],
   "contributes": {
     "commands": [
       {
@@ -43,8 +44,8 @@
         "category": "Remote-AHP"
       },
       {
-        "command": "remoteAhp.enterpriseGit",
-        "title": "Enterprise Git Access...",
+        "command": "remoteAhp.managedGit",
+        "title": "Managed Git Access...",
         "category": "Remote-AHP"
       },
       {
@@ -89,27 +90,56 @@
         "remoteAhp.sandboxes.mode": {
           "type": "string",
           "scope": "machine",
-          "enum": ["direct", "enterprise"],
-          "default": "direct",
-          "description": "Direct uses your Azure permissions to create sandboxes. Enterprise uses your organization's API Management endpoint and approved repository. Existing workspaces retain their original provider."
+          "enum": ["managed", "direct", "enterprise"],
+          "enumDescriptions": [
+            "Use the platform gateway and approved repository. Set this explicitly to disable the one-time Direct option.",
+            "Use your own permissions to provision sandboxes directly.",
+            "Legacy alias for Managed Mode."
+          ],
+          "default": "managed",
+          "description": "Choose how to create new sandboxes. With the mode unset and no gateway configured, you can choose Direct Mode for one setup. Existing sandboxes keep their original provider."
         },
-        "remoteAhp.sandboxes.enterprise.endpoint": {
+        "remoteAhp.sandboxes.allowDirect": {
+          "type": "boolean",
+          "scope": "machine",
+          "default": true,
+          "description": "Allow new Direct Mode sandboxes, including the one-time setup option. Turn off to block Direct creation in this extension even when Direct Mode is selected."
+        },
+        "remoteAhp.sandboxes.managed.endpoint": {
           "type": "string",
           "scope": "machine",
           "default": "",
           "description": "Trusted HTTPS endpoint supplied by your platform team, such as https://contoso.azure-api.net/enterprise. This destination receives your provisioning API tokens."
         },
+        "remoteAhp.sandboxes.managed.applicationId": {
+          "type": "string",
+          "scope": "machine",
+          "default": "",
+          "description": "Application ID of the Managed Mode provisioning API that exposes Sandbox.Use. Use the GUID supplied by your platform team."
+        },
+        "remoteAhp.sandboxes.managed.tenantId": {
+          "type": "string",
+          "scope": "machine",
+          "default": "",
+          "description": "Optional Entra tenant ID to pin the Managed Mode account. Leave blank to use the selected sign-in tenant or be prompted."
+        },
+        "remoteAhp.sandboxes.enterprise.endpoint": {
+          "type": "string",
+          "scope": "machine",
+          "default": "",
+          "deprecationMessage": "Move all gateway settings together to sandboxes.managed, including endpoint."
+        },
         "remoteAhp.sandboxes.enterprise.applicationId": {
           "type": "string",
           "scope": "machine",
           "default": "",
-          "description": "Application ID of the enterprise provisioning API that exposes Sandbox.Use. Use the GUID supplied by your platform team."
+          "deprecationMessage": "Move all gateway settings together to sandboxes.managed, including applicationId."
         },
         "remoteAhp.sandboxes.enterprise.tenantId": {
           "type": "string",
           "scope": "machine",
           "default": "",
-          "description": "Optional Entra tenant ID to pin the enterprise account. Leave blank to use the selected sign-in tenant or be prompted."
+          "deprecationMessage": "Move all gateway settings together to sandboxes.managed, including tenantId."
         },
         "remoteAhp.executable": {
           "type": "string",
@@ -205,7 +235,7 @@
   "files": [
     "out/extension.js",
     "out/sandboxes/aca.js",
-    "out/sandboxes/enterprise.js",
+    "out/sandboxes/managed.js",
     "out/sandboxes/ingress.js",
     "out/sandboxes/checkout.js",
     "out/assets/bootstrap-hosts.txt",
@@ -235,7 +265,7 @@
     "color": "#EAF3FF",
     "theme": "light"
   },
-  "homepage": "https://github.com/zetomatoz/remote-ahp",
+  "homepage": "https://zetomatoz.github.io/remote-ahp/",
   "bugs": {
     "url": "https://github.com/zetomatoz/remote-ahp/issues"
   },

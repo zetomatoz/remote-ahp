@@ -1,6 +1,6 @@
-# Direct Git with a Credential Manager webhook
+# Git with a Credential Manager webhook
 
-This operator lab uses an isolated Git Smart HTTP server in a second Azure Container Apps (ACA) sandbox group. Its repository and Entra audience exist only for the experiment. The released extension still uses the [workstation relay](../../packages/aca-provisioning/src/azureRepos.ts).
+This operator lab uses an isolated Git Smart HTTP server in a second Azure Container Apps (ACA) sandbox group. Its repository and Entra audience exist only for the experiment. This lab informed [Managed Mode](../../docs/enterprise.md). Direct Mode uses the separate [workstation relay](../../packages/aca-provisioning/src/azureRepos.ts).
 
 ## Observed in DEV on 24 December 2026
 

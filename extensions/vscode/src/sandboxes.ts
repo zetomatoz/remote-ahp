@@ -4,10 +4,11 @@ import { resolveHost, validateSecret } from '@remote-ahp/core';
 import { secretKey, type SandboxIdentity } from './authentication';
 import type { Host } from './bridge';
 import type { Assignment } from './importWorkspace';
+import { builtins, type SandboxRegistration } from './sandboxAdapters';
 
 // Providers own platform prompts, authorization, provisioning and rollback. Only
 // built-in modules can receive the callbacks. Never load code from a workspace.
-export interface SandboxProvider {
+export interface SandboxAdapter {
     prepare(signal: AbortSignal, report: (phase: string) => void, defaults: SandboxDefaults): Promise<SandboxPlan | undefined>;
     validate?(recovery: unknown): void;
     remove(recovery: unknown, signal: AbortSignal): Promise<void>;
@@ -28,29 +29,33 @@ export interface SandboxPlan {
 }
 
 export type SandboxDefaults = Readonly<Record<string, string | undefined>>;
-interface Adapter {
-    id: string;
-    name: string;
-    settings: string[];
-    load(context: vscode.ExtensionContext, config: vscode.WorkspaceConfiguration): SandboxProvider;
+type Registry = readonly SandboxRegistration[];
+
+function providerFor(registry: Registry, id: string) {
+    return registry.find(adapter => adapter.id === id || adapter.aliases?.includes(id));
 }
 
-const providers: Adapter[] = [
-    {
-        id: 'aca', name: 'Azure Container Apps',
-        settings: ['groupResourceId', 'foundryAccount', 'managedIdentity', 'vnetConnection', 'workspaceProfile'],
-        load(context) {
-            const module: typeof import('./sandboxes/aca') = require('./sandboxes/aca.js');
-            return module.aca(context);
-        }
-    }
-];
-
-function enterprise(context: vscode.ExtensionContext, config: vscode.WorkspaceConfiguration) {
-    const module: typeof import('./sandboxes/enterprise') = require('./sandboxes/enterprise.js');
-    return module.enterprise(context, config);
+function policy(config: vscode.WorkspaceConfiguration, registry: Registry) {
+    const mode = config.inspect<unknown>('sandboxes.mode')?.globalValue;
+    const allow = config.inspect<unknown>('sandboxes.allowDirect')?.globalValue;
+    const allowDirect = allow === undefined || allow === true;
+    if (mode === 'direct') return allowDirect ? 'direct' : 'blocked';
+    if (mode === 'managed' || mode === 'enterprise') return 'managed';
+    if (mode !== undefined) return 'blocked';
+    if (allowDirect && !registry.some(adapter => adapter.mode === 'managed' && adapter.hasSettings(config))) return 'offer';
+    return 'managed';
 }
-const managed = { id: 'enterprise', name: 'Enterprise', settings: [], load: enterprise };
+
+function directOptions(config: vscode.WorkspaceConfiguration, registry: Registry) {
+    return registry.filter(adapter => adapter.mode === 'direct').map(adapter => {
+        const { primary, sources } = adapter.choices(config);
+        return {
+            primary: primary.map(item => ({ ...item, adapter })),
+            sources: sources.map(item => ({ ...item, adapter }))
+        };
+    });
+}
+
 const prefix = 'remote-ahp.sandbox.v1.';
 interface SandboxRecord {
     name: string;
@@ -91,21 +96,6 @@ async function clear(context: vscode.ExtensionContext, id: string) {
     await context.globalState.update(id, undefined);
 }
 
-function creationChoices(adapter: Adapter, config: vscode.WorkspaceConfiguration) {
-    const defaults: Record<string, string> = {};
-    for (const key of adapter.settings) {
-        // Workspace and folder settings must never choose a billable destination or inference identity.
-        const value = config.inspect<unknown>('sandboxes.' + adapter.id + '.' + key)?.globalValue;
-        if (typeof value === 'string' && value.trim()) defaults[key] = value.trim();
-    }
-    const manual = { description: adapter.name, adapter, defaults: {} };
-    if (!Object.keys(defaults).length) return [{ ...manual, label: 'Create Sandbox...' }];
-    return [
-        { ...manual, label: 'Create Sandbox...', description: adapter.name + ' · Use defaults', defaults },
-        { ...manual, label: 'Create with Other Settings...' }
-    ];
-}
-
 async function confirm(name: string, plan: SandboxPlan, signal: AbortSignal) {
     const more = 'Show details';
     const back = 'Back to summary';
@@ -122,9 +112,9 @@ async function confirm(name: string, plan: SandboxPlan, signal: AbortSignal) {
     return false;
 }
 
-async function create(context: vscode.ExtensionContext, config: vscode.WorkspaceConfiguration, adapter: Adapter, defaults: SandboxDefaults,
+async function create(context: vscode.ExtensionContext, config: vscode.WorkspaceConfiguration, adapter: SandboxRegistration, defaults: SandboxDefaults,
     connectionHint: string, taken: Set<string>, signal: AbortSignal,
-    report: (message: string) => void) {
+    report: (message: string) => void, checkPolicy: () => void) {
     const validate = (name: string) => !/^[a-z0-9][a-z0-9-]{0,62}$/.test(name) ?
         'Use 1–63 lowercase letters, numbers or hyphens starting with a letter or number.' :
         taken.has(name) ? 'That name is already in use.' : undefined;
@@ -133,9 +123,11 @@ async function create(context: vscode.ExtensionContext, config: vscode.Workspace
         value: adapter.id + '-' + randomUUID().slice(0, 8)
     });
     if (!name || validate(name)) return;
+    checkPolicy();
     const plan = await adapter.load(context, config).prepare(signal, report, defaults);
     if (!plan || !await confirm(name, plan, signal)) return;
     signal.throwIfAborted();
+    checkPolicy();
     const id = prefix + randomUUID();
     let entry: SandboxRecord | undefined;
     let host: SandboxHost | undefined;
@@ -173,63 +165,70 @@ async function create(context: vscode.ExtensionContext, config: vscode.Workspace
 
 // Unlike provisioning and removal, time-limited Git access can be managed while
 // the bridge is running. Always select an existing assignment in this profile.
-export async function enterpriseGit(context: vscode.ExtensionContext, namespace: string, signal: AbortSignal,
-    selected?: string) {
+export async function managedGit(context: vscode.ExtensionContext, namespace: string, signal: AbortSignal,
+    selected?: string, registry: Registry = builtins) {
     try {
-        const entries = records(context).filter(({entry}) => entry.provider === managed.id);
+        const entries = records(context).filter(({entry}) => providerFor(registry, entry.provider)?.mode === 'managed');
         if (!entries.length) {
-            void vscode.window.showInformationMessage('Create an Enterprise sandbox in Sandboxes first.');
+            void vscode.window.showInformationMessage('Create a Managed sandbox in Sandboxes first.');
             return;
         }
         const id = selected ?? (await vscode.window.showQuickPick(entries.map(({id, entry}) =>
-            ({label: entry.name, detail: entry.description, id})), { title: 'Enterprise Git Access' }))?.id;
+            ({label: entry.name, detail: entry.description, id})), { title: 'Managed Git Access' }))?.id;
         if (!id) return;
         const entry = context.globalState.get<SandboxRecord>(id);
-        if (entry?.provider !== managed.id) return;
+        if (!entry) return;
+        const adapter = providerFor(registry, entry.provider);
+        if (adapter?.mode !== 'managed') return;
         // A forgotten key or incomplete deletion must still permit revocation.
-        await enterprise(context, vscode.workspace.getConfiguration(namespace)).access(entry.name, entry.recovery, !!entry.host, signal);
+        await adapter.load(context, vscode.workspace.getConfiguration(namespace)).access(entry.name, entry.recovery, !!entry.host, signal);
     } catch {
-        void vscode.window.showErrorMessage('Git access unconfirmed. Check the original gateway and account, then retry or revoke access in Enterprise Git Access.');
+        void vscode.window.showErrorMessage('Git access unconfirmed. Check the original gateway and account, then retry or revoke access in Managed Git Access.');
     }
 }
 
 export async function sandboxes(context: vscode.ExtensionContext, others: Host[], controller: AbortController,
-    client: { namespace: string; connectionHint: string }, createIssue?: string): Promise<SandboxHost | undefined> {
+    client: { namespace: string; connectionHint: string }, createIssue?: string, registry: Registry = builtins): Promise<SandboxHost | undefined> {
     const all = records(context);
     const config = vscode.workspace.getConfiguration(client.namespace);
-    const mode = config.inspect<string>('sandboxes.mode')?.globalValue ?? 'direct';
-    const direct = mode === 'direct' ? providers : [];
+    const mode = policy(config, registry);
+    const direct = mode === 'direct' ? directOptions(config, registry) : [];
+    const managed = mode === 'managed' || mode === 'offer' ? registry.filter(adapter => adapter.mode === 'managed') : [];
     const items = [
-        ...direct.flatMap(adapter => creationChoices(adapter, config)),
-        ...(mode === 'enterprise' ? [
-            { label: 'Create Enterprise Sandbox...', description: 'Use the approved image and repository', adapter: managed, defaults: {} },
-            { label: 'Connect Enterprise Git...', description: 'Link your developer account in Credential Manager', link: true }
-        ] : []),
+        ...direct.flatMap(options => options.primary),
+        ...managed.flatMap(adapter => [
+            { label: 'Create Managed Sandbox...', description: adapter.createDescription, adapter, defaults: {} },
+            { label: 'Connect Managed Git...', description: adapter.linkDescription, link: adapter }
+        ]),
         ...all.map(({id, entry}) => ({ label: entry.name, description: entry.host ? 'Provisioned' : 'Cleanup required',
             detail: entry.description, id, entry })),
         { label: 'Configure Sandbox Defaults...', settings: true },
-        ...direct.flatMap(adapter => {
-            const base = { adapter, defaults: creationChoices(adapter, config)[0].defaults };
-            return [
-                { ...base, label: 'Create from File...', description: 'remote-ahp.yaml, devcontainer.json or sandbox.json', from: 'file' },
-                { ...base, label: 'Create from Folder...', description: 'Review and upload a local project snapshot', from: 'folder' },
-                { ...base, label: 'Create from Git...', description: 'Check out Azure Repos or public GitHub in the sandbox', from: 'git' }
-            ];
-        })
+        ...direct.flatMap(options => options.sources),
+        ...(mode === 'offer' ? [{ label: 'Use Direct Mode for This Setup...', fallback: true,
+            description: 'No gateway configured. Use your own permissions without managed Git access.' }] : [])
     ];
-    const choice = await vscode.window.showQuickPick(items, { title: 'Sandboxes', placeHolder: 'Create or manage a sandbox in this profile' });
-    if (!choice) return;
+    const selected = await vscode.window.showQuickPick(items, { title: 'Sandboxes', placeHolder: mode === 'blocked' ?
+        'Creation disabled. Check Mode and Allow Direct in Configure Sandbox Defaults.' : 'Create or manage a sandbox in this profile' });
+    if (!selected) return;
     const { signal } = controller;
     let phase = 'checking the platform and sign-in';
     try {
+        signal.throwIfAborted();
+        // The one-time choice is only reachable from a fresh picker. Never
+        // retry in Direct after a rejected or failed Managed operation.
+        const choice = 'fallback' in selected ? await vscode.window.showQuickPick(
+            directOptions(config, registry).flatMap(options => [...options.primary, ...options.sources]),
+            { title: 'Direct Mode for This Setup', placeHolder: 'Select a sandbox source. Your default remains Managed Mode.' }
+        ) : selected;
+        if (!choice) return;
         signal.throwIfAborted();
         if ('settings' in choice) {
             await vscode.commands.executeCommand('workbench.action.openSettings', client.namespace + '.sandboxes');
             return;
         }
-        if ('link' in choice) {
-            phase = 'connecting Enterprise Git';
-            await enterprise(context, config).link(signal);
+        if ('link' in choice && choice.link) {
+            phase = 'connecting Managed Git';
+            await choice.link.load(context, config).link(signal);
             return;
         }
         if ('adapter' in choice) {
@@ -238,26 +237,15 @@ export async function sandboxes(context: vscode.ExtensionContext, others: Host[]
                 return;
             }
             const taken = new Set([...others.map(host => host.target), ...all.map(({entry}) => entry.name)]);
-            let defaults: SandboxDefaults = choice.defaults;
-            if ('from' in choice) {
-                if (choice.from === 'git') {
-                    const url = await vscode.window.showInputBox({ title: 'Create from Git',
-                        prompt: 'Azure Repos or public GitHub HTTPS URL without credentials. Use remote-ahp.yaml for a ref or subdirectory.',
-                        placeHolder: 'https://dev.azure.com/org/project/_git/repo', ignoreFocusOut: true });
-                    if (!url?.trim()) return;
-                    defaults = { ...defaults, workspaceProfile: undefined, workspaceGit: url.trim() };
-                } else {
-                    const folder = choice.from === 'folder';
-                    const files = await vscode.window.showOpenDialog({
-                        title: folder ? 'Select the project folder to upload' : 'Select a trusted Remote AHP or Dev Container file',
-                        canSelectMany: false, canSelectFolders: folder, canSelectFiles: !folder,
-                        filters: folder ? undefined : { 'Workspace profiles': ['yaml','yml','json','jsonc'] }
-                    });
-                    if (!files?.length || files[0].scheme !== 'file') return;
-                    defaults = folder ? { ...defaults, workspaceProfile: undefined, workspaceDirectory: files[0].fsPath } :
-                        { ...defaults, workspaceProfile: files[0].fsPath };
+            const checkPolicy = () => {
+                if (mode !== policy(vscode.workspace.getConfiguration(client.namespace), registry)) {
+                    phase = 'checking changed sandbox settings. Reopen Sandboxes to review the mode';
+                    throw Error();
                 }
-            }
+            };
+            checkPolicy();
+            const defaults = 'select' in choice && choice.select ? await choice.select(choice.defaults) : choice.defaults;
+            if (!defaults) return;
             return await vscode.window.withProgress({
                 location: vscode.ProgressLocation.Notification, title: 'Create Sandbox', cancellable: true
             }, async (progress, token) => {
@@ -266,20 +254,21 @@ export async function sandboxes(context: vscode.ExtensionContext, others: Host[]
                     return await create(context, config, choice.adapter, defaults, client.connectionHint, taken, signal, message => {
                         phase = message;
                         progress.report({ message });
-                    });
+                    }, checkPolicy);
                 } finally { subscription.dispose(); }
             });
         }
         const { id, entry } = choice;
         const remove = 'Delete Sandbox...';
-        const git = 'Manage Git Access...';
-        const actions = entry.provider === managed.id ? ['Connect', git, remove] : ['Connect', remove];
+        const git = 'Managed Git Access...';
+        const adapter = providerFor(registry, entry.provider);
+        const actions = adapter?.mode === 'managed' ? ['Connect', git, remove] : ['Connect', remove];
         const operation = await vscode.window.showQuickPick(entry.host ? actions : [remove],
             { title: 'Manage ' + entry.name, placeHolder: entry.host ? client.connectionHint : entry.description });
         if (!operation) return;
         if (operation === 'Connect') return entry.host;
         if (operation === git) {
-            await enterpriseGit(context, client.namespace, signal, id);
+            await managedGit(context, client.namespace, signal, id, registry);
             return;
         }
         const action = 'Delete Sandbox';
@@ -289,9 +278,8 @@ export async function sandboxes(context: vscode.ExtensionContext, others: Host[]
         if (approved !== action) return;
         signal.throwIfAborted();
         phase = 'removing the sandbox';
-        const adapter = [...providers, managed].find(candidate => candidate.id === entry.provider);
         if (!adapter) throw Error();
-        const provider: SandboxProvider = adapter.load(context, config);
+        const provider: SandboxAdapter = adapter.load(context, config);
         provider.validate?.(entry.recovery);
         await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Deleting sandbox' }, async () => {
             // An ambiguous delete must not leave a connectable alias. Keep its

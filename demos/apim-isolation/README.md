@@ -1,6 +1,8 @@
 # APIM provisioning in a shared ACA sandbox group
 
-**Direct Git and token renewal.** The [Credential Manager lab](webhook.md) sends only ACA authorization callbacks to APIM. Git connects to an isolated server and leaves its repository data off the gateway and workstation.
+These historical experiments led to [Managed Mode on Azure](../../docs/enterprise.md). Use the [platform setup](../../docs/enterprise.md#platform-setup) for a current deployment.
+
+**Git and token renewal.** The [Credential Manager lab](webhook.md) sends only ACA authorization callbacks to APIM. Git connects to an isolated server and leaves its repository data off the gateway and workstation.
 
 **Follow-up with a real developer session.** The [Agent Host, VS Code and Git pilot](agent-host.md) used Azure CLI sign-in, the packaged extension and a disposable Entra-protected Git server. The steps below describe the earlier two-identity isolation test.
 

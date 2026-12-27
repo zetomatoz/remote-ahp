@@ -2,17 +2,19 @@
 
 `@remote-ahp/aca-provisioning` is a standalone Node.js library for creating one short-lived Agent Host in an **existing ACA sandbox group**. A platform service, operator or editor can call it. It does not import VS Code, start a local CLI, read editor settings or select an identity.
 
+## Managed Mode
+
+Both VS Code editions default to Managed Mode for new setups in 0.12.0. Import `ManagedClient` and `managedTarget` from `@remote-ahp/aca-provisioning/managed` for the [operator-managed flow](../../docs/enterprise.md). The [Azure adapter](src/managed.ts) uses Node HTTPS fetch and the shared assignment validator. It supplies the four [provider interfaces](../sandboxes/README.md) through `azureManagedProviders`. The runtime is bundled in the ACA tarball.
+
+The [VS Code adapter](../../extensions/vscode/src/sandboxes/managed.ts) supplies the delegated gateway token callback, consent UI, local journal and secure key store. Use `profile` and `credentials.status` before review. A missing connection uses `credentials.login` and, if needed, `credentials.confirm`. Pass the approved profile to `provision`. Persist each checkpoint so `remove` can reconcile a lost create response by request ID. Publish the host only after `saveKey` succeeds. Use `egress.grant` with `read`, `write` or `close` for explicit changes. Removal requires the original target and account. Reconnect uses the bridge independently of Git consent.
+
+Existing gateways retain the `/enterprise` route. The [compatibility entry point](src/enterprise.ts) keeps the previous `EnterpriseClient` and its flat Git methods available. Teams can migrate clients without replacing their deployed gateway.
+
+## Direct Mode
+
 The [demo operator](../../demos/vscode-aca/src/demo.ts) creates disposable public infrastructure or checks a private foundation. The [VS Code adapter](../../extensions/vscode/src/sandboxes/aca.ts) uses a pre-existing group with [VS Code Microsoft sign-in or Azure CLI](../../extensions/vscode/docs/setup.md#before-creating-a-sandbox). The adapter supplies the selected credential to the library. Both VSIX files include the library and assets in a separate provider module. The [connection library](../remote-ahp/) and CLI stay independent of sandbox management.
 
-## Enterprise Mode
-
-Import `EnterpriseClient` and `enterpriseTarget` from `@remote-ahp/aca-provisioning/enterprise` for the [platform-managed flow](../../docs/enterprise.md). This entry point uses Node's HTTPS fetch and shared assignment validation. It needs a callback for the delegated gateway token. The caller owns the interactive consent UI, local journal and secure key store. See the [VS Code adapter](../../extensions/vscode/src/sandboxes/enterprise.ts).
-
-Call `profile` and `gitStatus` before approval. A missing link uses `login` and, if needed, `confirm`. Pass the reviewed profile to `provision`. Persist each `checkpoint` so `remove` can reconcile a lost create response by request ID. Publish the host only after `saveKey` succeeds. Use `grant` with `read`, `write` or `close` for explicit changes. `remove` requires the original target and account but no Git session. Reconnect goes through the independent bridge.
-
-## Calling the library
-
-The following example uses Direct Mode, which remains the default.
+### Calling the library
 
 Install from the local tarball built by `bash scripts/check.sh`. Use Node.js 22 or later at runtime and Node 24 to build and test. The caller must authorize the group and route, obtain the intended developer's tenant and object IDs, and provide a **management** credential for the sandbox group. Use the developer's ingress session only when connecting.
 

@@ -7,8 +7,10 @@ flowchart TB
     choose{"What do you have?"}
     choose -->|Agent Host URL| direct["Connect to Host"]
     choose -->|ACA assignment| sign["Sign in and import the workspace"]
-    choose -->|ACA sandbox group| create["Sign in and review the sandbox plan"]
-    create -->|Approve creation| saved["Saved workspace"]
+    choose -->|Platform gateway| managed["Managed · authorize Git and review the platform plan"]
+    managed -->|Approve creation| saved["Saved workspace"]
+    choose -->|Your own ACA group| create["Direct · choose a project and review the plan"]
+    create -->|Approve creation| saved
     sign --> saved
     saved --> direct
     direct --> agents["Open the remote folder in Agents"]
@@ -16,7 +18,7 @@ flowchart TB
 
 For a direct URL, skip Azure setup. For ACA, choose [Microsoft sign-in](#microsoft-sign-in) or [Azure CLI](#azure-cli), then [import your assignment](../README.md#use-an-assignment-from-your-operator) or [create a sandbox](#sandboxes).
 
-**Microsoft sign-in is the default.** The optional **Use Azure CLI for ACA** command requires the 0.7.0 build or later. Check the [Marketplace listing](https://marketplace.visualstudio.com/items?itemName=zetomatoz.remote-ahp) for the published version and the [changelog](changelog.md) for changes in this checkout.
+**Microsoft sign-in is the default.** The optional **Use Azure CLI for ACA** command requires the 0.7.0 build or later. Check the [Marketplace listing](https://marketplace.visualstudio.com/items?itemName=zetomatoz.remote-ahp) for the published version and the [changelog](changelog.md) for release details.
 
 ## Microsoft sign-in
 
@@ -26,9 +28,13 @@ The check verifies that VS Code can obtain a token. It cannot prove network reac
 
 ## Sandboxes
 
-For a shared group managed by your platform team, use the [Enterprise settings and sign-in guide](sandboxes.md#enterprise-mode). In that mode the editor requests the provisioning API's `Sandbox.Use` scope and ACA ingress access. Credential Manager handles Azure DevOps consent separately. The management permissions and project settings below apply to **Direct Mode**.
-
 Open **Remote-AHP: Sandboxes...** in the original editor window. Keep `remoteAhp.executable` empty and use the same profile for setup, reconnect and removal.
+
+**Managed Mode is the default for new sandboxes in 0.12.0.** Follow the [gateway setup and sign-in guide](sandboxes.md#managed-mode). With Azure, the editor requests the provisioning API's `Sandbox.Use` scope and ACA ingress access. APIM Credential Manager handles Azure DevOps consent separately. The platform grants the developer access to the gateway and keeps group management permissions on its side.
+
+**Direct Mode requires an explicit choice.** For your own group, set `remoteAhp.sandboxes.mode` to `direct`. With no mode or gateway configured, you may instead choose **Use Direct Mode for This Setup...** once. Setting `remoteAhp.sandboxes.allowDirect` to `false` disables both paths for new workspaces in this editor profile. Enforce isolation through Azure role assignments on the shared group. See [mode selection and migration](sandboxes.md#how-the-mode-is-selected) for 0.11.x, Insiders and gateway failures.
+
+The remaining sandbox instructions cover **Direct Mode**.
 
 ### Before creating a sandbox
 
@@ -62,6 +68,7 @@ For example, replace the sample values in **Preferences: Open User Settings (JSO
 
 ```json
 {
+  "remoteAhp.sandboxes.mode": "direct",
   "remoteAhp.sandboxes.aca.groupResourceId": "/subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.App/sandboxGroups/<group>",
   "remoteAhp.sandboxes.aca.foundryAccount": "teamfoundry",
   "remoteAhp.sandboxes.aca.managedIdentity": "mi-team-inference"
@@ -133,7 +140,7 @@ To skip the password prompt, use an absolute `credentialFile` path to a private 
 }
 ```
 
-For managed deployments, `remoteAhp.executable` can point to an absolute path to a compatible CLI supporting private `--stdio` discovery. Clear this setting to return to integrated sign-in. The override uses its own Azure credential provider and a file or prompt for its host key. The extension never searches PATH for the bridge. Imported workspaces require the integrated path.
+For a separately installed bridge, `remoteAhp.executable` can point to an absolute path to a compatible CLI supporting private `--stdio` discovery. Clear this setting to return to integrated sign-in. The override uses its own Azure credential provider and a file or prompt for its host key. The extension never searches PATH for the bridge. Imported workspaces require the integrated path.
 
 ## Administrator reference
 

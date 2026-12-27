@@ -1,18 +1,20 @@
-# Enterprise Mode
+# Managed Mode on Azure
 
-**Who is this for?** A platform team runs a shared Azure Container Apps (ACA) sandbox group. Developers can create their own workspaces, reconnect and run Git as themselves without receiving permission to manage other people's sandboxes. The team deploys Azure API Management (APIM) policies in its own subscription. There is no Remote AHP cloud service to host.
+**Who is this for?** A platform team runs a shared Azure Container Apps (ACA) sandbox group. Developers create workspaces, reconnect and use Git as themselves. The team deploys Azure API Management (APIM) policies in its own subscription. There is no Remote AHP cloud service to host.
 
-Enterprise Mode is available in both VS Code editions starting with **0.11.0**. The [DEV test](#what-the-dev-test-covered) used two Entra users and a private Azure Repos repository. Run the [acceptance checks](#before-onboarding-a-team) with your own Azure Repos permissions and network before onboarding developers. If your platform is ready, skip to the [developer walkthrough](../extensions/vscode/docs/sandboxes.md#enterprise-mode).
+Managed Mode is the default in both VS Code editions in 0.12.0. The [0.11.x release](https://github.com/zetomatoz/remote-ahp/blob/vscode-v0.11.1/extensions/vscode/docs/sandboxes.md#enterprise-mode) introduced the Azure implementation as Enterprise Mode. Existing installations keep the same `/enterprise` API route and [infrastructure files](../infra/enterprise/). The new name requires no gateway redeployment.
 
-| Decision | Direct Mode (default) | Enterprise Mode |
+[Developer walkthrough](../extensions/vscode/docs/sandboxes.md#managed-mode) · [Platform setup](#platform-setup) · [Provider interfaces](architecture.md#sandbox-providers) · [0.11.0 DEV results](#what-the-dev-test-covered) · [Acceptance checks](#before-onboarding-a-team)
+
+| Decision | Managed Mode | Direct Mode |
 | --- | --- | --- |
-| Who creates the sandbox? | The developer calls ACA | APIM uses its system identity for a dedicated group |
-| What gets created? | Developer-selected defaults, project, native manifest or dev container | One approved private disk and one Azure Repos URL per gateway configuration |
-| Where does Git run? | In the dev container. The private developer checkout transfers a pinned revision through the workstation | In the microVM as `acadev`. The initial clone uses the approved repository’s default branch |
-| Who authorizes later Git operations? | The built-in developer checkout is one-time | The developer opens a short window. Credential Manager supplies their delegated access |
-| What changes on reconnect? | The bridge requests a fresh ACA ingress token and reuses the saved host key | Same behavior. Reconnect leaves the Git grant unchanged |
+| Who creates the ACA sandbox? | APIM uses its system identity on a dedicated group. | The developer calls ACA. |
+| What is in the sandbox? | An approved private disk and Azure Repos checkout. | A developer-selected project and dev container. |
+| Where does Git run? | Inside the sandbox as `acadev`. It clones the approved repository’s default branch. | In the dev container. The private developer checkout transfers a pinned revision through the workstation. |
+| Who authorizes later Git operations? | The developer opens a short window. Credential Manager supplies their delegated access. | The built-in developer checkout is one-time. |
+| What changes on reconnect? | The bridge requests a current ingress token and reuses the saved host key. Git permissions stay unchanged. | The same two credentials are used. No new Git checkout occurs. |
 
-A shared group is safe to use this way only if its management plane is restricted. **Never give developers Direct Mode rights on the Enterprise group.** Changing a VS Code preference cannot enforce isolation. The customer’s Entra assignments, Azure RBAC, APIM policies and egress controls enforce it.
+**Keep developers’ Direct Mode permissions off the shared group.** Entra assignments, Azure RBAC, APIM policies and egress controls enforce isolation. A developer with direct management rights could bypass ownership checks. Setting `sandboxes.allowDirect` to `false` disables new Direct workspaces in the editor only.
 
 ## How it works
 
@@ -20,8 +22,8 @@ A shared group is safe to use this way only if its management plane is restricte
 flowchart TB
     user["Developer in VS Code"] -->|"Sandbox.Use + developer role"| api["APIM provisioning API"]
     api -->|"System identity"| group["Dedicated ACA group"]
-    group --> vm["Sandbox with private disk"]
-    vm --> work["Git and Agent Host · /workspace"]
+    group --> sandbox["Sandbox with private disk"]
+    sandbox --> work["Git and Agent Host · /workspace"]
     work -->|"Git HTTPS"| proxy["ACA egress proxy"]
     proxy -->|"Request metadata + proxy identity"| hook["APIM egress webhook"]
     hook -->|"Check active grant and owner"| group
@@ -33,8 +35,8 @@ flowchart TB
 
 1. **Identify the developer.** Azure CLI or the editor requests a delegated provisioning token. [APIM validates](../infra/enterprise/policies/common.xml) issuer, tenant, audience, client, scope and user role. It derives the owner from the signed object ID. The API accepts no caller-supplied owner, shell command, resource URL or sandbox manifest.
 2. **Authorize Git.** The first use opens a separate browser flow. [Enrollment](../infra/enterprise/policies/connection.xml) creates a personal connection named `dev-<object-id>` under `remote-ahp-git`. The APIM identity alone receives the connection access policy. The editor receives a login link and status. If required it sends the one-time consent code back to APIM. [Credential Manager](https://learn.microsoft.com/en-us/azure/api-management/credentials-overview) handles OAuth token storage and refresh. A revoked grant, policy change or failed refresh may require the developer to sign in again.
-3. **Create the workspace.** The [client](../packages/aca-provisioning/src/enterprise.ts) journals a random request ID before the billable POST. The [gateway](../infra/enterprise/policies/sandbox.xml) fixes the disk, group and lifetime, disables guest access to the proxy identity and starts with no ports and denied egress. The trusted labels record tenant, owner and request ID. APIM checks these and the disk against ACA on subsequent operations. The request ID allows recovery if the create response is lost. It is not an authorization credential.
-4. **Clone inside ACA.** APIM grants up to 15 minutes of read access and runs the fixed checkout helper. Each permitted Git HTTP request triggers an [ACA egress webhook](https://sandboxes.azure.com/docs/sandboxes/sandbox/egress/webhook). APIM verifies the proxy identity, group, sandbox, current rules, path, method, access level and deadline. The [identity check](../infra/enterprise/policies/verify-git.xml) asks the configured Azure DevOps organization for `_apis/connectionData` with the delegated token. The signed-in and effective users must agree on both ID and Entra descriptor. APIM then looks up that [Azure DevOps Graph user](https://learn.microsoft.com/en-us/rest/api/azure/devops/graph/users/get?view=azure-devops-rest-7.1) and matches the tenant and object ID to the sandbox owner. Any mismatch or missing mapping denies access.
+3. **Create the workspace.** The [client](../packages/aca-provisioning/src/managed.ts) journals a random request ID before the billable POST. The [gateway](../infra/enterprise/policies/workspace.xml) fixes the disk, group and lifetime, disables guest access to the proxy identity and starts with no ports and denied egress. The trusted labels record tenant, owner and request ID. APIM checks these and the disk against ACA on subsequent operations. The request ID allows recovery if the create response is lost. It is not an authorization credential.
+4. **Clone inside ACA.** [APIM](../infra/enterprise/policies/sandbox.xml) grants up to 15 minutes of read access and runs the fixed checkout helper. Each permitted Git HTTP request triggers an [ACA egress webhook](https://sandboxes.azure.com/docs/sandboxes/sandbox/egress/webhook). APIM verifies the proxy identity, group, sandbox, current rules, path, method, access level and deadline. The [identity check](../infra/enterprise/policies/verify-git.xml) asks the configured Azure DevOps organization for `_apis/connectionData` with the delegated token. The signed-in and effective users must agree on both ID and Entra descriptor. APIM then looks up that [Azure DevOps Graph user](https://learn.microsoft.com/en-us/rest/api/azure/devops/graph/users/get?view=azure-devops-rest-7.1) and matches the tenant and object ID to the sandbox owner. Any mismatch or missing mapping denies access.
 5. **Connect.** After checkout the gateway installs and reads back a closed egress policy. The extension generates a random 256-bit host key and sends only its SHA-256 verifier to APIM. The image starts a local Agent Host and a separate gate. Only the developer’s Entra tenant and object ID are admitted on port 8080. The client validates the resulting assignment before saving the key in Secret Storage. The normal [bridge](architecture.md#before-the-first-connection) connects directly to ACA. APIM carries neither AHP messages nor Git packfiles.
 
 **Where can the credential be seen?** The trusted APIM gateway and ACA egress proxy handle the access token in memory. The proxy sets the Authorization header only on the approved upstream request. No developer Git token is placed in the sandbox group secret store, guest environment, Git remote, extension settings or workspace journal. The OAuth application's own secret is separate from each user's Git credential.
@@ -77,7 +79,7 @@ npm --prefix packages/aca-provisioning run build
 node infra/enterprise/image/build.mts "$rg" "$group"
 ```
 
-The [builder](../infra/enterprise/image/build.mts) requires an empty group. It starts a temporary `azure-dev` VM, allows pinned Microsoft downloads during staging, closes egress, checks the Git and .NET tools, commits a private disk and removes the builder. Record the ready `diskImageId`. If interrupted, inspect the printed run label and builder ID before removing any orphan. The private disk persists until the operator deletes it.
+The [builder](../infra/enterprise/image/build.mts) requires an empty group. It starts a temporary ACA sandbox on the `azure-dev` disk, allows pinned Microsoft downloads during staging, closes egress, checks the Git and .NET tools, commits a private disk and removes the builder. Record the ready `diskImageId`. If interrupted, inspect the printed run label and builder ID before removing any orphan. The private disk persists until the operator deletes it.
 
 The image contains the Agent Host tools and an empty `/workspace`. This version runs directly on the image. It does not process project commands, mount developer credentials or provide the Direct Mode Docker, Foundry or general package-download policies. Plan inference and dependency access separately before relying on an agent workflow.
 
@@ -118,7 +120,7 @@ assignment=$(az deployment group show -g "$rg" -n ahp-foundation \
 az role assignment delete --ids "$assignment"
 ```
 
-Review inherited roles separately. Share the deployment outputs `endpoint`, `applicationId` and `tenantId` with developers, plus the approved public client ID if applicable. Use the [VS Code walkthrough](../extensions/vscode/docs/sandboxes.md#enterprise-mode).
+Review inherited roles separately. Share the deployment outputs `endpoint`, `applicationId` and `tenantId` with developers, plus the approved public client ID if applicable. Use the [VS Code walkthrough](../extensions/vscode/docs/sandboxes.md#managed-mode).
 
 ## What the DEV test covered
 
@@ -151,8 +153,8 @@ Test a disposable repository and two actual authorized developers on a separate 
 4. Exercise disconnect, editor restart, reconnect and interrupted creation. Check the original host key is reused without a prompt. Verify deletion and inventory in ACA. If recovery cannot prove ownership or absence, inspect the tenant, owner and request labels as an operator. Never replay an uncertain create automatically.
 5. Delete each disposable branch with its creator’s account before clearing the test profiles. Verify the branch tip and original default branch first. In DEV, Azure Repos allowed the creator to delete a branch but denied the other account with `forcePushRequired`. Keep repository permissions unchanged.
 
-**Operational limits.** The platform requests two vCPUs and 4 GiB per VM with a one-hour auto-delete request. Plan quotas and cost controls. A Git window authorizes every process in that VM for the repository. It cannot limit the branch, content or number of pushes. Enforce branch policies and repository permissions in Azure DevOps. LFS, submodules and redirects to other URLs are outside the policy. A revoke cannot recall a request already in flight.
+**Operational limits.** The platform requests two vCPUs and 4 GiB per sandbox with a one-hour auto-delete request. Plan quotas and cost controls. A Git window authorizes every process in that sandbox for the repository. It cannot limit the branch, content or number of pushes. Enforce branch policies and repository permissions in Azure DevOps. LFS, submodules and redirects to other URLs are outside the policy. A revoke cannot recall a request already in flight.
 
 **Cost and availability.** APIM handles provisioning calls and one decision per matching HTTP request. Each decision also reads ACA and checks the Azure DevOps identity. Measure latency, cold starts, service limits and costs under load. The webhook denies on timeout after five seconds. Git packfiles travel through ACA directly to Azure Repos. Git transfers can continue after you disconnect. Use the extension again to issue a fresh grant.
 
-**Offboarding.** Revoke active Git grants and remove workspaces. Remove the user's `dev-<object-id>` connection in Credential Manager and the Entra application assignment. Revoke delegated consent when appropriate. Deleting a VM does not remove the OAuth connection. Rotate the application secret in Key Vault and redeploy the provider before expiry. Audit access to APIM policy editing, traces, managed identities and group management.
+**Offboarding.** Revoke active Git grants and remove workspaces. Remove the user's `dev-<object-id>` connection in Credential Manager and the Entra application assignment. Revoke delegated consent when appropriate. Deleting a sandbox does not remove the OAuth connection. Rotate the application secret in Key Vault and redeploy the provider before expiry. Audit access to APIM policy editing, traces, managed identities and group management.

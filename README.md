@@ -6,31 +6,33 @@
 
 Remote AHP connects an [Agent Host Protocol (AHP)](https://microsoft.github.io/agent-host-protocol/) client to a remote Agent Host over a secure WebSocket. The agent works with the remote checkout, tools and private services. No SSH server is required.
 
-In VS Code, [create an Azure Container Apps (ACA) sandbox](#sandboxes) or [connect to an existing host](#connect). In Enterprise Mode, Git can pull and push as you without giving the sandbox your Azure DevOps token.
+In VS Code, [create an Azure Container Apps (ACA) sandbox](#sandboxes) or [connect to an existing host](#connect). In Managed Mode, Git can pull and push as you without giving the sandbox your Azure DevOps token.
 
-**[Watch the animated walkthrough](https://zetomatoz.github.io/remote-ahp/)** · Compare Direct and Enterprise Mode, follow a Git request and see what happens when your laptop disconnects.
+**[Watch the animated walkthrough](https://zetomatoz.github.io/remote-ahp/)** · Compare both modes, follow a Git request and see what happens when your laptop disconnects.
 
-## Direct or Enterprise Mode?
+## Managed or Direct Mode?
 
-Both modes use the same local bridge for agent sessions. Here’s how they handle a private Azure Repos checkout using your developer identity.
+These are Remote AHP choices for **who provisions a sandbox and controls Git access**. Azure is the first [provider](docs/architecture.md#sandbox-providers). Both modes create an ACA sandbox and use the same bridge for agent sessions.
 
-![Both modes connect the local bridge to Agent Host through ACA ingress. Direct Mode relays one checkout through the workstation. In Enterprise Mode, Git data flows through the ACA egress proxy. APIM checks access and Credential Manager supplies the developer token.](docs/remote-ahp.svg)
+> **Upgrading to 0.12.0?** Enterprise Mode is now called Managed Mode and is the default for new sandboxes. Your existing workspaces keep their provider. [See how to choose Direct Mode or migrate your settings.](extensions/vscode/docs/sandboxes.md#how-the-mode-is-selected)
 
-| Decision | [Direct Mode](extensions/vscode/docs/sandboxes.md#direct-mode) · default | [Enterprise Mode](docs/enterprise.md) |
+![Managed Mode uses a gateway for provisioning and authorization. Git transfers data through ACA egress directly to Azure Repos. Direct Mode relays one checkout through the workstation. Both connect the local bridge to Agent Host through ACA ingress.](docs/remote-ahp.svg)
+
+| Decision | [Managed Mode](docs/enterprise.md) · default | [Direct Mode](extensions/vscode/docs/sandboxes.md#direct-mode) · explicit choice |
 | --- | --- | --- |
-| Provisioning | The extension uses your ACA management permissions. | Your team’s Azure API Management (APIM) gateway creates the VM and records its owner. |
-| Workspace | Docker dev container with your choice of folder, repository or [project file](docs/workspace-profiles.md). | Tools run directly in the microVM with a platform-approved image and repository. |
-| Private Git data | Your workstation relays a [one-time shallow fetch](docs/workspace-profiles.md#private-azure-repos) in memory. No local clone is needed. | Git exchanges data with Azure Repos through the ACA egress proxy, bypassing APIM and your workstation. |
-| Later Git access | The checkout grants no ongoing access. | Grant read for 15 minutes or read and push for 2 minutes. Repository permissions and branch policies still apply. |
-| Model inference | [Copilot CLI can use Foundry](docs/workspace-profiles.md#copilot-cli-and-foundry) with a managed identity. | The reference image needs separate model setup and an inference policy. |
+| Provisioning | Your team’s Azure API Management (APIM) gateway creates the sandbox and records its owner. | The extension uses your ACA management permissions. |
+| Workspace | The platform selects the image and repository. | You choose a folder, repository or [project file](docs/workspace-profiles.md) for a Docker dev container. |
+| Private Azure Repos checkout | Git exchanges data with Azure Repos through the ACA egress proxy, bypassing APIM and your workstation. | Your workstation relays a [one-time shallow fetch](docs/workspace-profiles.md#private-azure-repos) in memory. No local clone is needed. |
+| Later Git access | Grant read for 15 minutes or read and push for 2 minutes. Repository permissions and branch policies still apply. | The developer checkout grants no ongoing access. |
+| Model inference | The reference image needs separate model setup and an inference policy. | [Copilot CLI can use Foundry](docs/workspace-profiles.md#copilot-cli-and-foundry) with a managed identity. |
 
 ### Where does credential injection happen?
 
-**Enterprise Mode.** You authorize a personal Azure DevOps connection in APIM Credential Manager. APIM [sets the sandbox egress policy](infra/enterprise/policies/sandbox.xml) to deny outbound traffic by default. During a Git access window, the [ACA egress proxy calls the APIM webhook](docs/enterprise.md#how-it-works) for each matching request using the proxy’s managed identity.
+**Managed Mode.** You authorize a personal Azure DevOps connection in APIM Credential Manager. APIM [sets the sandbox egress policy](infra/enterprise/policies/sandbox.xml) to deny outbound traffic by default. During a Git access window, the [ACA egress proxy calls the APIM webhook](docs/enterprise.md#how-it-works) for each matching request using the proxy’s managed identity.
 
 1. **APIM** checks the owner, repository, operation and grant deadline.
 2. **Credential Manager** supplies or refreshes your token. APIM verifies that the Azure DevOps account matches the owner and tells the proxy to set the `Authorization` header.
-3. **The ACA proxy** adds that header to the approved request outside the VM. Azure Repos sees your identity. Your Git token stays out of the VM and the sandbox group’s secret store.
+3. **The ACA proxy** adds that header to the approved request outside the sandbox. Azure Repos sees your identity. Your Git token stays out of the workspace and the sandbox group’s secret store.
 
 **Direct Mode.** Your workstation adds the Azure DevOps token during the one-time checkout. Separately, the extension [sets and verifies ACA egress rules](packages/aca-provisioning/src/workspace.ts) for optional integrations. The proxy can use a managed identity for Foundry, [Azure Repos or Azure Artifacts](docs/workspace-profiles.md#azure-repos-and-azure-artifacts). For [private GitHub](docs/workspace-profiles.md#github), it can reference an existing secret that an operator manages in the sandbox group.
 
@@ -85,23 +87,25 @@ For an [ACA workspace](docs/connect.md#azure-sandbox), use `connect NAME` with t
 
 Run **Remote-AHP: Sandboxes...** in VS Code. Both modes ask you to review the billable plan and save the verified host key in VS Code Secret Storage. Reconnecting by name uses the saved key and a current Entra token. It leaves Git permissions unchanged.
 
+### Managed Mode
+
+Your platform team [deploys APIM and a dedicated sandbox group](docs/enterprise.md#platform-setup). Developers must have no direct management rights on this group, or they could bypass the ownership checks.
+
+1. [Configure the gateway](extensions/vscode/docs/sandboxes.md#managed-mode) and choose **Connect Managed Git...**. Authorize Azure DevOps with the same work account.
+2. Choose **Create Managed Sandbox...**. Git clones the default branch into `/workspace`. APIM closes the initial read window before Agent Host starts.
+3. Use **Managed Git Access...** to grant or revoke access. Run Git inside the sandbox using a shell or agent your platform provides. You can edit and commit with network access closed.
+
+**Disconnecting does not revoke Git access.** Any process in the sandbox can use the open window until it expires or you revoke it. Choose **Revoke Git access** when you finish.
+
 ### Direct Mode
+
+If no gateway or mode is configured, choose **Use Direct Mode for This Setup...** when permitted. For repeated use, set `remoteAhp.sandboxes.mode` to `direct` in User Settings. A failed, denied or cancelled Managed operation never switches to Direct.
 
 [Set your existing group and optional Foundry defaults](extensions/vscode/docs/setup.md#sandbox-defaults), then choose a starting point.
 
 - **Create Sandbox...** starts an empty workspace on the `azure-dev` disk. Agent Host and your tools run in the `ahp-workspace` container with a [pinned Microsoft base image](packages/aca-provisioning/src/environment.ts).
 - **Create from Folder...** lets you try [demos/dotnet](demos/dotnet/). The extension reads [remote-ahp.yaml](demos/dotnet/remote-ahp.yaml), discovers the dev container and shows the files and package access for review. The [scripted demo](demos/dotnet/#send-a-prompt-to-foundry) can also test inference with `--prompt`.
 - **Create from Git...** accepts a private Azure Repos or public GitHub HTTPS URL. Review the resolved commit before checkout.
-
-### Enterprise Mode
-
-Your platform team [deploys APIM and a dedicated sandbox group](docs/enterprise.md#platform-setup). Developers must have no direct management rights on this group, or they could bypass the ownership checks.
-
-1. [Configure the gateway](extensions/vscode/docs/sandboxes.md#enterprise-mode) and choose **Connect Enterprise Git...**. Authorize Azure DevOps with the same work account.
-2. Choose **Create Enterprise Sandbox...**. Git clones the default branch into `/workspace`. APIM closes the initial read window before Agent Host starts.
-3. Use **Enterprise Git Access...** to grant or revoke access. Run Git inside the sandbox using a shell or agent your platform provides. You can edit and commit with network access closed.
-
-**Disconnecting does not revoke Git access.** Any process in the sandbox can use the open window until it expires or you revoke it. Choose **Revoke Git access** when you finish.
 
 ### Reconnect and cleanup
 

@@ -1,12 +1,14 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
-import { EnterpriseClient, enterpriseTarget, type EnterpriseProfile, type EnterpriseRecovery } from '../dist/enterprise.js';
+import { ManagedProvisioner } from '@remote-ahp/sandboxes';
+import { azureManagedProviders, ManagedClient, managedTarget, type ManagedProfile, type ManagedRecovery } from '../dist/managed.js';
+import { EnterpriseClient, enterpriseTarget } from '../dist/enterprise.js';
 import type { Assignment } from '../dist/assignment.js';
 
-const target = enterpriseTarget('https://gateway.example.org/enterprise', randomUUID());
+const target = managedTarget('https://gateway.example.org/enterprise', randomUUID());
 const id = randomUUID(), owner = randomUUID(), tenant = randomUUID();
-const profile: EnterpriseProfile = {
+const profile: ManagedProfile = {
     group: '/subscriptions/' + randomUUID() + '/resourceGroups/rg/providers/Microsoft.App/sandboxGroups/workspaces',
     disk: randomUUID(), owner, tenant, region: 'westeurope', hours: 1, cpu: 2, memoryGiB: 4, network: 'public',
     repository: 'https://dev.azure.com/contoso/Finance/_git/Payments'
@@ -18,7 +20,7 @@ const signal = new AbortController().signal;
 
 function setup(t: TestContext, plan = profile) {
     const controller = new AbortController();
-    const history: EnterpriseRecovery[] = [];
+    const history: ManagedRecovery[] = [];
     const calls: {operation: string, headers: Headers}[] = [];
     const state = {
         plan, connected:true, removed:false, cleared:false, key:'', saved:undefined as Assignment | undefined,
@@ -54,10 +56,10 @@ function setup(t: TestContext, plan = profile) {
         }
         throw Error('Unreachable URL with sensitive query');
     });
-    const client = new EnterpriseClient(target, async () => bearer);
+    const client = new ManagedClient(target, async () => bearer);
     const hooks = {
         signal:controller.signal, report() {},
-        async checkpoint(record: EnterpriseRecovery) { history.push(record); },
+        async checkpoint(record: ManagedRecovery) { history.push(record); },
         async saveKey(assignment: Assignment, key: string) { state.key = key; state.saved = assignment; },
         async rolledBack() { state.cleared = true; }
     };
@@ -65,7 +67,7 @@ function setup(t: TestContext, plan = profile) {
 }
 
 for (const plan of [profile, {...profile, network:'private' as const, ip:'10.0.1.8', domain:'demo.westeurope.azurecontainerapps.io'}]) {
-    test('enterprise ' + plan.network + ' checkout closes Git before start, grants and deletion stay owner-bound', async t => {
+    test('managed ' + plan.network + ' checkout closes Git before start, grants and deletion stay owner-bound', async t => {
         const {client, state, history, calls, hooks} = setup(t,plan);
         const confirmed = await client.profile(signal);
         assert.ok(Object.isFrozen(confirmed));
@@ -83,11 +85,11 @@ for (const plan of [profile, {...profile, network:'private' as const, ip:'10.0.1
         assert.ok(post.every(c=>c.headers.get('X-Workspace-Request')===history[0].requestId));
         assert.ok(!JSON.stringify(calls.map(c=>Object.fromEntries(c.headers))).includes(state.key));
         assert.ok(!JSON.stringify(history).includes(state.key) && !JSON.stringify(history).includes(bearer));
-        await client.grant(history[1],'read',signal);
-        await client.grant(history[1],'write',signal);
+        await client.egress.grant(history[1],'read',signal);
+        await client.egress.grant(history[1],'write',signal);
         state.connected=false;
-        await assert.rejects(client.grant(history[1],'write',signal),/Connect/);
-        await client.grant(history[1],'close',signal);
+        await assert.rejects(client.egress.grant(history[1],'write',signal),/Connect/);
+        await client.egress.grant(history[1],'close',signal);
         await client.remove(history[1],signal);
         assert.ok(state.removed);
     });
@@ -96,12 +98,12 @@ for (const plan of [profile, {...profile, network:'private' as const, ip:'10.0.1
 test('only the exact trusted API origin, profile and pinned owner may be reused', async t=>{
     for (const url of ['http://corp.org/enterprise','https://corp.org/enterprise/','https://x@y.org/enterprise',
         'https://corp.org/enterprise?a=x','https://corp.org/enterprise#x','https://127.0.0.1/enterprise']) {
-        assert.throws(()=>enterpriseTarget(url,target.apiId),/trusted HTTPS/);
+        assert.throws(()=>managedTarget(url,target.apiId),/trusted HTTPS/);
     }
     const {client,state,hooks,calls} = setup(t);
     for (const changes of [{owner:''},{network:'private'},{ip:'10.1.2.3'},{extra:'untrusted'},
         {repository:profile.repository+'?token=bad'},{repository:'https://dev.azure.com/abc/../_git/project'},{cpu:-1}]) {
-        state.plan = {...profile,...changes} as EnterpriseProfile;
+        state.plan = {...profile,...changes} as ManagedProfile;
         await assert.rejects(client.profile(signal));
     }
     state.plan=profile;
@@ -110,8 +112,8 @@ test('only the exact trusted API origin, profile and pinned owner may be reused'
     await assert.rejects(client.provision(profile,hooks));
     const record = {target,profile,requestId:randomUUID(),id};
     await assert.rejects(client.remove({...record,target:{...target,apiId:randomUUID()}},signal));
-    await assert.rejects(client.grant({...record,id:'../../other'},'read',signal));
-    await assert.rejects(client.grant({...record,requestId:'??'},'close',signal));
+    await assert.rejects(client.egress.grant({...record,id:'../../other'},'read',signal));
+    await assert.rejects(client.egress.grant({...record,requestId:'??'},'close',signal));
     assert.ok(calls.every(c=>c.operation==='GET /profile'));
 });
 
@@ -120,24 +122,24 @@ test('consent stays on APIM, confirmation is a header, no link or backend text l
     for (const loginLink of ['https://logic-apis-westeurope.consent.azure-apim.net/login?data=test',
         'https://authorization-manager.consent.azure-apim.net/redirect/apim/contoso/login?data=a%2Fb']) {
         state.intercept=()=>Response.json({loginLink});
-        assert.equal(await client.login(signal),loginLink);
+        assert.equal(await client.credentials.login(signal),loginLink);
     }
     for (const loginLink of ['https://evil.example/login?data=sensitive','https://logic-apis-france.consent.azure-apim.net/login?data=data&next=evil']) {
         state.intercept=()=>Response.json({loginLink});
-        await assert.rejects(client.login(signal),/trusted Microsoft/);
+        await assert.rejects(client.credentials.login(signal),/trusted Microsoft/);
     }
     state.intercept=()=>blank(204);
-    await assert.rejects(client.confirm('!bad code!',signal));
-    await client.confirm('example-code',signal);
+    await assert.rejects(client.credentials.confirm('!bad code!',signal));
+    await client.credentials.confirm('example-code',signal);
     assert.equal(calls.at(-1)?.headers.get('X-Consent-Code'),'example-code');
     for (const status of [401,403,502]) {
         state.intercept=()=>new Response('sensitive',{status});
-        await assert.rejects(client.gitStatus(signal),e=>e instanceof Error && !e.message.includes('sensitive'));
+        await assert.rejects(client.credentials.status(signal),e=>e instanceof Error && !e.message.includes('sensitive'));
     }
     state.intercept=()=>new Response('x'.repeat(65537));
-    await assert.rejects(client.gitStatus(signal),/Invalid enterprise/);
+    await assert.rejects(client.credentials.status(signal),/Invalid managed/);
     state.intercept=()=>{throw Error('sensitive');};
-    await assert.rejects(client.gitStatus(signal),/gateway unavailable/);
+    await assert.rejects(client.credentials.status(signal),/gateway unavailable/);
     await assert.rejects(client.profile(AbortSignal.abort()),/abort/i);
 });
 
@@ -181,4 +183,45 @@ test('no creation before a verified connection, and expired consent does not blo
     state.intercept=op=>op.endsWith('/checkout')?blank(403):undefined;
     await assert.rejects(client.provision(profile,hooks),/access denied/);
     assert.ok(state.removed && state.cleared);
+});
+
+test('custom consent and egress providers can reuse Azure provisioning and owner checks', async t => {
+    const {hooks,history,calls,state} = setup(t);
+    const azure = azureManagedProviders(target,async () => bearer);
+    const grants: string[] = [];
+    const client = new ManagedProvisioner({
+        ...azure,
+        credentials: {
+            async status() { return true; },
+            async login() { throw Error('Already connected'); },
+            async confirm() { throw Error('Already connected'); }
+        },
+        egress: {async setAccess(record,access) {
+            assert.equal(record.profile.owner,owner);
+            assert.equal(record.id,id);
+            grants.push(access);
+        }}
+    });
+    await client.provision(await client.profile(signal),hooks);
+    await client.egress.grant(history[1],'write',signal);
+    state.plan = {...profile,owner:randomUUID()};
+    await assert.rejects(client.egress.grant(history[1],'write',signal));
+    assert.deepEqual(grants,['read','close','write']);
+    assert.ok(!calls.some(({operation}) => operation.includes('/git')));
+    assert.ok(state.saved);
+});
+
+test('the previous entry point and flat operations keep the same APIM wire contract', async t => {
+    const {hooks, history, state} = setup(t);
+    const client = new EnterpriseClient(enterpriseTarget(target.endpoint,target.apiId),async () => bearer);
+    await client.profile(signal);
+    assert.equal(await client.gitStatus(signal),true);
+    state.intercept = op => op === 'POST /git/login' ?
+        Response.json({loginLink:'https://logic-apis-france.consent.azure-apim.net/login?data=fixture'}) :
+        op === 'POST /git/confirm' ? blank(204) : undefined;
+    assert.match(await client.login(signal),/consent\.azure-apim\.net/);
+    await client.confirm('example-code',signal);
+    await client.provision(profile,hooks);
+    await client.grant(history[1],'close',signal);
+    await client.remove(history[1],signal);
 });
