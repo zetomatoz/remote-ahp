@@ -1,5 +1,7 @@
 # Architecture
 
+Start with [the OpenShell architecture](../infra/openshell/README.md#how-a-request-works) for new VS Code profiles. It shows who approves a workspace, how the supervisor sends model requests to Foundry, and how to attribute token usage to the developer.
+
 [Open the animated walkthrough](https://zetomatoz.github.io/remote-ahp/) to compare ACA Managed and Direct Mode, trace a private Git request and try disconnecting during a Git grant. For a local copy, run `node docs/interactive/export.mts` with Node 24 and open `dist/remote-ahp-guide.html`. The simulation uses no Azure credentials.
 
 [Why a bridge?](#why-a-bridge) · [Client integration](#integrating-an-ahp-client) · [Authentication](#authentication) · [Local token security](#local-token-security) · [VS Code example](#vs-code-example) · [Extension builds](#how-one-codebase-produces-two-extensions) · [Sandbox providers](#sandbox-providers) · [Managed Mode](#managed-mode) · [Direct Mode](#direct-mode) · [Private Azure Repos](#private-azure-repos-checkout) · [Private networking](#private-networking) · [C4 diagrams](#system-overview) · [Code walkthrough](#first-code-walkthrough)

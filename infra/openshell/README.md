@@ -60,12 +60,13 @@ npm --prefix extensions/vscode run package -- "$HOME/openshell-access.json"
 ```mermaid
 flowchart TB
     V["VS Code"] -->|"Work account"| E["Microsoft Entra"]
-    V <-->|"HTTPS and WSS"| A["Remote AHP edge and connector"]
-    A -->|"First reservation"| P["Private provisioner"]
-    A <-->|"Private session via OpenShell"| S["Kata guest · Agent Host and Copilot"]
-    P -->|"Create sandbox with owner ID"| G["Stock OpenShell gateway"]
+    V <-->|"HTTPS and WSS"| A["Remote AHP edge and intake"]
+    A -.->|"Approved reservation"| P["Private provisioner"]
+    A <-->|"Assigned session"| C["Workspace connector"]
+    C -->|"Create sandbox with owner ID"| G["Stock OpenShell gateway"]
+    C <-->|"Private session via OpenShell"| S["Kata guest · Agent Host and Copilot"]
     P <-->|"Shared workload identity"| E
-    P -->|"Renew provider credential"| G
+    P -->|"Prepare workspace and renew credential"| G
     G -->|"Provider configuration"| R["Dedicated OpenShell supervisor"]
     S -->|"Responses request with placeholder"| R
     R -->|"Bearer token"| F["Foundry"]
@@ -73,7 +74,7 @@ flowchart TB
     R -.->|"Copilot traces with sandbox ID"| T
 ```
 
-**Access.** Remote AHP verifies the developer token, scope, role and owner. The edge routes the agent session to the assigned connector. The private provisioner records reservations and recovery state in Kubernetes ConfigMaps. OpenShell administration uses internal mutual TLS. The developer needs no SSH access. Stock OpenShell uses SSH internally for sandbox execution.
+**Access.** Remote AHP verifies the developer token, scope, role and owner. After the developer approves creation, the [intake service](fleet-router.mts) reserves a slot. The [private provisioner](fleet-admin.mts) reads that reservation and prepares the OpenShell workspace. The [assigned connector](slot.mts) creates the sandbox with the owner's ID and handles subsequent agent sessions. Kubernetes ConfigMaps hold the reservation and recovery state. OpenShell administration uses internal mutual TLS. The developer needs no SSH access. Stock OpenShell uses SSH internally for sandbox execution.
 
 **Inference.** Only the provisioner's service account is federated to the shared user-assigned managed identity through [AKS Workload Identity](https://learn.microsoft.com/en-us/azure/aks/workload-identity-overview). The provisioner refreshes the credential in each workspace's OpenShell provider before expiry. The guest gets a stable placeholder. The supervisor substitutes the bearer token for the allowed Copilot binary and `POST /openai/v1/responses` to the configured host. The model call goes directly to Foundry. The role covers the account and the path rule cannot restrict the model in the request body. Choose an account with an appropriate access boundary.
 

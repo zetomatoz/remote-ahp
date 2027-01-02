@@ -1,5 +1,7 @@
 # Remote AHP provider independence
 
+> Historical design notes for 0.12.0. See [the current sandbox defaults](architecture.md#sandbox-providers) and [OpenShell on Azure](../infra/openshell/README.md) for new deployments.
+
 **Working tree after 0.12.0** · The shared lifecycle now supports platform-approved empty workspaces. Azure remains the only production provider and still requires Git consent in Managed Mode. The second provider is a test fixture. It ships in neither VSIX.
 
 **Infrastructure decision.** Keep the existing Bicep templates, APIM policies and deployment workflow. The provider work is independent of the deployment tool. Any future change requires separate evidence of parity for resource ownership, private networking, role scopes, secret handling, policy enforcement and cleanup.
