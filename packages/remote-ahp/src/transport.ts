@@ -2,7 +2,7 @@ import { Agent as HttpsAgent } from 'node:https';
 import { Agent as HttpAgent } from 'node:http';
 import { lookup } from 'node:dns/promises';
 import { WebSocket, type ClientOptions } from 'ws';
-import { Destination, TokenProvider } from './target';
+import { Destination, TokenProvider, validateSecret } from './target';
 
 export const maxPayload = 16 * 1024 * 1024;
 
@@ -28,7 +28,7 @@ async function open(target: Destination, secret: string, token: TokenProvider | 
     signal: AbortSignal): Promise<WebSocket> {
     signal.throwIfAborted();
     const options: ClientOptions = {
-        followRedirects: false, perMessageDeflate: false, maxPayload, handshakeTimeout: 15000
+        followRedirects: false, perMessageDeflate: false, maxPayload, handshakeTimeout: target.kind === 'direct' && token ? 70000 : 15000
     };
     const url = new URL(target.kind === 'aca' ? 'wss://' + target.host + '/' : target.url);
     options.agent = url.protocol === 'wss:' ? new HttpsAgent() : new HttpAgent();
@@ -47,7 +47,11 @@ async function open(target: Destination, secret: string, token: TokenProvider | 
         options.headers = { Authorization: 'Bearer ' + bearer };
         url.searchParams.set('tkn', secret);
     } else if (target.auth === 'token') url.searchParams.set('tkn', secret);
-    else if (target.auth === 'bearer') options.headers = { Authorization: 'Bearer ' + secret };
+    else if (target.auth === 'bearer') {
+        const bearer = token ? await token(signal) : secret;
+        validateSecret(target, bearer);
+        options.headers = { Authorization: 'Bearer ' + bearer };
+    }
 
     signal.throwIfAborted();
     return new Promise((resolve, reject) => {

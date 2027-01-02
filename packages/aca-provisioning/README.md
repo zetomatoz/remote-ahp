@@ -4,7 +4,7 @@
 
 ## Managed Mode
 
-Both VS Code editions have defaulted to Managed Mode for new setups since 0.12.0. Import `ManagedClient` and `managedTarget` from `@remote-ahp/aca-provisioning/managed` for the [operator-managed flow](../../docs/enterprise.md). The [Azure adapter](src/managed.ts) uses Node HTTPS fetch and the shared assignment validator. It supplies the four [provider interfaces](../sandboxes/README.md) through `azureManagedProviders`. The runtime is bundled in the ACA tarball.
+Choose ACA Managed Mode to use an existing provisioning gateway. New profiles built from this checkout default to [OpenShell](../../infra/openshell/README.md). Import `ManagedClient` and `managedTarget` from `@remote-ahp/aca-provisioning/managed` for the [operator-managed flow](../../docs/enterprise.md). The [Azure adapter](src/managed.ts) uses Node HTTPS fetch and the shared assignment validator. It supplies the four [provider interfaces](../sandboxes/README.md) through `azureManagedProviders`. The runtime is bundled in the ACA tarball.
 
 The [VS Code adapter](../../extensions/vscode/src/sandboxes/managed.ts) supplies the delegated gateway token callback, consent UI, local journal and secure key store. Use `profile` and `credentials.status` before review. A missing connection uses `credentials.login` and, if needed, `credentials.confirm`. Pass the approved profile to `provision`. Persist each checkpoint so `remove` can reconcile a lost create response by request ID. Publish the host only after `saveKey` succeeds. Use `egress.grant` with `read`, `write` or `close` for explicit changes. Removal requires the original target and account. Reconnect uses the bridge independently of Git consent.
 

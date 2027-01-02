@@ -400,7 +400,7 @@ test('a rejected Managed Foundry profile never provisions, registers a model or 
     assert.equal(secrets.size,0);
 });
 
-test('Managed is the default and only trusted user settings choose a mode or token recipient',async t=>{
+test('An existing Managed gateway is retained and only trusted user settings choose a mode or token recipient',async t=>{
     const {config,workspaceConfig,editor,run,create,manage,session,messages}=fixture(t);
     workspaceConfig['sandboxes.enterprise.endpoint']='https://other.test/enterprise';
     const pick=editor.window.showQuickPick;

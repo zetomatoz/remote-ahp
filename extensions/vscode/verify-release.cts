@@ -28,8 +28,14 @@ async function verify(path: string, edition: string) {
     assert.ok(Object.keys(configuration.properties).every(key => key.startsWith(prefix)));
     const mode = configuration.properties[prefix + 'sandboxes.mode'];
     assert.equal(mode.scope, 'machine');
-    assert.equal(mode.default, 'managed');
-    assert.deepEqual(mode.enum, ['managed', 'direct', 'enterprise']);
+    assert.equal(manifest.remoteAhpEnterprise, undefined);
+    assert.ok(commands.some(item => item.command === prefix + 'connectOpenShell'));
+    assert.equal(mode.default, 'openshell');
+    const gateway = configuration.properties[prefix + 'openShell'];
+    assert.equal(gateway.scope, 'machine');
+    assert.equal(gateway.additionalProperties, false);
+    assert.deepEqual(Object.keys(gateway.properties), ['host', 'tenant', 'clientId', 'apiId']);
+    assert.deepEqual(mode.enum, ['openshell', 'managed', 'direct', 'enterprise']);
     const allowDirect = configuration.properties[prefix + 'sandboxes.allowDirect'];
     assert.equal(allowDirect.scope, 'machine');
     assert.equal(allowDirect.type, 'boolean');

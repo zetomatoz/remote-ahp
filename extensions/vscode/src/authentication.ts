@@ -67,8 +67,8 @@ export function microsoftScopes(scope: string, { tenant, clientId, provider }: M
 }
 
 export async function microsoft(editor: Editor, signal: AbortSignal, disconnect: () => void,
-    config: MicrosoftConfig = {}, expected?: vscode.AuthenticationSessionAccountInformation) {
-    const scopes = microsoftScopes(ingressScope, config);
+    config: MicrosoftConfig = {}, expected?: vscode.AuthenticationSessionAccountInformation, scope = ingressScope) {
+    const scopes = microsoftScopes(scope, config);
     const auth = editor.authentication;
     const session = await auth.getSession('microsoft', scopes, expected ? { createIfNone: true, account: expected } : { createIfNone: true });
     signal.throwIfAborted();

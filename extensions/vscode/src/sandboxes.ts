@@ -37,15 +37,23 @@ function gitProvider(entry: SandboxRecord) {
     return provider?.mode === 'managed' && provider.git?.supports(entry.recovery) ? provider : undefined;
 }
 
-function policy(config: vscode.WorkspaceConfiguration) {
+export function hasOpenShell(context: vscode.ExtensionContext, config: vscode.WorkspaceConfiguration) {
+    return context.extension?.packageJSON?.remoteAhpEnterprise !== undefined ||
+        config.inspect<unknown>('openShell')?.globalValue !== undefined;
+}
+
+export function policy(context: vscode.ExtensionContext, config: vscode.WorkspaceConfiguration) {
     const mode = config.inspect<unknown>('sandboxes.mode')?.globalValue;
     const allow = config.inspect<unknown>('sandboxes.allowDirect')?.globalValue;
     const allowDirect = allow === undefined || allow === true;
     if (mode === 'direct') return allowDirect ? 'direct' : 'blocked';
     if (mode === 'managed' || mode === 'enterprise') return 'managed';
+    if (mode === 'openshell') return 'openshell';
     if (mode !== undefined) return 'blocked';
-    if (allowDirect && !registry.providers.some(adapter => adapter.mode === 'managed' && adapter.hasSettings(config))) return 'offer';
-    return 'managed';
+    if (hasOpenShell(context, config)) return 'openshell';
+    // Retain the gateway for existing Managed profiles, including incomplete ones.
+    if (registry.providers.some(adapter => adapter.mode === 'managed' && adapter.hasSettings(config))) return 'managed';
+    return allowDirect ? 'offer' : 'openshell';
 }
 
 function directOptions(config: vscode.WorkspaceConfiguration) {
@@ -213,14 +221,17 @@ export async function managedGit(context: vscode.ExtensionContext, namespace: st
 }
 
 export async function sandboxes(context: vscode.ExtensionContext, others: Host[], controller: AbortController,
-    client: { namespace: string; connectionHint: string }, createIssue?: string): Promise<SandboxHost | undefined> {
+    client: { namespace: string; connectionHint: string }, createIssue?: string): Promise<SandboxHost | 'openshell' | undefined> {
     const all = records(context);
     const config = vscode.workspace.getConfiguration(client.namespace);
-    const mode = policy(config);
+    const mode = policy(context, config);
     const direct = mode === 'direct' ? directOptions(config) : [];
-    const managed = mode === 'managed' || mode === 'offer' ? registry.providers.filter(adapter => adapter.mode === 'managed') : [];
+    const managed = mode === 'managed' ? registry.providers.filter(adapter => adapter.mode === 'managed') : [];
     const describe = (label: string, description: string) => managed.length > 1 ? label + ' · ' + description : description;
     const items = [
+        ...(mode === 'openshell' || mode === 'offer' ? [{
+            label: 'Connect to OpenShell Sandbox', description: 'Sign in with Microsoft to open your personal workspace', openShell: true
+        }] : []),
         ...direct.flatMap(options => options.primary),
         ...managed.flatMap(adapter => [
             { label: 'Create Managed Sandbox...', description: describe(adapter.label, adapter.createDescription), adapter, defaults: {} },
@@ -244,11 +255,12 @@ export async function sandboxes(context: vscode.ExtensionContext, others: Host[]
     let phase = 'checking the platform and sign-in';
     try {
         signal.throwIfAborted();
+        if ('openShell' in selected) return 'openshell';
         // The one-time choice is only reachable from a fresh picker. Never
-        // retry in Direct after a rejected or failed Managed operation.
+        // retry in Direct after a rejected or failed operation.
         const choice = 'fallback' in selected ? await vscode.window.showQuickPick(
             directOptions(config).flatMap(options => [...options.primary, ...options.sources]),
-            { title: 'Direct Mode for This Setup', placeHolder: 'Select a sandbox source. Your default remains Managed Mode.' }
+            { title: 'Direct Mode for This Setup', placeHolder: 'Select a sandbox source. Your default remains OpenShell.' }
         ) : selected;
         if (!choice) return;
         signal.throwIfAborted();
@@ -271,7 +283,7 @@ export async function sandboxes(context: vscode.ExtensionContext, others: Host[]
             }
             const taken = new Set([...others.map(host => host.target), ...all.map(({entry}) => entry.name)]);
             const checkPolicy = () => {
-                if (mode !== policy(vscode.workspace.getConfiguration(client.namespace))) {
+                if (mode !== policy(context, vscode.workspace.getConfiguration(client.namespace))) {
                     phase = 'checking changed sandbox settings. Reopen Sandboxes to review the mode';
                     throw Error();
                 }

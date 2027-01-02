@@ -34,6 +34,11 @@
   "contributes": {
     "commands": [
       {
+        "command": "remoteAhp.connectOpenShell",
+        "title": "Connect to OpenShell Sandbox",
+        "category": "Remote-AHP"
+      },
+      {
         "command": "remoteAhp.connect",
         "title": "Connect to Host...",
         "category": "Remote-AHP"
@@ -87,17 +92,31 @@
     "configuration": {
       "title": "Remote - AHP",
       "properties": {
+        "remoteAhp.openShell": {
+          "type": "object",
+          "scope": "machine",
+          "description": "Trusted OpenShell access gateway and Microsoft Entra IDs from your platform team. Set in User Settings only.",
+          "additionalProperties": false,
+          "required": ["host", "tenant", "clientId", "apiId"],
+          "properties": {
+            "host": { "type": "string", "description": "Gateway DNS hostname without a protocol, port or path." },
+            "tenant": { "type": "string", "description": "Microsoft Entra tenant ID." },
+            "clientId": { "type": "string", "description": "Public client application ID." },
+            "apiId": { "type": "string", "description": "Gateway API application ID for Sandbox.Use." }
+          }
+        },
         "remoteAhp.sandboxes.mode": {
           "type": "string",
           "scope": "machine",
-          "enum": ["managed", "direct", "enterprise"],
+          "enum": ["openshell", "managed", "direct", "enterprise"],
           "enumDescriptions": [
+            "Open your personal OpenShell sandbox using Microsoft sign-in.",
             "Use the platform gateway and approved repository. Set this explicitly to disable the one-time Direct option.",
             "Use your own permissions to provision sandboxes directly.",
             "Legacy alias for Managed Mode."
           ],
-          "default": "managed",
-          "description": "Choose how to create new sandboxes. With the mode unset and no gateway configured, you can choose Direct Mode for one setup. Existing sandboxes keep their original provider."
+          "default": "openshell",
+          "description": "Default to OpenShell. An existing Managed gateway is retained if neither a mode nor OpenShell is configured. Choose Managed or Direct for Azure Container Apps. Saved sandboxes keep their original provider."
         },
         "remoteAhp.sandboxes.allowDirect": {
           "type": "boolean",
@@ -284,6 +303,7 @@
     "self-hosted",
     "enterprise AI",
     "WebSocket",
+    "OpenShell",
     "Azure Container Apps",
     "Azure Container Apps Sandboxes",
     "ACA Sandboxes",

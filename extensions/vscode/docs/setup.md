@@ -1,13 +1,15 @@
 # Remote - AHP configuration
 
-[Connect to your first host](../README.md#connect-to-your-first-host) · [Sandbox walkthrough](sandboxes.md) · [User settings](#user-settings) · [Install from VSIX](#install-from-vsix)
+[OpenShell](#openshell) · [Connect to your first host](../README.md#connect-to-your-first-host) · [Sandbox walkthrough](sandboxes.md) · [User settings](#user-settings) · [Install from VSIX](#install-from-vsix)
 
 ```mermaid
 flowchart TB
     choose{"What do you have?"}
+    choose -->|OpenShell · default| shell["Microsoft sign-in and personal sandbox"]
+    shell --> agents
     choose -->|Agent Host URL| direct["Connect to Host"]
     choose -->|ACA assignment| sign["Sign in and import the workspace"]
-    choose -->|Platform gateway| managed["Managed · authorize Git and review the platform plan"]
+    choose -->|ACA Managed gateway| managed["Managed · authorize Git and review the platform plan"]
     managed -->|Approve creation| saved["Saved workspace"]
     choose -->|Your own ACA group| create["Direct · choose a project and review the plan"]
     create -->|Approve creation| saved
@@ -20,6 +22,32 @@ For a direct URL, skip Azure setup. For ACA, choose [Microsoft sign-in](#microso
 
 **Microsoft sign-in is the default.** The optional **Use Azure CLI for ACA** command requires the 0.7.0 build or later. Check the [Marketplace listing](https://marketplace.visualstudio.com/items?itemName=zetomatoz.remote-ahp) for the published version and the [changelog](changelog.md) for release details.
 
+## OpenShell
+
+Use a build that includes **Connect to OpenShell Sandbox**. OpenShell is the default for new profiles in this source tree. Version 0.13.0 on the Marketplace defaults to ACA Managed Mode.
+
+If your platform team supplied a preconfigured VSIX, skip the settings step. Otherwise, confirm the gateway hostname and the three Microsoft Entra IDs with the team. This gateway receives the developer access token and sees the agent conversation. In **Preferences: Open User Settings (JSON)** replace all four example values. For Insiders use `remoteAhpInsiders.openShell`.
+
+```json
+{
+  "remoteAhp.openShell": {
+    "host": "gateway.example.org",
+    "tenant": "aaaaaaaa-1111-4111-8111-111111111111",
+    "clientId": "bbbbbbbb-2222-4222-8222-222222222222",
+    "apiId": "cccccccc-3333-4333-8333-333333333333"
+  }
+}
+```
+
+1. Run **Remote-AHP: Connect to OpenShell Sandbox**. In Insiders, run **Remote-AHP Insiders: Connect to OpenShell Sandbox** in the [Agents window](insiders.md#install-and-connect).
+2. Sign in with the Microsoft account authorized by the operator. When prompted, review the billable creation. The editor checks the assignment before it asks to create a new one.
+3. Choose **Remote - AHP** in Agents, open `/sandbox/workspace` and choose the model your team deployed. Keep manual tool approvals enabled. In the standard edition keep the original editor window open.
+4. Use **Disconnect** in that window, then repeat the command with the same account to return. Disconnect leaves the workspace running. Ask the operator about retention, usage and removal.
+
+The extension uses the approved public client (`clientId`) to request `api://<apiId>/Sandbox.Use` in the specified tenant. The platform checks the developer role. The editor asks for a fresh token for the same account at each connection. ACA sign-in preferences, CLI overrides and workspace files cannot choose this route. A different tenant, app or host requires a new connection. Remove workspace overrides or conflicting local settings before trying again.
+
+The [OpenShell operator guide](../../../infra/openshell/README.md) covers the Azure deployment. The provisioner renews a shared Foundry credential outside the guest. Copilot sends usage traces through the OpenShell supervisor. Your platform team can match those traces to the sandbox owner through creation events.
+
 ## Microsoft sign-in
 
 Run **Remote-AHP: Check Microsoft Sign-in for ACA** to verify and select VS Code’s built-in Microsoft Authentication provider. Skip this command when using Azure CLI. Leave the tenant blank to use the provider default. Enter a tenant GUID to choose its directory. The next prompt accepts an approved **public client ID** or a blank value for VS Code's default client. Only the two IDs are saved as preferences after a successful check. **Remote-AHP: Clear ACA Sign-in Preferences** removes those choices without signing out of Microsoft. Reconnect to apply a change.
@@ -30,7 +58,7 @@ The check verifies that VS Code can obtain a token. It cannot prove network reac
 
 Open **Remote-AHP: Sandboxes...** in the original editor window. Keep `remoteAhp.executable` empty and use the same profile for setup, reconnect and removal.
 
-**Managed Mode has been the default for new sandboxes since 0.12.0.** Follow the [gateway setup and sign-in guide](sandboxes.md#managed-mode). With Azure, the editor requests the provisioning API's `Sandbox.Use` scope and ACA ingress access. APIM Credential Manager handles Azure DevOps consent separately. The platform grants the developer access to the gateway and keeps group management permissions on its side.
+For [OpenShell](#openshell) select **Connect to OpenShell Sandbox**. For **ACA Managed Mode** set `remoteAhp.sandboxes.mode` to `managed`. Follow the [gateway setup and sign-in guide](sandboxes.md#managed-mode). With Azure, the editor requests the provisioning API's `Sandbox.Use` scope and ACA ingress access. APIM Credential Manager handles Azure DevOps consent separately. The platform grants the developer access to the gateway and keeps group management permissions on its side.
 
 **Managed inference.** Starting with 0.13.0, both editions use the [platform’s Foundry configuration](../../../docs/managed-foundry.md). A managed identity requires no extra sign-in. For delegated access, [connect Foundry separately](sandboxes.md#optional-foundry-sign-in) even if you use Azure CLI. Keep the provisioning API ID in `sandboxes.managed.applicationId`. The gateway supplies the separate Foundry application ID. Project files and Direct Mode defaults cannot override these choices.
 
@@ -101,7 +129,7 @@ After disconnecting, open **Sandboxes...**, select the name and confirm **Delete
 
 ## Azure CLI
 
-**Use this option if your organization allows Azure CLI and you want to avoid registering your own editor client.** Azure CLI uses its Microsoft first-party public client. Managed Mode still needs the platform's gateway registrations and separate consent for personal connections. Entra still checks the signed-in user, tenant policy and Conditional Access. The group permissions, network route, sandbox port policy and Agent Host key all still apply.
+**Use this ACA option if your organization allows Azure CLI and you want to avoid registering your own editor client.** Azure CLI uses its Microsoft first-party public client. Managed Mode still needs the platform's gateway registrations and separate consent for personal connections. Entra still checks the signed-in user, tenant policy and Conditional Access. The group permissions, network route, sandbox port policy and Agent Host key all still apply.
 
 1. Install [Azure CLI](https://learn.microsoft.com/en-us/cli/azure/install-azure-cli) 2.54 or newer on the computer running VS Code. The local extension host must be able to find `az` on its PATH. Restart VS Code after installing it. Use a trusted CLI installation and your own user login in the Azure public cloud.
 2. Sign in and select the subscription containing the group. Replace both placeholders. If the correct account is already active, the first two commands are optional.
@@ -127,7 +155,7 @@ az account get-access-token --resource https://auth.adcproxy.io --query expires_
 
 ## User settings
 
-Use only trusted destinations. Use WSS outside loopback. Set `auth` to `none`, `token` or `bearer` for a direct host. For Azure, configure the [session map and sign-in](https://github.com/zetomatoz/remote-ahp/blob/main/docs/connect.md). Azure hosts may specify a custom `sessionsFile` or optional `foundryAccount`. Select the account authorized for the sandbox port through [Azure CLI](#azure-cli) or [Microsoft sign-in](#microsoft-sign-in). The integrated bridge requests a current ingress token for that account on each upgrade. If the session is unavailable, restore the original sign-in and reconnect. Direct URLs skip both providers.
+Use only trusted destinations. Use WSS outside loopback. Set `auth` to `none`, `token` or `bearer` for a direct host. For named ACA hosts, configure the [session map and sign-in](https://github.com/zetomatoz/remote-ahp/blob/main/docs/connect.md). Azure hosts may specify a custom `sessionsFile` or optional `foundryAccount`. Select the account authorized for the sandbox port through [Azure CLI](#azure-cli) or [Microsoft sign-in](#microsoft-sign-in). The integrated bridge requests a current ingress token for that account on each upgrade. If the session is unavailable, restore the original sign-in and reconnect. Direct URLs skip both providers.
 
 For the separate host credential, choose **Use once** or **Save in VS Code Secret Storage**. Saved keys are scoped to the resolved sandbox ID, hostname and private IP, or the direct URL and auth mode. Use **Remote-AHP: Forget Saved Credential...** before switching assignments or rotating a key. Disconnect separately to end an active session.
 
@@ -202,6 +230,16 @@ npm --prefix extensions/vscode run test:vsix
 ```
 
 The build writes the Marketplace package to `dist/`. The last command exercises the packaged entry points with a simulated editor and real loopback sockets.
+
+### Preconfigure a private OpenShell build
+
+After the source build above, put only the four fields from inside [the OpenShell settings object](#openshell) in a trusted JSON file outside the repository. From the repository root run
+
+```sh
+npm --prefix extensions/vscode run package -- /absolute/path/to/openshell.json
+```
+
+This produces both private editions in `dist/openshell/`. The four public values are visible in the package. Never put a credential in that file. The packages use the usual extension IDs, so use a dedicated profile and check your update policy. The public release verifier rejects packages with a pinned gateway.
 
 ## Publish a Marketplace release
 

@@ -13,6 +13,8 @@ export { settings, createProfile, localEndpoint } from './profile';
 
 export interface Options {
     credential?: (target: Readonly<Destination>) => Promise<string>;
+    /** Fresh, per-upgrade bearer on a direct WSS connection. Mutually exclusive with static credentials and ACA. */
+    bearerToken?: TokenProvider;
     accessToken?: TokenProvider;
     /** Check each client turn on a target with a registered model. Failure or a 105s timeout closes only that pair. */
     beforeTurn?: (signal: AbortSignal) => Promise<void>;
@@ -128,8 +130,18 @@ export async function connect(host: Host, options: Options = {}) {
     try {
         options.signal?.throwIfAborted();
         options.signal?.addEventListener('abort', close, { once: true });
-        const secret = await credential(target, options, signal);
-        validateSecret(target, secret);
+        let secret = '';
+        const bearer = options.bearerToken;
+        if (bearer) {
+            if (options.credential || options.accessToken || target.kind !== 'direct' ||
+                target.auth !== 'bearer' || !target.url.startsWith('wss://')) throw Error();
+            // Check the live agent route before giving the editor a local address.
+            const probe = await upstream(target, '', bearer, signal);
+            probe.terminate();
+        } else {
+            secret = await credential(target, options, signal);
+            validateSecret(target, secret);
+        }
         signal.throwIfAborted();
         if (target.kind === 'aca' && !options.accessToken) throw Error();
         let beforeTurn: Options['beforeTurn'];
@@ -162,7 +174,7 @@ export async function connect(host: Host, options: Options = {}) {
                 socket.once('close', abort);
                 signal.addEventListener('abort', abort, { once: true });
                 client.once('close', () => signal.removeEventListener('abort', abort));
-                upstream(target, secret, options.accessToken, pair.signal).then(remote => {
+                upstream(target, secret, target.kind === 'aca' ? options.accessToken : bearer, pair.signal).then(remote => {
                     if (pair.signal.aborted) return remote.terminate();
                     socket.off('close', abort);
                     forward(client, remote, abort, pair.signal, beforeTurn);

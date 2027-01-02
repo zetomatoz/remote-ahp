@@ -1,10 +1,10 @@
 # Sandboxes
 
-An AHP client needs a running Agent Host, a reachable address and the credentials the host requires. **Connect** uses those inputs. **Sandboxes** prepares a new workspace and saves an assignment so you can connect by name. If your team already prepared a host, go straight to the [connection guide](connect.md).
+An AHP client needs a running Agent Host, a reachable address and the credentials the host requires. **Connect** uses those inputs. For the default [OpenShell](../infra/openshell/README.md) setup in this checkout, sign in and approve a personal workspace once. The platform remembers the owner. Disconnecting leaves the workspace available for the next session. The rest of this page covers Azure Container Apps (ACA). **Sandboxes** prepares a new workspace and saves an assignment so you can connect by name. If your team already prepared a host, go straight to the [connection guide](connect.md).
 
 ## From creation to cleanup
 
-[Managed Mode](enterprise.md) has been the default for new setups since 0.12.0. The platform controls the image, repository and network. Developers receive an API endpoint and application ID. [Direct Mode](../extensions/vscode/docs/sandboxes.md#direct-mode) requires an explicit choice and developer management rights on a separate group. Both modes share the lifecycle below and can coexist in one editor profile.
+For ACA, choose [Managed Mode](enterprise.md) to use your team’s gateway. The platform controls the image, repository and network. Developers receive an API endpoint and application ID. [Direct Mode](../extensions/vscode/docs/sandboxes.md#direct-mode) requires an explicit choice and developer management rights on a separate group. Both modes share the lifecycle below and can coexist in one editor profile.
 
 ```mermaid
 flowchart TB

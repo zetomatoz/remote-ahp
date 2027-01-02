@@ -218,29 +218,29 @@ function setup(t: import('node:test').TestContext, insiders = false) {
     return {...ui, session, info, record, create, manage};
 }
 
-for (const insiders of [false,true]) test('A single explicit Direct setup leaves Managed as the default in '+
+for (const insiders of [false,true]) test('A single explicit Direct setup leaves OpenShell as the default in '+
     (insiders?'Insiders':'Marketplace'),async t=>{
     const {config,editor,session,inputs,record,manage}=setup(t,insiders);
     delete config['sandboxes.mode'];
     const menus=[];
     const pick=editor.window.showQuickPick;
     editor.window.showQuickPick=items=>{menus.push(items.map(item=>item.label));return pick(items);};
-    await manage(3,99);
-    assert.equal(menus[0][0],'Create Managed Sandbox...');
-    assert.equal(menus[0][3],'Use Direct Mode for This Setup...');
+    await manage(2,99);
+    assert.equal(menus[0][0],'Connect to OpenShell Sandbox');
+    assert.equal(menus[0][2],'Use Direct Mode for This Setup...');
     assert.deepEqual(menus[1],['Create Sandbox...', 'Create from File...', 'Create from Folder...', 'Create from Git...']);
     assert.equal(record(),undefined);
     assert.deepEqual(session.requests,[]);
     inputs.push('once',tenant,group);
-    await manage(3,0);
+    await manage(2,0);
     assert.equal(record().provider,'aca');
     assert.equal(session.created,1);
     assert.equal(session.approvals.length,1);
     assert.equal(config['sandboxes.mode'],undefined);
     config['sandboxes.allowDirect']=false;
     const at=menus.length;
-    await manage(2,1);
-    assert.equal(menus[at][0],'Create Managed Sandbox...');
+    await manage(1,1);
+    assert.equal(menus[at][0],'Connect to OpenShell Sandbox');
     assert.ok(!menus[at].some(label=>label.includes('Direct Mode')));
     assert.equal(session.deleted,1);
     assert.equal(record(),undefined);

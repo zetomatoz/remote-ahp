@@ -1,6 +1,6 @@
 # Choose the sandbox environment
 
-These project settings apply when you [select Direct Mode](../extensions/vscode/docs/sandboxes.md#direct-mode). In [Managed Mode](enterprise.md), the default for new setups since 0.12.0, a platform gateway supplies the repository, image, network and limits. Repository files cannot change that profile or select a credential destination.
+These project settings apply when you [select Direct Mode](../extensions/vscode/docs/sandboxes.md#direct-mode). In [ACA Managed Mode](enterprise.md), a platform gateway supplies the repository, image, network and limits. Repository files cannot change that profile or select a credential destination.
 
 **Start with no file.** Remote AHP boots an ACA sandbox from the public `azure-dev` disk. Inside the sandbox it starts one Docker container called `ahp-workspace` using a [pinned Microsoft base image](../packages/aca-provisioning/src/environment.ts). Agent Host works as `acadev` in `/workspace`. The [architecture diagram](architecture.md#where-the-workspace-lives) shows what you see from the portal and from Agents.
 

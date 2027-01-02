@@ -35,7 +35,7 @@ remote-ahp --help
 
 Use a project-local install to [embed the library](../packages/remote-ahp/#embed-the-library). The tarball needs access to its npm dependencies at installation time. Use your approved registry or mirror. Check PATH for older copies of the same command before troubleshooting.
 
-[Sandboxes](../extensions/vscode/docs/setup.md#sandboxes) in VS Code defaults to Managed Mode in this checkout. Use your team’s gateway or explicitly choose Direct Mode with a separate group. Both VSIX files bundle the [provider interfaces](architecture.md#sandbox-providers) and [Azure adapter](../packages/aca-provisioning/). The standalone CLI connects to existing hosts. For a full development checkout including the [demo](../demos/vscode-aca/), run `bash scripts/install.sh`.
+[Sandboxes](../extensions/vscode/docs/setup.md#sandboxes) in VS Code defaults to [OpenShell](../infra/openshell/README.md) in a fresh profile built from this checkout. The published 0.13.0 build defaults to ACA Managed Mode. For ACA, use your team’s gateway or explicitly choose Direct Mode with a separate group. Both VSIX files bundle the [provider interfaces](architecture.md#sandbox-providers) and [Azure adapter](../packages/aca-provisioning/). The standalone CLI connects to existing hosts. For a full development checkout including the [demo](../demos/vscode-aca/), run `bash scripts/install.sh`.
 
 ## CI artifacts
 

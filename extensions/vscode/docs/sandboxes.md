@@ -2,7 +2,8 @@
 
 Open **Remote-AHP: Sandboxes...** in your original editor window. In Insiders, run **Remote-AHP Insiders: Sandboxes...** in Agents. Leave the executable override empty. Both editions use the same provisioning choices and keep their own saved workspaces.
 
-- **[Managed Mode](#managed-mode)** has been the default for new setups since 0.12.0. Your team supplies a gateway. It creates the sandbox and manages temporary Git permissions. [Optional Foundry inference](#optional-foundry-sign-in) requires version 0.13.0 or later and an updated gateway.
+- **[OpenShell](setup.md#openshell)** is the default for new profiles in this build. Choose **Connect to OpenShell Sandbox**, sign in with Microsoft and approve the first creation. In Agents open `/sandbox/workspace`. Use the same command to reconnect.
+- **[Managed Mode](#managed-mode)** uses Azure Container Apps (ACA) and remains the default in the published 0.13.0 extension. Your team supplies a gateway. It creates the sandbox and manages temporary Git permissions. [Optional Foundry inference](#optional-foundry-sign-in) requires version 0.13.0 or later and an updated gateway.
 - **[Direct Mode](#direct-mode)** is an explicit choice. You need management access to a separate sandbox group. You can bring a project and configure Foundry.
 
 > **Using 0.11.x?** Follow the [versioned guide](https://github.com/zetomatoz/remote-ahp/blob/vscode-v0.11.1/extensions/vscode/docs/sandboxes.md#enterprise-mode). That release calls Managed Mode **Enterprise Mode** and defaults to Direct.
@@ -13,8 +14,10 @@ Use **Preferences: Open User Settings (JSON)**. Prefix each setting in the table
 
 | User settings | What happens when you create a sandbox |
 | --- | --- |
-| Mode unset, valid gateway configured | You use Managed Mode. |
-| Mode unset, no gateway configured | Configure the gateway or choose **Use Direct Mode for This Setup...** if allowed. This choice lasts for one visit to the picker. |
+| Mode unset, OpenShell settings or preconfigured VSIX | Open your personal OpenShell workspace. |
+| Mode unset, existing Managed or Enterprise gateway only | Continue using ACA Managed Mode. |
+| `sandboxes.mode` set to `openshell` | Require the OpenShell gateway. |
+| Mode unset, no gateway configured | Configure [OpenShell](setup.md#openshell) or choose **Use Direct Mode for This Setup...** if allowed. This choice lasts for one visit to the picker. |
 | `sandboxes.mode` set to `managed` | A gateway is required. No Direct fallback is offered. |
 | `sandboxes.mode` set to `direct` | Use Direct Mode for new workspaces if allowed. |
 | `sandboxes.allowDirect` set to `false` | Block new Direct creation, including an explicit `direct` preference. |
@@ -25,7 +28,7 @@ Incomplete or conflicting gateway settings, sign-in errors, denials, cancellatio
 
 ## Managed Mode
 
-Azure is the first provider. Use an [Azure API Management (APIM) gateway](../../../docs/enterprise.md) prepared by your team. The gateway supplies the region, image, repository, network and lifetime. You need permission to use it and access to the approved Azure Repos repository. You don't need to clone anything locally or manage a sandbox group.
+For ACA Managed Mode, use an [Azure API Management (APIM) gateway](../../../docs/enterprise.md) prepared by your team. The gateway supplies the region, image, repository, network and lifetime. You need permission to use it and access to the approved Azure Repos repository. You don't need to clone anything locally or manage a sandbox group.
 
 ### One-time setup
 

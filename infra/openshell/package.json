@@ -1,0 +1,20 @@
+{
+  "name": "@remote-ahp/openshell",
+  "private": true,
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node --test *.test.mts azure/*.test.mts kata/*.test.mts otel/*.test.mts"
+  },
+  "dependencies": {
+    "@grpc/grpc-js": "1.14.7",
+    "jose": "6.2.3",
+    "protobufjs": "8.8.1",
+    "ws": "8.23.4"
+  },
+  "devDependencies": {
+    "@types/ws": "8.18.2",
+    "esbuild": "0.28.2"
+  }
+}

@@ -1,11 +1,8 @@
 const { execFileSync } = require('node:child_process');
-const { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } = require('node:fs');
+const { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { dirname, join, resolve } = require('node:path');
 const stable = require('./package.json');
-
-const dist = resolve(__dirname, '../../dist');
-mkdirSync(dist, { recursive: true });
 
 function insidersManifest() {
     const manifest = structuredClone(stable);
@@ -28,7 +25,7 @@ function insidersManifest() {
 }
 
 // Only stage the selected entry point. Never modify the source Marketplace manifest.
-function pack(manifest: {name: string, version: string, files: string[], scripts: unknown, devDependencies: unknown}, overrides: Record<string, string>) {
+function pack(dist: string, manifest: {name: string, version: string, files: string[], scripts: unknown, devDependencies: unknown}, overrides: Record<string, string>) {
     const sources: Record<string, string> = { 'CHANGELOG.md': 'docs/changelog.md', ...overrides };
     const docs = overrides['README.md'] ? 'docs/' : '';
     const stage = mkdtempSync(join(tmpdir(), 'remote-ahp-vsix-'));
@@ -49,5 +46,24 @@ function pack(manifest: {name: string, version: string, files: string[], scripts
     }
 }
 
-pack(stable, {});
-pack(insidersManifest(), { 'out/extension.js': 'out/insiders.js', 'README.md': 'docs/insiders.md' });
+function packageEditions(root: string, input?: string) {
+    const dist = input ? join(root, 'openshell') : root;
+    const settings: {remoteAhpEnterprise?: unknown} = {};
+    if (input) {
+        try {
+            const { gateway } = require('./src/openShell.ts');
+            settings.remoteAhpEnterprise = gateway(JSON.parse(readFileSync(input, 'utf8')));
+        } catch {
+            throw Error('Invalid private OpenShell configuration. Supply host, tenant, clientId and apiId only.');
+        }
+    }
+    mkdirSync(dist, { recursive: true });
+    pack(dist, { ...stable, ...settings }, {});
+    pack(dist, { ...insidersManifest(), ...settings }, { 'out/extension.js': 'out/insiders.js', 'README.md': 'docs/insiders.md' });
+}
+
+module.exports = { packageEditions };
+if (require.main === module) {
+    if (process.argv.length > 3) throw Error('Expected at most one OpenShell settings file.');
+    packageEditions(resolve(__dirname, '../../dist'), process.argv[2]);
+}

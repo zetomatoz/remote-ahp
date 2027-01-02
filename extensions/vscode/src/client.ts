@@ -2,8 +2,10 @@ import { connect as startBridge, ingressScope, TokenProvider } from '@remote-ahp
 import { accountKey, guid, microsoft, readCredential, secretKey, type SignIn } from './authentication';
 import { azureCli, cliAccount, cliHelp, cliToken } from './azureCli';
 import { imported, importWorkspace, forget } from './importWorkspace';
-import { managedGit, sandboxes, sandboxHosts, sandboxTurnCheck, forgetSandboxKey, type SandboxHost } from './sandboxes';
+import { hasOpenShell, policy, managedGit, sandboxes, sandboxHosts, sandboxTurnCheck, forgetSandboxKey, type SandboxHost } from './sandboxes';
 import vscode = require('vscode');
+import { gateway, NoSandboxCapacity, prepareSandbox } from './openShell';
+import { isDeepStrictEqual } from 'node:util';
 import { readFile } from 'node:fs/promises';
 import { Host, authModes, executable, isWebSocket, launch, plan } from './bridge';
 
@@ -17,8 +19,9 @@ export interface Client {
     register(url: string, signal: AbortSignal, log: (message: string) => void): Promise<void> | void;
 }
 
-async function choose(hosts: Host[], title: string, placeHolder: string): Promise<Host | undefined> {
+async function choose(hosts: Host[], title: string, placeHolder: string, openShell = false): Promise<Host | 'openshell' | undefined> {
     const pick = await vscode.window.showQuickPick([
+        ...(openShell ? [{ label: 'Connect to OpenShell Sandbox', description: 'Personal workspace', host: 'openshell' as const }] : []),
         ...hosts.map(host => isSandbox(host) ? { label: host.name, description: 'Sandbox', host } :
             { label: host.target, description: 'savedKey' in host ? 'Imported ACA workspace' : '', host }),
         { label: 'Enter a session name or WebSocket URL...', description: '', host: undefined }
@@ -129,7 +132,47 @@ export function activateClient(context: vscode.ExtensionContext, client: Client)
         return bridge.url;
     }
 
-    async function connect(selected?: Host) {
+    function trustedGateway() {
+        const config = vscode.workspace.getConfiguration(namespace).inspect('openShell');
+        const installed = context.extension?.packageJSON?.remoteAhpEnterprise;
+        if (config?.workspaceValue !== undefined || config?.workspaceFolderValue !== undefined ||
+            (installed !== undefined && config?.globalValue !== undefined && !isDeepStrictEqual(installed, config.globalValue))) throw Error();
+        return gateway(installed === undefined ? config?.globalValue : installed);
+    }
+
+    async function openShell(signal: AbortSignal, disconnect: () => void) {
+        let endpoint;
+        try { endpoint = trustedGateway(); }
+        catch {
+            void vscode.window.showErrorMessage('Set ' + namespace + '.openShell in User Settings using the gateway host, tenant, clientId and apiId supplied by your platform team. Remove any workspace overrides.');
+            return;
+        }
+        const { host, tenant, clientId, apiId } = endpoint;
+        const getToken = await microsoft(vscode, signal, disconnect, { tenant, clientId }, undefined, 'api://' + apiId + '/Sandbox.Use');
+        const bearerToken: TokenProvider = async request => {
+            const token = await getToken(request);
+            if (!isDeepStrictEqual(endpoint, trustedGateway())) throw Error();
+            return token;
+        };
+        status.text = '$(sync~spin) Preparing personal OpenShell sandbox…';
+        const ready = await prepareSandbox(host, bearerToken, signal, async () => {
+            const approve = 'Create Sandbox';
+            return await vscode.window.showWarningMessage('Create a billable OpenShell sandbox?', {
+                modal: true,
+                detail: 'Your organization will provision a personal workspace for the signed-in account. Compute, storage and model calls may incur charges. Disconnecting leaves the workspace running.'
+            }, approve) === approve;
+        });
+        if (!ready) return;
+        const bridge = await startBridge({ target: 'wss://' + host + '/ahp', auth: 'bearer' }, {
+            signal, bearerToken,
+            log: event => log(event === 'connected' ? 'Connected to OpenShell.' : 'OpenShell connection failed.')
+        });
+        void bridge.closed.then(disconnect);
+        log('Open /sandbox/workspace in Agents with manual approvals.');
+        return bridge.url;
+    }
+
+    async function connect(selected?: Host | 'openshell') {
         if (busy || stop || operation) {
             void vscode.window.showInformationMessage('Disconnect the current Remote - AHP bridge first.');
             return;
@@ -143,8 +186,14 @@ export function activateClient(context: vscode.ExtensionContext, client: Client)
             }
             const config = vscode.workspace.getConfiguration(namespace);
             const override = config.get<string>('executable', '');
-            const host = selected ?? await choose(hosts(), name, client.connectionHint);
-            if (!host) return;
+            if (!selected) {
+                const saved = hosts();
+                // Keep existing named hosts first when there is no OpenShell configuration.
+                const offer = hasOpenShell(context, config) || (!saved.length && !override);
+                const mode = offer && policy(context, config);
+                selected = await choose(saved, name, client.connectionHint, mode === 'openshell' || mode === 'offer');
+            }
+            if (!selected) return;
             const controller = new AbortController();
             const { signal } = controller;
             const disconnect = () => {
@@ -158,13 +207,19 @@ export function activateClient(context: vscode.ExtensionContext, client: Client)
             status.text = '$(sync~spin) ' + name;
             status.show();
 
-            const url = await start(host, override, signal, disconnect);
+            const url = selected === 'openshell' ? await openShell(signal, disconnect) :
+                await start(selected, override, signal, disconnect);
+            if (!url) return disconnect();
             if (stop !== disconnect) return;
             await client.register(url, signal, log);
             if (stop === disconnect) status.text = '$(remote) ' + name;
-        } catch {
+        } catch (error) {
             stop?.();
-            log('Connection cancelled or failed. Check the destination, ACA sign-in and the host credential.');
+            log(error instanceof NoSandboxCapacity ?
+                'No OpenShell capacity is available. Contact your platform team.' :
+                selected === 'openshell' ?
+                'OpenShell connection cancelled or failed. Check Microsoft sign-in and the gateway settings.' :
+                'Connection cancelled or failed. Check the destination, ACA sign-in and the host credential.');
             output.show(true);
         } finally { busy = false; }
     }
@@ -262,13 +317,14 @@ export function activateClient(context: vscode.ExtensionContext, client: Client)
                         ' Check the Microsoft Authentication output in VS Code.'));
             } finally { check.abort(); operation = undefined; }
         }),
+        vscode.commands.registerCommand(namespace + '.connectOpenShell', () => connect('openshell')),
         vscode.commands.registerCommand(namespace + '.connect', () => connect()),
         vscode.commands.registerCommand(namespace + '.disconnect', () => stop?.()),
         vscode.commands.registerCommand(namespace + '.forget', async () => {
             try {
                 if (operation) return;
                 const host = await choose(hosts(), name, 'Choose the host whose saved credential you want to forget');
-                if (!host) return;
+                if (!host || host === 'openshell') return;
                 if (isSandbox(host)) await forgetSandboxKey(context, host);
                 else await forget(context, host);
                 void vscode.window.showInformationMessage('Cleared the saved credential. Active connections are unchanged.');

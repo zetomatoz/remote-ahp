@@ -2,7 +2,9 @@
 
 This experimental VSIX runs the bridge inside the **VS Code Insiders Agents window**. It passes the temporary local token to VS Code in memory. It never creates the Marketplace edition's temporary settings file. Microsoft can change or remove the [proposed API](https://code.visualstudio.com/api/advanced-topics/using-proposed-api#sharing-extensions-using-the-proposed-api).
 
-[Managed Mode](sandboxes.md#managed-mode) has been the default for new setups since 0.12.0. Configure the `remoteAhpInsiders` user settings and run **Remote-AHP Insiders: Sandboxes...** from Agents. Use **Connect Managed Git...** and **Create Managed Sandbox...** with your platform gateway. The two editions keep separate assignments and credentials.
+[OpenShell](setup.md#openshell) is the default for new profiles in this build. Configure `remoteAhpInsiders.openShell` or use the private VSIX from your operator. Run **Remote-AHP Insiders: Connect to OpenShell Sandbox**, sign in with Microsoft and open `/sandbox/workspace` in Agents.
+
+For ACA [Managed Mode](sandboxes.md#managed-mode), set `remoteAhpInsiders.sandboxes.mode` to `managed`. Configure the `remoteAhpInsiders` user settings and run **Remote-AHP Insiders: Sandboxes...** from Agents. Use **Connect Managed Git...** and **Create Managed Sandbox...** with your platform gateway. The two editions keep separate assignments and credentials.
 
 **Managed Foundry inference.** Use the [Insiders VSIX](#install-and-connect) for 0.13.0 or later and an [updated gateway](../../../docs/managed-foundry.md). A managed identity needs no personal model sign-in. For delegated access, run **Remote-AHP Insiders: Sandboxes... → Connect Managed Foundry...** in Agents and [authorize your work account](sandboxes.md#optional-foundry-sign-in) separately from Git. Check the deployment and identity before creation. Any sandbox process can incur charges attributed to you, even after Git access closes.
 
@@ -24,7 +26,7 @@ Confirm your organization permits both sideloading and the proposal.
 3. For a persistent opt-in, use **Preferences: Configure Runtime Arguments** in Insiders. Add `"enable-proposed-api": ["zetomatoz.remote-ahp-insiders"]` to `argv.json` and restart. Only enable this extension ID. Remove the entry and restart to withdraw access.
 4. In the [Agents window](https://code.visualstudio.com/docs/agents/run/agents-window-configuration#use-vs-code-extensions-in-the-agents-window), confirm **Remote - AHP Insiders** is enabled. Keep `chat.remoteAgentHostsEnabled` enabled. Use manual approvals with `chat.tools.terminal.enableAutoApprove` and `chat.tools.global.autoApprove` set to `false`. The extension checks the current profile without rewriting it.
 5. For ACA, use [Microsoft sign-in](setup.md#microsoft-sign-in) or [Azure CLI](setup.md#azure-cli) if available in Agents with the **Remote-AHP Insiders** command prefix. Use [Sandboxes](setup.md#sandboxes) for a fresh workspace or **Remote-AHP Insiders: Import ACA Workspace...** for a prepared assignment. For a direct host, skip this step.
-6. Run **Remote-AHP Insiders: Connect to Host...** in Agents. Select the assignment or enter a trusted direct URL. Choose **Remote - AHP Insiders** in the environment picker. If automatic connection is disabled, connect the registered host in Agents. Run **Remote-AHP Insiders: Disconnect** in this window before reconnecting.
+6. Run **Remote-AHP Insiders: Connect to Host...** in Agents. Choose OpenShell, select the assignment or enter a trusted direct URL. Choose **Remote - AHP Insiders** in the environment picker. If automatic connection is disabled, connect the registered host in Agents. Run **Remote-AHP Insiders: Disconnect** in this window before reconnecting.
 
 **If registration fails**, check the Insiders version, window, opt-in and **Remote-AHP Insiders: Show Connection Log**. The extension closes the bridge on registration failure. It never creates a profile as a fallback. Installing the Marketplace VSIX in Insiders still uses the file-based path. See [security tradeoffs](../../../docs/architecture.md#choosing-a-mitigation).
 
@@ -34,11 +36,11 @@ Use `remoteAhpInsiders.hosts` for saved destinations. Leave `remoteAhpInsiders.e
 
 ## Using the sandbox walkthrough
 
-Follow the [sandbox walkthrough](sandboxes.md) in Agents. The local registration stays in memory. The remote host key stays in Secret Storage for reconnect.
+For ACA, follow the [sandbox walkthrough](sandboxes.md) in Agents. The local registration stays in memory. The remote host key stays in Secret Storage for reconnect.
 
 In **Direct Mode** only, use **Remote-AHP Insiders: Sandboxes... → Configure Sandbox Defaults...** to set the [group and optional model settings](setup.md#sandbox-defaults) under `remoteAhpInsiders.sandboxes.aca`. These values are independent of the Marketplace edition. Use **Create from File...** for a [workspace profile](../../../docs/workspace-profiles.md) or set `remoteAhpInsiders.sandboxes.aca.workspaceProfile` to its absolute path.
 
-**Connect** adds **Remote - AHP Insiders** to the environment picker in the current Agents window. Select it and open `/workspace`. Run **Disconnect** in the same window. Skip the walkthrough's step to close the separate window.
+**Connect** adds **Remote - AHP Insiders** to the environment picker in the current Agents window. Select it and open `/workspace` for ACA or `/sandbox/workspace` for OpenShell. Run **Disconnect** in the same window. Skip the walkthrough's step to close the separate window.
 
 ## Choose an edition
 

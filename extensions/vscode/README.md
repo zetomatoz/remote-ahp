@@ -2,7 +2,7 @@
 
 **Connect VS Code Agents to a workspace on your own infrastructure.**
 
-**[Watch the animated walkthrough](https://zetomatoz.github.io/remote-ahp/)** · Compare both modes, follow a Git request and see what happens when your laptop disconnects.
+**[Watch the animated walkthrough](https://zetomatoz.github.io/remote-ahp/)** · Compare the two Azure Container Apps (ACA) modes, follow a Git request and see what happens when your laptop disconnects.
 
 Ask an agent to run tests against a private service. The agent uses the checkout, tools and network access on the remote host. You review commands and see the results in VS Code.
 
@@ -10,7 +10,9 @@ The extension connects to an [Agent Host Protocol (AHP)](https://microsoft.githu
 
 [Try Sandboxes step by step](docs/sandboxes.md) · [Install from VSIX](docs/setup.md#install-from-vsix) · [Configure a host](#save-a-host) · [Troubleshooting](#troubleshooting)
 
-**Creating a sandbox?** [Managed Mode](docs/sandboxes.md#managed-mode) has been the default since 0.12.0. A platform gateway creates your workspace and lets Git run in the sandbox with short access windows tied to your developer account. [Direct Mode](docs/sandboxes.md#direct-mode) lets you manage your own sandbox. If you used Enterprise Mode in 0.11.x, your existing settings and saved workspaces still work.
+**OpenShell is the default for new profiles in this build.** Run **Remote-AHP: Connect to OpenShell Sandbox**, sign in with Microsoft and confirm creation if needed. In Agents choose **Remote - AHP** and open `/sandbox/workspace`. Keep manual approvals on. Your platform team supplies [four settings](docs/setup.md#openshell) or a preconfigured extension. Copilot runs in the sandbox and the platform handles model credentials.
+
+For ACA, choose [Managed Mode](docs/sandboxes.md#managed-mode) or [Direct Mode](docs/sandboxes.md#direct-mode). Existing Managed gateway profiles and saved workspaces remain supported. If you have the published 0.13.0 build, [install a build with OpenShell](docs/setup.md#install-from-vsix) to try the new command.
 
 The extension passes a temporary local token to a separate Agents window through its settings file. Another application with access to that file could use the bridge until you disconnect.
 
@@ -43,13 +45,13 @@ Add an entry to your local **User Settings (JSON)**. This example prompts for a 
 
 Use `token` for an Agent Host connection token, `bearer` for an HTTP bearer or `none` for a server that requires neither. Use `wss://` for remote servers. Plain `ws://` is limited to loopback. Only connect to hosts you trust. Keep credentials out of URLs and settings.
 
-## Use an Azure sandbox
+## Use an Azure Container Apps sandbox
 
 Run **Remote-AHP: Check Microsoft Sign-in for ACA** with the account authorized for the sandbox. If required, enter your organization’s [tenant and public client IDs](docs/setup.md#microsoft-sign-in). Leave `remoteAhp.executable` empty.
 
 If your build includes **Remote-AHP: Use Azure CLI for ACA**, you can [select an existing Azure CLI session](docs/setup.md#azure-cli) instead. Each sandbox keeps its original sign-in method for reconnect and deletion.
 
-**Managed Mode.** [Configure your gateway](docs/sandboxes.md#managed-mode) and run **Remote-AHP: Sandboxes... → Connect Managed Git...**. Authorize Azure DevOps as yourself. Choose **Create Managed Sandbox...**, review the plan and approve the initial clone. **Managed Git Access...** grants or revokes access for later pulls and pushes.
+**Managed Mode.** Set `remoteAhp.sandboxes.mode` to `managed`, [configure your gateway](docs/sandboxes.md#managed-mode) and run **Remote-AHP: Sandboxes... → Connect Managed Git...**. Authorize Azure DevOps as yourself. Choose **Create Managed Sandbox...**, review the plan and approve the initial clone. **Managed Git Access...** grants or revokes access for later pulls and pushes.
 
 **Copilot CLI in Managed Mode.** Starting with 0.13.0, you can use Foundry with an [inference-enabled gateway](../../docs/managed-foundry.md). Your team can assign a managed identity or enable delegated access. Only the latter requires **[Connect Managed Foundry...](docs/sandboxes.md#optional-foundry-sign-in)** with your work account. Check the deployment and identity before creation. Any sandbox process can incur model charges attributed to you, even after Git access closes.
 

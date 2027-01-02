@@ -114,5 +114,5 @@ export function resolveHost(host: Host): Destination {
 export function validateSecret(destination: Destination, secret: string) {
     const valid = destination.kind === 'aca' ? /^[A-Za-z0-9._~-]{16,1024}$/.test(secret) :
         destination.auth === 'none' ? secret === '' : /^[!-~]{1,16384}$/.test(secret);
-    if (!valid) throw Error('Invalid credential.');
+    if (typeof secret !== 'string' || !valid) throw Error('Invalid credential.');
 }

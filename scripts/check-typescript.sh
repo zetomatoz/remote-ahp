@@ -14,3 +14,8 @@ node_options=(--noEmit --target ES2024 --module NodeNext --allowImportingTsExten
 "$tsc" --strict --noEmit --target ES2024 --module none --erasableSyntaxOnly docs/interactive/*.ts
 node docs/interactive/export.mts
 for file in docs/interactive/dist/*.js; do node --check "$file"; done
+(
+  cd infra/openshell
+  ../../extensions/vscode/node_modules/.bin/tsc --strict --noEmit --target ES2024 --module NodeNext \
+    --allowImportingTsExtensions --erasableSyntaxOnly *.mts azure/*.mts kata/*.mts native/*.mts otel/*.mts
+)

@@ -27,9 +27,9 @@ jobs:
         run: node scripts/check-sources.mts
       - name: Install locked dependencies
         run: bash scripts/install.sh
-      - name: Compile Managed Mode templates without deploying
+      - name: Compile ACA and OpenShell templates without deploying
         run: |
-          for template in infra/enterprise/*.bicep; do
+          for template in infra/enterprise/*.bicep infra/openshell/azure/*.bicep; do
             az bicep build --file "$template" --stdout >/dev/null
           done
           pwsh -NoProfile -Command '$ErrorActionPreference="Stop"; Get-ChildItem infra/enterprise/policies/*.xml | ForEach-Object { [void][xml](Get-Content -Raw $_) }'

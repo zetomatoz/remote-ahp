@@ -35,7 +35,7 @@ async function exerciseExtension(t: import('node:test').TestContext, prefix: str
             registration = entry;
             return {dispose() { registration = undefined; }};
         } } : {},
-        workspace: { isAgentManaged: insiders, getConfiguration: () => ({ get: (key, fallback) => key === 'hosts' ? [host] : fallback }) },
+        workspace: { isAgentManaged: insiders, getConfiguration: () => ({ inspect: () => undefined, get: (key, fallback) => key === 'hosts' ? [host] : fallback }) },
         StatusBarAlignment: { Left: 0 },
         window: {
             showInformationMessage: noop as (message: string, options: object, action: string) => string | void,

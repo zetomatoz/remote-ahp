@@ -3,6 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 bash scripts/check-typescript.sh
+npm --prefix infra/openshell test
 demos/vscode-aca/node_modules/.bin/tsc --strict --noEmit --target ES2022 --module NodeNext \
   --typeRoots demos/vscode-aca/node_modules/@types --types node --allowImportingTsExtensions \
   scripts/coverage-report.mts tests/*.test.mts infra/enterprise/*.mts infra/enterprise/image/*.mts

@@ -1,6 +1,6 @@
 # Architecture
 
-[Open the animated walkthrough](https://zetomatoz.github.io/remote-ahp/) to compare Managed and Direct Mode, trace a private Git request and try disconnecting during a Git grant. For a local copy, run `node docs/interactive/export.mts` with Node 24 and open `dist/remote-ahp-guide.html`. The simulation uses no Azure credentials.
+[Open the animated walkthrough](https://zetomatoz.github.io/remote-ahp/) to compare ACA Managed and Direct Mode, trace a private Git request and try disconnecting during a Git grant. For a local copy, run `node docs/interactive/export.mts` with Node 24 and open `dist/remote-ahp-guide.html`. The simulation uses no Azure credentials.
 
 [Why a bridge?](#why-a-bridge) · [Client integration](#integrating-an-ahp-client) · [Authentication](#authentication) · [Local token security](#local-token-security) · [VS Code example](#vs-code-example) · [Extension builds](#how-one-codebase-produces-two-extensions) · [Sandbox providers](#sandbox-providers) · [Managed Mode](#managed-mode) · [Direct Mode](#direct-mode) · [Private Azure Repos](#private-azure-repos-checkout) · [Private networking](#private-networking) · [C4 diagrams](#system-overview) · [Code walkthrough](#first-code-walkthrough)
 
@@ -29,6 +29,8 @@ flowchart TB
 ```
 
 ### C4 level 2 · Containers
+
+This view covers ACA and existing hosts. The [OpenShell flow](../infra/openshell/README.md#how-a-request-works) separates developer access, credential renewal, the model request and usage reporting.
 
 Here a C4 container is a running application or independently deployable unit. The blue boxes are software in this repository. Dashed arrows show setup. Solid arrows show the conversation. Follow **one** upstream route per launch.
 
@@ -403,16 +405,20 @@ The operator prepares a running Agent Host, makes it reachable and gives the dev
 
 **Connect** uses an existing assignment. The standalone CLI and [bridge library](../packages/remote-ahp/) connect to prepared hosts without loading provisioning code. A direct WSS URL can point at a host outside Azure. That connection option is independent of Direct Mode.
 
-In VS Code, both editions share the [Sandboxes command](../extensions/vscode/src/sandboxes.ts). It asks for approval, tracks progress and cancellation, saves the verified host key in Secret Storage and records the assigned destination. The saved provider and identity govern reconnect, recovery and deletion. Switching the creation default leaves those records intact.
+In VS Code, both editions share the [Sandboxes command](../extensions/vscode/src/sandboxes.ts). For OpenShell, the platform provisions one workspace per authorized developer. On ACA, the editor asks for approval, tracks progress and cancellation, saves the verified host key in Secret Storage and records the assigned destination. The saved provider and identity govern reconnect, recovery and deletion. Switching the creation default leaves those records intact.
 
 ### Sandbox providers
 
-**Managed** and **Direct** are Remote AHP provisioning modes. They decide who creates the sandbox and controls access. Azure is the first adapter for both. In Managed Mode your platform’s Azure API Management (APIM) gateway calls Azure Container Apps (ACA). In Direct Mode the editor calls ACA with your permissions. **Both create an ACA sandbox.** The microVM is how ACA isolates that sandbox. No separate Azure Virtual Machine resource is needed.
+**OpenShell** is the default for a new profile in this checkout. The [operator guide](../infra/openshell/README.md) describes the AKS installation. The editor uses Microsoft sign-in for the provisioning endpoint and for each WebSocket connection. One shared inference identity stays on the platform. The OpenShell supervisor adds the Foundry bearer outside the guest and attributes Copilot telemetry to the sandbox.
+
+**Managed** and **Direct** are the two ACA provisioning modes. They decide who creates the sandbox and controls access. Azure is the first adapter for both. In Managed Mode your platform’s Azure API Management (APIM) gateway calls Azure Container Apps (ACA). In Direct Mode the editor calls ACA with your permissions. **Both create an ACA sandbox.** The microVM is how ACA isolates that sandbox. No separate Azure Virtual Machine resource is needed.
 
 ```mermaid
 flowchart TB
     create["New workspace"] --> choose{"Who can create it?"}
-    choose -->|"Managed · default"| managed["Platform gateway<br/>checks identity and sets the plan"]
+    choose -->|"OpenShell · default"| personal["Sign in and approve initial creation"]
+    personal --> session["Connect to the assigned workspace"]
+    choose -->|"ACA Managed"| managed["Platform gateway<br/>checks identity and sets the plan"]
     managed --> access["Authorize the developer’s<br/>personal Git connection"]
     access --> platform["Platform creates the sandbox<br/>Git clones during a short grant"]
     choose -->|"Direct · explicit choice"| direct["Developer reviews a project<br/>and manages the sandbox"]
@@ -422,9 +428,9 @@ flowchart TB
     verify --> bridge["Connect by name<br/>Same bridge in either mode"]
 ```
 
-**Selection in VS Code.** Starting in 0.12.0, Managed Mode is the default. With neither a gateway nor an explicit mode configured, the developer can opt into Direct for one setup if allowed. An explicit Managed preference requires a gateway. Invalid configuration, failed sign-in, denial, cancellation or an unavailable gateway stops setup. No automatic retry uses different permissions. See [settings and 0.11.x migration](../extensions/vscode/docs/sandboxes.md#how-the-mode-is-selected).
+**Selection in VS Code.** An existing ACA gateway with no OpenShell setting retains Managed Mode. Explicit choices are preserved. With neither a gateway nor an explicit mode configured, the developer can opt into Direct for one setup if allowed. An explicit Managed preference requires a gateway. Invalid configuration, failed sign-in, denial, cancellation or an unavailable gateway stops setup. No automatic retry uses different permissions. See [settings and 0.11.x migration](../extensions/vscode/docs/sandboxes.md#how-the-mode-is-selected).
 
-**Provider development in this checkout.** A trusted provider can select an empty workspace from a verified profile. The [empty plan](../packages/sandboxes/README.md#choosing-checkout-from-an-approved-profile) needs only the gateway and sandbox lifecycle. The picker omits Git actions for that workspace. Approval, ownership checks, recovery and host key verification still apply. The Azure flow above continues to require Git. Only tests register the local example provider.
+**Provider development in this checkout.** A trusted provider can select an empty workspace from a verified profile. The [empty plan](../packages/sandboxes/README.md#choosing-checkout-from-an-approved-profile) needs only the gateway and sandbox lifecycle. The picker omits Git actions for that workspace. Approval, ownership checks, recovery and host key verification still apply. The ACA Managed flow above continues to require Git. Only tests register the local example provider.
 
 The [shared TypeScript library](../packages/sandboxes/src/index.ts) separates four responsibilities for Managed Mode. The [Azure adapter](../packages/aca-provisioning/src/managed.ts) implements them together. They are code interfaces, so adopting them requires no additional Remote AHP service.
 

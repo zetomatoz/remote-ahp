@@ -2,7 +2,7 @@
 
 **Who is this for?** A platform team runs a shared Azure Container Apps (ACA) sandbox group. Developers create workspaces, reconnect and use Git as themselves. The team deploys Azure API Management (APIM) policies in its own subscription. There is no Remote AHP cloud service to host.
 
-Managed Mode has been the default in both VS Code editions since 0.12.0. The [0.11.x release](https://github.com/zetomatoz/remote-ahp/blob/vscode-v0.11.1/extensions/vscode/docs/sandboxes.md#enterprise-mode) introduced the Azure implementation as Enterprise Mode. Existing installations keep the same `/enterprise` API route and [infrastructure files](../infra/enterprise/). Optional [Copilot CLI inference](managed-foundry.md) requires version 0.13.0 or later, updated gateway policies and a verified image.
+The published 0.13.0 extension defaults to ACA Managed Mode. New profiles built from this checkout default to [OpenShell](../infra/openshell/README.md). Existing ACA gateway setups retain Managed Mode. The [0.11.x release](https://github.com/zetomatoz/remote-ahp/blob/vscode-v0.11.1/extensions/vscode/docs/sandboxes.md#enterprise-mode) introduced the Azure implementation as Enterprise Mode. Existing installations keep the same `/enterprise` API route and [infrastructure files](../infra/enterprise/). Optional [Copilot CLI inference](managed-foundry.md) requires version 0.13.0 or later, updated gateway policies and a verified image.
 
 [Developer walkthrough](../extensions/vscode/docs/sandboxes.md#managed-mode) · [Platform setup](#platform-setup) · [Provider interfaces](architecture.md#sandbox-providers) · [0.11.0 DEV results](#what-the-dev-test-covered) · [Acceptance checks](#before-onboarding-a-team)
 

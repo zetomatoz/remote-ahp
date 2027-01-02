@@ -319,3 +319,76 @@ test('a late model list and unrelated notifications are handled without replacin
         await assert.rejects(register(socket,'sample',new AbortController().signal));
     }
 });
+
+test('renewing bearer is exclusive to authenticated WSS and fails closed before publishing a bridge', async () => {
+    let calls = 0;
+    const bearerToken = async () => { calls++; return 'bad\nvalue'; };
+    const target = 'wss://ahp.corp.example/ahp';
+    for (const host of [{target,auth:'none'}, {target,auth:'token'}, {target:'ws://127.0.0.1',auth:'bearer'}])
+        await assert.rejects(connect(host,{bearerToken}));
+    await assert.rejects(connect({target,auth:'bearer'}, {bearerToken,credential:async()=>''}));
+    assert.equal(calls,0);
+    await assert.rejects(connect({target,auth:'bearer'}, {bearerToken}));
+    assert.equal(calls,1);
+    await assert.rejects(connect({target,auth:'bearer'}, {bearerToken:async()=>undefined}));
+});
+
+test('a contributing client only registers public, canonical model metadata',async () => {
+    const {modelSource} = require('../dist/registration');
+    const model = {profileId:'shared',revision:'1',baseUrl:'https://models.example.org/openai/v1',
+        wireApi:'responses',modelId:'gpt-5-nano'};
+    const source = modelSource(model);
+    assert.deepEqual(source.registration.definition.models[0],{id:model.modelId,name:model.modelId,toolCalling:true,
+        maxInputTokens:120000,maxOutputTokens:4096,maxContextWindowTokens:124096,
+        endpoint:{type:'openai',wireApi:model.wireApi,baseUrl:model.baseUrl}});
+    assert.equal(source.registration.definition.requiresCredential,true);
+    assert.equal(source.retention,'contributingClient');
+    for (const patch of [{apiKey:'forbidden'},{modelId:'a..b'},{wireApi:'completions'},{modelId:'a#'},
+        {revision:'x/y'},{profileId:''},
+        ...['not a URL','http://api.io/openai/v1','https://test@api.io/openai/v1','https://api.io/openai/v1#data',
+            'https://*.api.io/openai/v1','https://api.io:0/openai/v1'].map(baseUrl=>({baseUrl}))])
+        assert.throws(()=>modelSource({...model,...patch}));
+});
+
+test('exact source registration, helper completion, cancellation, reconnect and re-registration',async () => {
+    const {registerModel} = require('../dist/registration');
+    const {EventEmitter} = require('node:events');
+    for (const mode of ['local','cancel','refused']) {
+        const controller = new AbortController();
+        const plan = {profileId:'team',revision:'one',baseUrl:'https://api.example.org/openai/v1',wireApi:'responses',modelId:'mini'};
+        const socket = Object.assign(new EventEmitter(),{readyState:WebSocket.OPEN,resume(){}});
+        await assert.rejects(registerModel(socket,plan,controller.signal),/Missing model authenticator/);
+        let source, registrations = 0, authentications = 0;
+        socket.send = text => {
+            const {id,method,params} = JSON.parse(text);
+            assert.notEqual(method,'authenticate');
+            if (method==='dispatchAction') {
+                registrations++;
+                source = {...params.action,id:params.action.modelSourceId};
+                assert.equal(source.registration.definition.requiresCredential,true);
+                return;
+            }
+            const result = method==='initialize' ? {protocolVersion:'1.2.0'} : {state:{
+                modelSources:source?[source]:[],agents:[{provider:'copilotcli',models:[{id:'modelsource~123a/mini'}]}]
+            }};
+            queueMicrotask(()=>socket.emit('message',Buffer.from(JSON.stringify({jsonrpc:'2.0',id,result})),false));
+        };
+        const register = () => registerModel(socket,plan,controller.signal,async signal=>{
+            assert.ok(source);
+            assert.equal(signal.aborted,false);
+            authentications++;
+            if (mode==='cancel') controller.abort();
+            if (mode==='refused') throw Error();
+        });
+        if (['refused','cancel'].includes(mode)) { await assert.rejects(register()); continue; }
+        await register();
+        await register();
+        assert.equal(registrations,2);
+        assert.equal(authentications,2);
+        source.registration.definition.models[0].endpoint.baseUrl = 'https://other.example.org/v1';
+        await assert.rejects(register());
+        assert.equal(registrations,2);
+        controller.abort();
+        await assert.rejects(register());
+    }
+});

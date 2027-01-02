@@ -1,0 +1,39 @@
+# Release openshell in remote-ahp-system, stock chart v0.1.15.
+# The gateway creates a dedicated supervisor beside each Kata guest. v0.1.15
+# shared_host.rs disables agent trace relay, so leave supervisor_topology unset.
+# Before first use, stage just ca.crt from the system openshell-client-tls
+# Secret into a same-named Secret in remote-ahp-workloads.
+nodeSelector:
+  agentpool: system
+gateway:
+  image:
+    digest: sha256:a04bc83d26f4c8d33c911d3933611fc468db1769e6221ac0256f56c720619c82
+supervisor:
+  image:
+    digest: sha256:98c60b037187a12fbe8cb5a19cf005f5891e82d911b717c865fa50d01dd98460
+sandboxRuntime:
+  image:
+    digest: sha256:89ee836d5b95da3a4faeca95cab257872a371f392ff2b2dc8d0d7b431cb3be4d
+service:
+  type: ClusterIP
+  port: 8080
+metrics:
+  enabled: false
+server:
+  disableTls: false
+  tls:
+    enableMtls: true
+  enableLoopbackServiceHttp: false
+  telemetryEnabled: false
+  sandboxJwt:
+    gatewayId: openshell
+  sandboxNamespace: remote-ahp-workloads
+  sandboxUid: "1000"
+  sandboxGid: "1000"
+  defaultRuntimeClassName: kata-clh-runtime-rs-ahp
+gatewayConfig:
+  openshell.drivers.kubernetes:
+    workspace_mode: shared
+  openshell.gateway.audit:
+    capture_sandbox_labels: [owner-id]
+  # auth-values.yaml supplies mTLS roles and both OTLP destinations.
